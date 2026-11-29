@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import OtpInput6 from '../OtpInput6';
 import BrandLogo from '../BrandLogo';
+import Turnstile from '../Turnstile';
+import type { TurnstileHandle } from '../Turnstile';
+import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
 const MAX_TOTP_ATTEMPTS = 5;
 
@@ -18,16 +21,18 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
   const [isVerifying, setIsVerifying] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const [showAdminHelp, setShowAdminHelp] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const handleVerifyCode = async (submittedCode: string) => {
-    if (isLocked || isVerifying) return;
+    if (isLocked || isVerifying || !turnstileToken) return;
     setIsVerifying(true);
     setErrorMessage(null);
 
     try {
       const res = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/recover`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
         body: JSON.stringify({ token: magicToken, code: submittedCode }),
       });
       const body = (await res.json().catch(() => null)) as
@@ -42,6 +47,14 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
       if (res.status === 429) {
         setCode('');
         setErrorMessage('Too many requests. Please wait a moment and try again.');
+        setFocusSignal((prev) => prev + 1);
+        return;
+      }
+
+      // A failed bot check is not a wrong code, so it does not spend an attempt.
+      if (res.status === 403) {
+        setCode('');
+        setErrorMessage(TURNSTILE_BOT_CHECK_FAILED);
         setFocusSignal((prev) => prev + 1);
         return;
       }
@@ -68,6 +81,9 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
       setErrorMessage('Network error. Check your connection and try again.');
       setFocusSignal((prev) => prev + 1);
     } finally {
+      // Tokens are single use: reset the widget and forget the token after every request.
+      turnstileRef.current?.reset();
+      setTurnstileToken(null);
       setIsVerifying(false);
     }
   };
@@ -90,11 +106,19 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
             if (errorMessage) setErrorMessage(null);
           }}
           onComplete={handleVerifyCode}
-          disabled={isLocked || isVerifying}
+          disabled={isLocked || isVerifying || !turnstileToken}
           hasError={Boolean(errorMessage)}
           focusSignal={focusSignal}
         />
       </div>
+
+      <Turnstile
+        ref={turnstileRef}
+        action="recover"
+        onToken={(token) => setTurnstileToken(token)}
+        onError={() => setErrorMessage(TURNSTILE_LOAD_ERROR)}
+        onExpired={() => setTurnstileToken(null)}
+      />
 
       {isVerifying && (
         <div className="row" style={{ justifyContent: 'center', color: 'var(--fg-muted)', fontSize: '13px' }}>

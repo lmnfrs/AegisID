@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import BrandLogo from '../components/BrandLogo';
+import Turnstile from '../components/Turnstile';
+import type { TurnstileHandle } from '../components/Turnstile';
 import { Alert } from '../components/ui';
+import { TURNSTILE_LOAD_ERROR } from '../lib/turnstile';
 
-type VerifyOutcome = 'success' | 'invalid' | 'ratelimited' | 'network';
+type VerifyOutcome = 'success' | 'invalid' | 'ratelimited' | 'network' | 'botcheck';
 type VerifyStatus = 'loading' | VerifyOutcome;
 
 // The emailed link carries the token in the fragment (#token=...), so it never reaches the server in a request line or in logs.
@@ -13,20 +16,21 @@ function readTokenFromHash(): string | null {
   return token && token.trim() ? token.trim() : null;
 }
 
-// The token is single use. StrictMode mounts, cleans up and re-mounts effects in development, so the
-// request is shared per token: the second effect run awaits the same promise instead of posting again.
-// Entries are never removed, so a token is never sent twice within one page load.
+// The link token is single use. The request is started by the first Turnstile token and shared per link token:
+// once an entry exists it is never replaced, so a token is never sent twice within one page load, even when
+// StrictMode or a widget reset produces another Turnstile token.
 const inflight = new Map<string, Promise<VerifyOutcome>>();
 
-async function postVerify(slug: string, token: string): Promise<VerifyOutcome> {
+async function postVerify(slug: string, token: string, turnstileToken: string): Promise<VerifyOutcome> {
   try {
     const res = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/email/verify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
       body: JSON.stringify({ token }),
     });
     if (res.ok) return 'success';
     if (res.status === 429) return 'ratelimited';
+    if (res.status === 403) return 'botcheck';
     return 'invalid';
   } catch {
     return 'network';
@@ -38,6 +42,8 @@ export default function VerifyEmail() {
   // Read once on mount; the effect below clears the hash so the token does not linger in the URL.
   const [token] = useState<string | null>(readTokenFromHash);
   const [status, setStatus] = useState<VerifyStatus>('loading');
+  const [widgetFailed, setWidgetFailed] = useState(false);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     if (window.location.hash) {
@@ -45,23 +51,16 @@ export default function VerifyEmail() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!slug || !token) return;
-
-    let ignore = false;
-    let outcome = inflight.get(token);
-    if (!outcome) {
-      outcome = postVerify(slug, token);
-      inflight.set(token, outcome);
-    }
+  const handleToken = (turnstileToken: string) => {
+    if (!slug || !token || inflight.has(token)) return;
+    const outcome = postVerify(slug, token, turnstileToken);
+    inflight.set(token, outcome);
     void outcome.then((result) => {
-      if (!ignore) setStatus(result);
+      // Tokens are single use: reset the widget after the request, then show the outcome (which unmounts it).
+      turnstileRef.current?.reset();
+      setStatus(result);
     });
-
-    return () => {
-      ignore = true;
-    };
-  }, [slug, token]);
+  };
 
   if (!slug || !token) {
     return (
@@ -96,6 +95,18 @@ export default function VerifyEmail() {
           <>
             <h3>{status === 'loading' ? 'Verifying your email...' : 'Verify your email'}</h3>
 
+            {status === 'loading' && (
+              <>
+                <Turnstile
+                  ref={turnstileRef}
+                  action="email_verify"
+                  onToken={handleToken}
+                  onError={() => setWidgetFailed(true)}
+                />
+                {widgetFailed && <Alert variant="error">{TURNSTILE_LOAD_ERROR}</Alert>}
+              </>
+            )}
+
             {status === 'invalid' && (
               <Alert variant="error">
                 This link is invalid or has expired. Request a new verification email.
@@ -109,6 +120,12 @@ export default function VerifyEmail() {
             {status === 'network' && (
               <Alert variant="error">
                 Network error. Open the link from your verification email again.
+              </Alert>
+            )}
+            {status === 'botcheck' && (
+              <Alert variant="error">
+                Bot check failed. Reload the page and try again. If it still fails, open the link from your
+                verification email again.
               </Alert>
             )}
           </>

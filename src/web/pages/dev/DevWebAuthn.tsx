@@ -9,6 +9,9 @@ import { Alert, Button, Card, FormField, Input, Select } from '../../components/
 import { loadTenants } from '../../lib/tenants';
 import type { Tenant } from '../../lib/tenants';
 import { decodeToken } from '../../lib/jwt';
+import Turnstile from '../../components/Turnstile';
+import type { TurnstileHandle } from '../../components/Turnstile';
+import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
 type Result =
   | { kind: 'success'; title: string; message: string; token?: string; expiresAt?: number }
@@ -25,13 +28,18 @@ type ApiBody = {
   expiresAt?: number;
 };
 
-async function post(path: string, payload: unknown): Promise<ApiBody> {
+async function post(path: string, payload: unknown, turnstileToken?: string): Promise<ApiBody> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (turnstileToken) headers['cf-turnstile-response'] = turnstileToken;
   const res = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   const body = (await res.json().catch(() => ({}))) as ApiBody;
+  if (turnstileToken && res.status === 403) {
+    throw new Error(TURNSTILE_BOT_CHECK_FAILED);
+  }
   if (!res.ok || body.ok === false) {
     throw new Error(body.error ?? `HTTP ${res.status}`);
   }
@@ -58,6 +66,11 @@ export function DevWebAuthn() {
   const [result, setResult] = useState<Result | null>(null);
   const decoded = result?.kind === 'success' && result.token ? decodeToken(result.token) : null;
   const mounted = useRef(false);
+  // One Turnstile widget per action: each surface keeps its own widget and token.
+  const [registerToken, setRegisterToken] = useState<string | null>(null);
+  const [loginToken, setLoginToken] = useState<string | null>(null);
+  const registerWidget = useRef<TurnstileHandle>(null);
+  const loginWidget = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     // Tracks mount state so async tenant loads don't set state after unmount.
@@ -86,11 +99,21 @@ export function DevWebAuthn() {
 
   const base = `/t/${encodeURIComponent(slug)}/api/v1/auth`;
 
+  function onWidgetError() {
+    setResult({ kind: 'error', message: TURNSTILE_LOAD_ERROR });
+  }
+
   async function register() {
+    if (!registerToken) return;
+    const token = registerToken;
     setBusy('register');
     setResult(null);
     try {
-      const opts = await post(`${base}/register/options`, { username: username.trim() });
+      // Tokens are single use: reset the widget and forget the token once the options request completes.
+      const opts = await post(`${base}/register/options`, { username: username.trim() }, token).finally(() => {
+        registerWidget.current?.reset();
+        setRegisterToken(null);
+      });
       const attestation = await startRegistration({
         optionsJSON: opts.options as PublicKeyCredentialCreationOptionsJSON,
       });
@@ -111,11 +134,17 @@ export function DevWebAuthn() {
   }
 
   async function signIn() {
+    if (!loginToken) return;
+    const token = loginToken;
     setBusy('login');
     setResult(null);
     try {
       const name = username.trim();
-      const opts = await post(`${base}/login/options`, name ? { username: name } : {});
+      // Tokens are single use: reset the widget and forget the token once the options request completes.
+      const opts = await post(`${base}/login/options`, name ? { username: name } : {}, token).finally(() => {
+        loginWidget.current?.reset();
+        setLoginToken(null);
+      });
       const assertion = await startAuthentication({
         optionsJSON: opts.options as PublicKeyCredentialRequestOptionsJSON,
       });
@@ -183,10 +212,29 @@ export function DevWebAuthn() {
             />
           )}
         </FormField>
-        <Button variant="primary" isLoading={busy === 'register'} disabled={!slug} onClick={register}>
+        <Turnstile
+          ref={registerWidget}
+          action="passkey_register"
+          onToken={(token) => setRegisterToken(token)}
+          onError={onWidgetError}
+          onExpired={() => setRegisterToken(null)}
+        />
+        <Button
+          variant="primary"
+          isLoading={busy === 'register'}
+          disabled={!slug || !registerToken}
+          onClick={register}
+        >
           Register passkey
         </Button>
-        <Button variant="primary" isLoading={busy === 'login'} disabled={!slug} onClick={signIn}>
+        <Turnstile
+          ref={loginWidget}
+          action="passkey_login"
+          onToken={(token) => setLoginToken(token)}
+          onError={onWidgetError}
+          onExpired={() => setLoginToken(null)}
+        />
+        <Button variant="primary" isLoading={busy === 'login'} disabled={!slug || !loginToken} onClick={signIn}>
           Sign in with passkey
         </Button>
         {result?.kind === 'success' && (
