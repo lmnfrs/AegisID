@@ -6,6 +6,7 @@ import { Home } from './pages/Home';
 import './App.css';
 import Enrollment from './pages/Enrollment';
 import Recovery from './pages/Recovery';
+import VerifyEmail from './pages/VerifyEmail';
 import Login from './pages/Login';
 import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
           <Route path="/t/:slug/recovery" element={<Recovery />} />
+          <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
             <Route path="/dev" element={<DevLayout />}>
