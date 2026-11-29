@@ -9,6 +9,7 @@ import {
 import { decryptSecret, encryptSecret, randomToken, sha256 } from "./crypto";
 import { expectedOrigin } from "./origin";
 import { authRateLimit } from "./ratelimit";
+import { requireTurnstile } from "./turnstile";
 import {
   base32Encode,
   generateTotpSecret,
@@ -18,8 +19,9 @@ import {
 
 // Email recovery and TOTP enrollment. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //
-// - Public: POST /recover/request, POST /recover and POST /email/verify. Every failure looks
-//   the same, so the response never reveals whether an email or token exists.
+// - Public: POST /recover/request, POST /recover and POST /email/verify. They run behind
+//   authRateLimit and requireTurnstile (ADR 0007). Every failure looks the same, so the
+//   response never reveals whether an email or token exists.
 // - Authed (dashboard token): POST /totp/enroll, /totp/confirm and /email.
 // - Tokens are random, stored only as SHA-256 hashes in recovery_tokens, single use, and
 //   expire after LINK_TTL_MS. The raw token is never logged.
@@ -142,7 +144,7 @@ async function decryptUserSecret(
 }
 
 // Public: always 200 {ok:true} once the body is valid, whether or not an account matched.
-recover.post("/recover/request", authRateLimit, async (c) => {
+recover.post("/recover/request", authRateLimit, requireTurnstile("recover_request"), async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
 
@@ -182,7 +184,7 @@ recover.post("/recover/request", authRateLimit, async (c) => {
 
 // Public: one generic 400 for every failure. Success returns a short-lived token that is
 // only valid for registering a passkey.
-recover.post("/recover", authRateLimit, async (c) => {
+recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) => {
   const fail = () => c.json({ ok: false, error: GENERIC_FAILURE }, 400);
 
   const slug = c.req.param("slug") ?? "";
@@ -402,7 +404,7 @@ recover.post("/email", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c
 // alone authorizes this. Possession of the link proves ownership of the mailbox, because the
 // link is only sent to the address being verified. The token is single use and bound to one
 // user and one address.
-recover.post("/email/verify", authRateLimit, async (c) => {
+recover.post("/email/verify", authRateLimit, requireTurnstile("email_verify"), async (c) => {
   const fail = () => c.json({ ok: false, error: GENERIC_FAILURE }, 400);
 
   const slug = c.req.param("slug") ?? "";

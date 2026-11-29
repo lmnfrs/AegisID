@@ -10,7 +10,8 @@
   "vars": {
     "RP_ID": "aegis.lmnfrs.org",
     "RP_NAME": "AegisID",
-    "RP_ORIGIN": "https://aegis.lmnfrs.org"
+    "RP_ORIGIN": "https://aegis.lmnfrs.org",
+    "TURNSTILE_HOSTNAMES": "aegis.lmnfrs.org"
   },
   "assets": {
     "not_found_handling": "single-page-application",
@@ -40,7 +41,8 @@
     "vars": {
       "RP_ID": "aegis.lmnfrs.org",
       "RP_NAME": "AegisID (preview)",
-      "RP_ORIGIN": "https://*.aegis.lmnfrs.org"
+      "RP_ORIGIN": "https://*.aegis.lmnfrs.org",
+      "TURNSTILE_HOSTNAMES": "*.aegis.lmnfrs.org"
     },
     "d1_databases": [
       {

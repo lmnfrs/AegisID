@@ -9,3 +9,9 @@ JWT_PRIVATE_JWK=
 # AES-GCM key for TOTP secrets: 32 random bytes, base64url.
 # Generate: node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'
 TOTP_ENC_KEY=
+
+# Cloudflare Turnstile (ADR 0007). TURNSTILE_SECRET is the secret key from the Turnstile widget.
+# Set it in production and previews with `wrangler secret put TURNSTILE_SECRET`. Never commit it.
+# TURNSTILE_HOSTNAMES lists the hostnames the token must be issued for (localhost only here).
+TURNSTILE_SECRET=
+TURNSTILE_HOSTNAMES=localhost

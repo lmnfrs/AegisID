@@ -9,6 +9,7 @@ import {
 import { DASHBOARD_AUDIENCE, signAccessToken } from "../jwt";
 import { expectedOrigin } from "../origin";
 import { authRateLimit } from "../ratelimit";
+import { requireTurnstile } from "../turnstile";
 import type {
     AuthenticationResponseJSON,
     RegistrationResponseJSON,
@@ -206,7 +207,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-auth.post("/register/options", authRateLimit, async (c) => {
+auth.post("/register/options", authRateLimit, requireTurnstile("passkey_register"), async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
 
@@ -284,7 +285,7 @@ auth.post("/register/verify", async (c) => {
   }
 });
 
-auth.post("/login/options", authRateLimit, async (c) => {
+auth.post("/login/options", authRateLimit, requireTurnstile("passkey_login"), async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
 
