@@ -18,7 +18,7 @@
 ## Consequences
 
 - Counts are per Cloudflare location and eventually consistent. The limit is approximate abuse control, not an exact quota. A client spread across locations gets more than 10 per minute.
-- Users behind one shared IP share a counter. A botnet with many IPs is not stopped. Next layers if needed: a WAF rate limiting rule on `/t/*/api/*` and Turnstile on `register/options`.
+- Users behind one shared IP share a counter. A botnet with many IPs is not stopped. Turnstile now runs on `register/options`, `login/options` and the recovery routes (see ADR 0007). Next layer if needed: a WAF rate limiting rule on `/t/*/api/*`.
 - Expired challenges are still only swept when a new challenge is created. A cron trigger for the sweep is not part of this decision.
 - Production login and enrollment routes must apply `authRateLimit` too. Today only the dev routes use it.
 - This ADR does not claim AAL2 compliance or OIDC conformance.
