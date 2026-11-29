@@ -18,9 +18,9 @@ import {
 
 // Email recovery and TOTP enrollment. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //
-// - Public: POST /recover/request and POST /recover. Every failure looks the same, so
-//   the response never reveals whether an email or token exists.
-// - Authed (dashboard token): POST /totp/enroll, /totp/confirm, /email and /email/verify.
+// - Public: POST /recover/request, POST /recover and POST /email/verify. Every failure looks
+//   the same, so the response never reveals whether an email or token exists.
+// - Authed (dashboard token): POST /totp/enroll, /totp/confirm and /email.
 // - Tokens are random, stored only as SHA-256 hashes in recovery_tokens, single use, and
 //   expire after LINK_TTL_MS. The raw token is never logged.
 
@@ -398,38 +398,40 @@ recover.post("/email", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c
   }
 });
 
-// Authed: consumes a verification link and sets users.email. Only a verify_email token issued
-// to this same user is accepted.
-recover.post("/email/verify", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c) => {
+// Public: consumes an email verification link and sets users.email. The emailed link token
+// alone authorizes this. Possession of the link proves ownership of the mailbox, because the
+// link is only sent to the address being verified. The token is single use and bound to one
+// user and one address.
+recover.post("/email/verify", authRateLimit, async (c) => {
+  const fail = () => c.json({ ok: false, error: GENERIC_FAILURE }, 400);
+
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const claims = c.get("claims");
 
   const body = await readBody(c.req.raw);
-  if (typeof body.token !== "string") return c.json({ ok: false, error: GENERIC_FAILURE }, 400);
+  if (typeof body.token !== "string") return fail();
 
   try {
     const tenantId = await findTenantId(c.env.DB, slug);
     if (!tenantId) return c.json({ ok: false, error: "Unknown tenant" }, 404);
 
-    // Deleted on match, so the link works once. Kind, tenant and user are checked in the
-    // same statement, so a mismatch leaves the row in place.
+    // Deleted on match, so the link works once. Kind and tenant are checked in the same
+    // statement. The user comes from the token row, not from the caller.
     const row = await c.env.DB
       .prepare(
         "DELETE FROM recovery_tokens WHERE token_hash = ? AND kind = 'verify_email' " +
-          "AND tenant_id = ? AND user_id = ? RETURNING email, expires_at",
+          "AND tenant_id = ? RETURNING user_id, email, expires_at",
       )
-      .bind(await sha256(body.token), tenantId, claims.sub)
-      .first<{ email: string | null; expires_at: number }>();
-    if (!row || !row.email || row.expires_at <= Date.now()) {
-      return c.json({ ok: false, error: GENERIC_FAILURE }, 400);
-    }
+      .bind(await sha256(body.token), tenantId)
+      .first<{ user_id: string; email: string | null; expires_at: number }>();
+    if (!row || !row.email || row.expires_at <= Date.now()) return fail();
 
     try {
-      await c.env.DB
+      const updated = await c.env.DB
         .prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE tenant_id = ? AND id = ?")
-        .bind(row.email, Date.now(), tenantId, claims.sub)
+        .bind(row.email, Date.now(), tenantId, row.user_id)
         .run();
+      if (updated.meta.changes !== 1) return fail();
     } catch (error) {
       // The unique index on (tenant_id, email) rejects an address another user already holds.
       if (/UNIQUE constraint failed/.test(errorMessage(error))) {
@@ -439,6 +441,7 @@ recover.post("/email/verify", authRateLimit, requireToken(DASHBOARD_AUDIENCE), a
     }
     return c.json({ ok: true });
   } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
+    console.error(JSON.stringify({ msg: "email verify failed", error: errorMessage(error) }));
+    return fail();
   }
 });
