@@ -9,10 +9,11 @@ This directory holds the project's design records: Architecture Decision Records
 | 0003 | Where OIDC endpoints live | Proposed | [adr/0003-oidc-endpoint-paths.md](adr/0003-oidc-endpoint-paths.md) |
 | 0004 | Access token format and signing | Accepted | [adr/0004-access-token-signing.md](adr/0004-access-token-signing.md) |
 | 0005 | Rate limiting public passkey routes | Accepted | [adr/0005-rate-limiting.md](adr/0005-rate-limiting.md) |
+| 0006 | Email recovery with TOTP | Accepted | [adr/0006-email-recovery.md](adr/0006-email-recovery.md) |
 
 ## API reference
 
-Reference pages for the routes the Worker serves today. Every route except health is dev-only and has no authentication. OIDC endpoints are not implemented.
+Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. OIDC endpoints are not implemented.
 
 | Page | Covers |
 | --- | --- |
