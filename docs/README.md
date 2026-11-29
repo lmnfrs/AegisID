@@ -10,6 +10,7 @@ This directory holds the project's design records: Architecture Decision Records
 | 0004 | Access token format and signing | Accepted | [adr/0004-access-token-signing.md](adr/0004-access-token-signing.md) |
 | 0005 | Rate limiting public passkey routes | Accepted | [adr/0005-rate-limiting.md](adr/0005-rate-limiting.md) |
 | 0006 | Email recovery with TOTP | Accepted | [adr/0006-email-recovery.md](adr/0006-email-recovery.md) |
+| 0007 | Turnstile bot protection on public auth routes | Accepted | [adr/0007-turnstile-bot-protection.md](adr/0007-turnstile-bot-protection.md) |
 
 ## API reference
 
