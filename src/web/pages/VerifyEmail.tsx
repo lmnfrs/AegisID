@@ -1,24 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import BrandLogo from '../components/BrandLogo';
-import { Alert, Button } from '../components/ui';
+import { Alert } from '../components/ui';
 
-type VerifyStatus = 'idle' | 'loading' | 'success' | 'invalid' | 'rate_limited' | 'network_error';
+type VerifyOutcome = 'success' | 'invalid' | 'ratelimited' | 'network';
+type VerifyStatus = 'loading' | VerifyOutcome;
 
-// The emailed link carries the token in the fragment (#token=...), so it never reaches the
-// server in a request line or in logs.
+// The emailed link carries the token in the fragment (#token=...), so it never reaches the server in a request line or in logs.
 function readTokenFromHash(): string | null {
   const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
   return token && token.trim() ? token.trim() : null;
+}
+
+// The token is single use. StrictMode mounts, cleans up and re-mounts effects in development, so the
+// request is shared per token: the second effect run awaits the same promise instead of posting again.
+// Entries are never removed, so a token is never sent twice within one page load.
+const inflight = new Map<string, Promise<VerifyOutcome>>();
+
+async function postVerify(slug: string, token: string): Promise<VerifyOutcome> {
+  try {
+    const res = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/email/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    if (res.ok) return 'success';
+    if (res.status === 429) return 'ratelimited';
+    return 'invalid';
+  } catch {
+    return 'network';
+  }
 }
 
 export default function VerifyEmail() {
   const { slug } = useParams();
   // Read once on mount; the effect below clears the hash so the token does not linger in the URL.
   const [token] = useState<string | null>(readTokenFromHash);
-  const [status, setStatus] = useState<VerifyStatus>('idle');
-  const inFlight = useRef(false);
+  const [status, setStatus] = useState<VerifyStatus>('loading');
 
   useEffect(() => {
     if (window.location.hash) {
@@ -26,30 +45,23 @@ export default function VerifyEmail() {
     }
   }, []);
 
-  // Runs only from the button click. The token is single use, so it is never sent on mount.
-  async function verify() {
-    if (!slug || !token || inFlight.current) return;
-    inFlight.current = true;
-    setStatus('loading');
-    try {
-      const res = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/email/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
-      });
-      if (res.ok) {
-        setStatus('success');
-      } else if (res.status === 429) {
-        setStatus('rate_limited');
-      } else {
-        setStatus('invalid');
-      }
-    } catch {
-      setStatus('network_error');
-    } finally {
-      inFlight.current = false;
+  useEffect(() => {
+    if (!slug || !token) return;
+
+    let ignore = false;
+    let outcome = inflight.get(token);
+    if (!outcome) {
+      outcome = postVerify(slug, token);
+      inflight.set(token, outcome);
     }
-  }
+    void outcome.then((result) => {
+      if (!ignore) setStatus(result);
+    });
+
+    return () => {
+      ignore = true;
+    };
+  }, [slug, token]);
 
   if (!slug || !token) {
     return (
@@ -64,8 +76,6 @@ export default function VerifyEmail() {
       </RecoveryRestrictedShell>
     );
   }
-
-  const canRetry = status === 'idle' || status === 'loading' || status === 'rate_limited' || status === 'network_error';
 
   return (
     <RecoveryRestrictedShell>
@@ -84,32 +94,22 @@ export default function VerifyEmail() {
           </>
         ) : (
           <>
-            <h3>Verify your email</h3>
+            <h3>{status === 'loading' ? 'Verifying your email...' : 'Verify your email'}</h3>
 
             {status === 'invalid' && (
               <Alert variant="error">
                 This link is invalid or has expired. Request a new verification email.
               </Alert>
             )}
-            {status === 'rate_limited' && (
-              <Alert variant="error">Too many attempts. Wait a few minutes and try again.</Alert>
+            {status === 'ratelimited' && (
+              <Alert variant="error">
+                Too many attempts. Wait a few minutes, then open the link from your verification email again.
+              </Alert>
             )}
-            {status === 'network_error' && (
-              <Alert variant="error">Network error. Check your connection and try again.</Alert>
-            )}
-
-            {canRetry && (
-              <>
-                <p>Confirm this address to finish setting up email recovery.</p>
-                <Button
-                  variant="primary"
-                  isBlock
-                  isLoading={status === 'loading'}
-                  onClick={() => void verify()}
-                >
-                  Verify my email
-                </Button>
-              </>
+            {status === 'network' && (
+              <Alert variant="error">
+                Network error. Open the link from your verification email again.
+              </Alert>
             )}
           </>
         )}
