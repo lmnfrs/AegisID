@@ -21,6 +21,8 @@ export interface LoginResult {
 }
 
 // FLAG: DEMO FOR TEST. REPLACE THIS MOCK WITH REAL BACKEND API CALLS WHEN READY.
+// Before flipping this to false, callers must render <Turnstile action="passkey_register"> (for registerNewPasskey)
+// and <Turnstile action="passkey_login"> (for loginWithPasskey) and pass each token into the hook call.
 const USE_MOCK_WEBAUTHN = true;
 
 function randomBase64Url(byteLength = 32): string {
@@ -90,7 +92,8 @@ export function usePasskeyAuth() {
     setErrorKind(null);
   };
 
-  const registerNewPasskey = async (nickname: string) => {
+  // turnstileToken is required once USE_MOCK_WEBAUTHN is false; it is single use.
+  const registerNewPasskey = async (nickname: string, turnstileToken?: string) => {
     try {
       setStatus('waiting');
       setErrorMessage(null);
@@ -103,9 +106,15 @@ export function usePasskeyAuth() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         optionsJSON = createMockRegistrationOptions();
       } else {
+        if (!turnstileToken) {
+          setStatus('error');
+          setErrorKind('generic');
+          setErrorMessage('Bot check required');
+          return false;
+        }
         const optionsRes = await fetch('/t/demo/api/v1/auth/register/options', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
           credentials: 'same-origin',
           body: JSON.stringify({
             username: 'Silverhand1234@gmail.com',
@@ -169,7 +178,11 @@ export function usePasskeyAuth() {
     }
   };
 
-  const loginWithPasskey = async (usernameOrEmail?: string): Promise<LoginResult | null> => {
+  // turnstileToken is required once USE_MOCK_WEBAUTHN is false; it is single use.
+  const loginWithPasskey = async (
+    usernameOrEmail?: string,
+    turnstileToken?: string,
+  ): Promise<LoginResult | null> => {
     const trimmedUsername = usernameOrEmail?.trim();
 
     if (retryAfterSeconds > 0) {
@@ -188,9 +201,15 @@ export function usePasskeyAuth() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         optionsJSON = createMockAuthenticationOptions();
       } else {
+        if (!turnstileToken) {
+          setStatus('error');
+          setErrorKind('generic');
+          setErrorMessage('Bot check required');
+          return null;
+        }
         const optionsRes = await fetch('/t/demo/api/v1/auth/login/options', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
           credentials: 'same-origin',
           body: JSON.stringify({
             username: trimmedUsername || undefined,

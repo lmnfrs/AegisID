@@ -4,6 +4,9 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Alert, Button, Card, FormField, Input, Select } from '../../components/ui';
 import { loadTenants } from '../../lib/tenants';
 import type { Tenant } from '../../lib/tenants';
+import Turnstile from '../../components/Turnstile';
+import type { TurnstileHandle } from '../../components/Turnstile';
+import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
 type UserRow = { id: string; username: string };
 type UsersBody = { ok?: boolean; error?: string; users?: UserRow[] };
@@ -31,8 +34,13 @@ const TOKEN_EXPIRED_MESSAGE = 'Token missing or expired: issue a new token';
 const ALREADY_ENROLLED_MESSAGE = 'TOTP is already enrolled for this user.';
 
 // POST JSON and never throws: network failures and 401s come back as a failed Outcome.
-async function postJson<T extends OkBody>(url: string, payload: unknown, bearer?: string): Promise<Outcome<T>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+async function postJson<T extends OkBody>(
+  url: string,
+  payload: unknown,
+  bearer?: string,
+  extraHeaders?: Record<string, string>,
+): Promise<Outcome<T>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extraHeaders };
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
   let res: Response;
   try {
@@ -70,6 +78,9 @@ export function DevRecoverySetup() {
   const [emailResult, setEmailResult] = useState<StepResult | null>(null);
   const [emailToken, setEmailToken] = useState('');
   const [verifyResult, setVerifyResult] = useState<StepResult | null>(null);
+  // Turnstile token for the email verify request. Single use, so it is cleared after every request.
+  const [verifyToken, setVerifyToken] = useState<string | null>(null);
+  const verifyWidget = useRef<TurnstileHandle>(null);
 
   const mounted = useRef(false);
   // Incremented whenever the tenant or user changes, so responses for a previous selection are ignored.
@@ -259,21 +270,33 @@ export function DevRecoverySetup() {
     });
   }
 
+  function onVerifyWidgetError() {
+    setVerifyResult({ kind: 'error', message: TURNSTILE_LOAD_ERROR });
+  }
+
   async function verifyEmail() {
-    if (!issued) return;
+    if (!issued || !verifyToken) return;
     const seq = requestSeq.current;
     const { token } = issued;
+    const turnstileToken = verifyToken;
     setBusy('email-verify');
     setVerifyResult(null);
     const out = await postJson<OkBody>(
       `/t/${encodeURIComponent(slug)}/api/v1/email/verify`,
       { token: emailToken.trim() },
       token,
+      { 'cf-turnstile-response': turnstileToken },
     );
+    // Tokens are single use: reset the widget and forget the token once the request completes.
+    verifyWidget.current?.reset();
+    setVerifyToken(null);
     if (!mounted.current || seq !== requestSeq.current) return;
     setBusy(null);
     if (!out.ok) {
-      setVerifyResult({ kind: 'error', message: out.message });
+      setVerifyResult({
+        kind: 'error',
+        message: out.status === 403 ? TURNSTILE_BOT_CHECK_FAILED : out.message,
+      });
       return;
     }
     setEmailToken('');
@@ -472,10 +495,17 @@ export function DevRecoverySetup() {
             />
           )}
         </FormField>
+        <Turnstile
+          ref={verifyWidget}
+          action="email_verify"
+          onToken={(token) => setVerifyToken(token)}
+          onError={onVerifyWidgetError}
+          onExpired={() => setVerifyToken(null)}
+        />
         <Button
           variant="primary"
           isLoading={busy === 'email-verify'}
-          disabled={!canAct || !tokenValid}
+          disabled={!canAct || !tokenValid || !verifyToken}
           onClick={verifyEmail}
         >
           Verify email
