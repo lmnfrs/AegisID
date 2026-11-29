@@ -1,5 +1,9 @@
+import { base64UrlDecode, base64UrlEncode } from "./crypto";
+
 export const ACCESS_TOKEN_TTL_SECONDS = 3600;
 export const DASHBOARD_AUDIENCE = "aegisid-dashboard";
+export const RECOVERY_AUDIENCE = "aegisid-recovery";
+export const RECOVERY_TOKEN_TTL_SECONDS = 600;
 
 export type AccessClaims = {
   iss: string;
@@ -9,25 +13,13 @@ export type AccessClaims = {
   iat: number;
   exp: number;
   jti: string;
+  scope?: string;
 };
 
 type PrivateJwk = JsonWebKey & { kid?: string };
 
 const ECDSA_P256 = { name: "ECDSA", namedCurve: "P-256" } as const;
 const ECDSA_SHA256 = { name: "ECDSA", hash: "SHA-256" } as const;
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlDecode(input: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]*$/.test(input)) throw new Error("Invalid base64url");
-  const base64 = input.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-}
 
 function encodeJson(value: unknown): string {
   return base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)));
@@ -55,7 +47,14 @@ async function importPublicKey(env: Env): Promise<CryptoKey> {
 
 export async function signAccessToken(
   env: Env,
-  input: { issuer: string; audience: string; userId: string; username: string },
+  input: {
+    issuer: string;
+    audience: string;
+    userId: string;
+    username: string;
+    ttlSeconds?: number;
+    scope?: string;
+  },
 ): Promise<{ token: string; expiresAt: number }> {
   const jwk = parsePrivateJwk(env);
   if (!jwk.kid) throw new Error("JWT_PRIVATE_JWK has no kid");
@@ -63,7 +62,7 @@ export async function signAccessToken(
   const key = await crypto.subtle.importKey("jwk", jwk, ECDSA_P256, false, ["sign"]);
 
   const iat = Math.floor(Date.now() / 1000);
-  const exp = iat + ACCESS_TOKEN_TTL_SECONDS;
+  const exp = iat + (input.ttlSeconds ?? ACCESS_TOKEN_TTL_SECONDS);
   const header = { alg: "ES256", typ: "JWT", kid: jwk.kid };
   const payload: AccessClaims = {
     iss: input.issuer,
@@ -74,6 +73,7 @@ export async function signAccessToken(
     exp,
     jti: crypto.randomUUID(),
   };
+  if (input.scope !== undefined) payload.scope = input.scope;
 
   const signingInput = `${encodeJson(header)}.${encodeJson(payload)}`;
   const signature = await crypto.subtle.sign(
@@ -127,6 +127,9 @@ export async function verifyAccessToken(
       typeof claims.iat !== "number" ||
       typeof claims.exp !== "number"
     ) {
+      return { ok: false, error: "Invalid claims" };
+    }
+    if (claims.scope !== undefined && typeof claims.scope !== "string") {
       return { ok: false, error: "Invalid claims" };
     }
 
