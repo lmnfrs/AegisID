@@ -11,7 +11,7 @@ export default function ExpiredLinkView({ purpose, onRequestNewLink }: ExpiredLi
       <h3>Link expired or invalid</h3>
 
       <div className="alert alert--error" style={{ textAlign: 'left', fontSize: '13px', width: '100%' }}>
-        The Magic Link is only valid for a short period of time (about 10 minutes) to ensure the security of your account.
+        The Magic Link is only valid for a short period of time (about 15 minutes) to ensure the security of your account.
       </div>
 
       {isEnroll ? (

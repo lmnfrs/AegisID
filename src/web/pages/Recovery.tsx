@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import RecoveryEmailForm from '../components/recovery/RecoveryEmailForm';
 import TotpChallengeInput from '../components/recovery/TotpChallengeInput';
@@ -7,19 +7,51 @@ import RecoveryPasskeyManager from '../components/recovery/RecoveryPasskeyManage
 
 type RecoveryStep = 'EMAIL' | 'TOTP' | 'PASSKEY';
 
+// The emailed link carries the magic token in the fragment (#token=...), so it never reaches
+// the server in a request line or in logs.
+function readMagicTokenFromHash(): string | null {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+  return token && token.trim() ? token.trim() : null;
+}
+
 export default function Recovery() {
+  const { slug } = useParams();
   const navigate = useNavigate();
-  const [currentStep, setCurrentStep] = useState<RecoveryStep>('EMAIL');
+  // Read once on mount; the effect below clears the hash so the token does not linger in the URL.
+  const [magicToken] = useState<string | null>(readMagicTokenFromHash);
+  const [currentStep, setCurrentStep] = useState<RecoveryStep>(() => (magicToken ? 'TOTP' : 'EMAIL'));
+  const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
   const [expiredNotice, setExpiredNotice] = useState(false);
 
+  useEffect(() => {
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
   const handleSessionExpired = useCallback(() => {
+    setRecoveryToken(null);
     setExpiredNotice(true);
     setCurrentStep('EMAIL');
   }, []);
 
   const handleFinish = () => {
-    navigate('/login', { replace: true });
+    navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/login', { replace: true });
   };
+
+  if (!slug) {
+    return (
+      <RecoveryRestrictedShell>
+        <div
+          className="alert alert--error"
+          role="alert"
+          style={{ maxWidth: '420px', width: '100%', margin: '0 auto', fontSize: '13px' }}
+        >
+          Recovery needs a tenant. Open the recovery link from your recovery email.
+        </div>
+      </RecoveryRestrictedShell>
+    );
+  }
 
   return (
     <RecoveryRestrictedShell
@@ -36,20 +68,22 @@ export default function Recovery() {
       )}
 
       {currentStep === 'EMAIL' && (
-        <RecoveryEmailForm
-          onSimulateMailClick={() => {
-            setExpiredNotice(false);
-            setCurrentStep('TOTP');
+        <RecoveryEmailForm slug={slug} />
+      )}
+
+      {currentStep === 'TOTP' && magicToken && (
+        <TotpChallengeInput
+          slug={slug}
+          magicToken={magicToken}
+          onSuccess={(token) => {
+            setRecoveryToken(token);
+            setCurrentStep('PASSKEY');
           }}
         />
       )}
 
-      {currentStep === 'TOTP' && (
-        <TotpChallengeInput onSuccess={() => setCurrentStep('PASSKEY')} />
-      )}
-
-      {currentStep === 'PASSKEY' && (
-        <RecoveryPasskeyManager onFinish={handleFinish} />
+      {currentStep === 'PASSKEY' && recoveryToken && (
+        <RecoveryPasskeyManager recoveryToken={recoveryToken} onFinish={handleFinish} />
       )}
     </RecoveryRestrictedShell>
   );

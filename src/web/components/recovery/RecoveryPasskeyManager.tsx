@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import BrandLogo from '../BrandLogo';
 
-export default function RecoveryPasskeyManager({ onFinish }: { onFinish: () => void }) {
+// recoveryToken: short-lived recovery JWT from POST /recover. Held in memory only; wired up
+// when passkey registration is implemented.
+interface RecoveryPasskeyManagerProps {
+  recoveryToken: string;
+  onFinish: () => void;
+}
+
+export default function RecoveryPasskeyManager({ onFinish }: RecoveryPasskeyManagerProps) {
   const { status, errorMessage, registerNewPasskey } = usePasskeyAuth();
   const [deviceName, setDeviceName] = useState('Unknown Device');
 

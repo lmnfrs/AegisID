@@ -4,7 +4,13 @@ import BrandLogo from '../BrandLogo';
 
 const MAX_TOTP_ATTEMPTS = 5;
 
-export default function TotpChallengeInput({ onSuccess }: { onSuccess: () => void }) {
+interface TotpChallengeInputProps {
+  slug: string;
+  magicToken: string;
+  onSuccess: (recoveryToken: string) => void;
+}
+
+export default function TotpChallengeInput({ slug, magicToken, onSuccess }: TotpChallengeInputProps) {
   const [code, setCode] = useState('');
   const [remainingAttempts, setRemainingAttempts] = useState(MAX_TOTP_ATTEMPTS);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -19,24 +25,37 @@ export default function TotpChallengeInput({ onSuccess }: { onSuccess: () => voi
     setErrorMessage(null);
 
     try {
-      // FLAG: REPLACE THIS MOCK WITH REAL BACKEND API CALL TO VERIFY TOTP CODE ----------------------------------------
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      const res = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/recover`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: magicToken, code: submittedCode }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { ok?: boolean; token?: string; error?: string }
+        | null;
 
-      const isMockValid = submittedCode === '123456';
-
-      if (isMockValid) {
-        onSuccess();
+      if (res.ok && body?.ok && typeof body.token === 'string') {
+        onSuccess(body.token);
         return;
       }
 
+      if (res.status === 429) {
+        setCode('');
+        setErrorMessage('Too many requests. Please wait a moment and try again.');
+        setFocusSignal((prev) => prev + 1);
+        return;
+      }
+
+      // The server answers every failure the same way (wrong code, expired or spent token),
+      // so each failed submission counts against the attempt budget.
       const nextAttempts = remainingAttempts - 1;
       setRemainingAttempts(nextAttempts);
-      setCode(''); 
+      setCode('');
 
       if (nextAttempts <= 0) {
         setIsLocked(true);
         setErrorMessage(
-          'You have exceeded the maximum number of attempts. Please contact your administrator for assistance.'
+          'You have exceeded the maximum number of attempts. This recovery link is no longer valid. Please request a new recovery link.'
         );
       } else {
         setErrorMessage(
@@ -44,6 +63,10 @@ export default function TotpChallengeInput({ onSuccess }: { onSuccess: () => voi
         );
         setFocusSignal((prev) => prev + 1);
       }
+    } catch {
+      setCode('');
+      setErrorMessage('Network error. Check your connection and try again.');
+      setFocusSignal((prev) => prev + 1);
     } finally {
       setIsVerifying(false);
     }
@@ -80,7 +103,7 @@ export default function TotpChallengeInput({ onSuccess }: { onSuccess: () => voi
       )}
 
       {errorMessage && (
-        <div className="alert alert--error" style={{ textAlign: 'left', fontSize: '13px' }}>
+        <div className="alert alert--error" role="alert" style={{ textAlign: 'left', fontSize: '13px' }}>
           {errorMessage}
         </div>
       )}

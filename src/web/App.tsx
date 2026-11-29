@@ -27,6 +27,7 @@ export default function App() {
           <Route path="/t/:slug/authorize" element={<Authorize />} />
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
+          <Route path="/t/:slug/recovery" element={<Recovery />} />
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
             <Route path="/dev" element={<DevLayout />}>
