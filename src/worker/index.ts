@@ -3,6 +3,7 @@ import { devEmail } from "./dev/email";
 import { auth } from "./dev/webauthn";
 import { devTenants } from "./dev/tenants";
 import { devToken } from "./dev/token";
+import { recover } from "./recover";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -17,6 +18,9 @@ t.get("/api/v1/health", (c) =>
     tenant: c.req.param("slug"),
   })
 );
+
+// Production routes: recovery and TOTP enrollment. Not dev-gated.
+t.route("/api/v1", recover);
 
 // Dev-only: same gate as the /dev/email page in src/web/App.tsx.
 const showDev =
