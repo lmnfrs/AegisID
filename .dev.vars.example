@@ -5,3 +5,7 @@ RP_ORIGIN=http://localhost:5173
 
 # ES256 private JWK for access tokens. Generate: node scripts/gen-jwt-key.mjs
 JWT_PRIVATE_JWK=
+
+# AES-GCM key for TOTP secrets: 32 random bytes, base64url.
+# Generate: node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'
+TOTP_ENC_KEY=
