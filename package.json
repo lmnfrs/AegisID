@@ -17,7 +17,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "datatables.net-dt": "^3.1.6",
     "datatables.net-react": "^2.0.1",
-    "hono": "^4.13.22",
+    "hono": "^4.13.23",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -33,6 +33,6 @@
     "oxlint": "^1.95.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.0",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.169.0"
   }
 }
