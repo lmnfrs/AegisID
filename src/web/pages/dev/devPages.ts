@@ -38,4 +38,12 @@ export const devPages = [
     desc: 'Issue and verify a user access token (JWT).',
     Component: lazy(() => import('./DevToken').then((m) => ({ default: m.DevToken }))),
   },
+  {
+    path: 'recovery-setup',
+    title: 'Recovery setup',
+    desc: 'Register email and TOTP for a user.',
+    Component: lazy(() =>
+      import('./DevRecoverySetup').then((m) => ({ default: m.DevRecoverySetup })),
+    ),
+  },
 ];
