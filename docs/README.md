@@ -18,11 +18,11 @@ Reference pages for the routes the Worker serves today. Health and the recovery 
 
 | Page | Covers |
 | --- | --- |
-| [api/passkeys.md](api/passkeys.md) | Passkey register and sign-in under `/t/:slug/api/v1/auth` |
-| [api/dev-tenants.md](api/dev-tenants.md) | Tenant and user listing under `/api/v1/dev/tenants` |
-| [api/dev-token.md](api/dev-token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
-| [api/health.md](api/health.md) | `/healthz` and tenant health |
-| [api/email.md](api/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
+| [api/dev/passkeys.md](api/dev/passkeys.md) | Passkey register and sign-in under `/t/:slug/api/v1/auth` |
+| [api/dev/tenants.md](api/dev/tenants.md) | Tenant and user listing under `/api/v1/dev/tenants` |
+| [api/dev/token.md](api/dev/token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
+| [api/v1/health.md](api/v1/health.md) | `/healthz` and tenant health |
+| [api/dev/email.md](api/dev/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
 
 ## Adding an ADR
 
