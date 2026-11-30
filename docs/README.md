@@ -22,6 +22,7 @@ Reference pages for the routes the Worker serves today. Health and the recovery 
 | [api/dev/tenants.md](api/dev/tenants.md) | Tenant and user listing under `/api/v1/dev/tenants` |
 | [api/dev/token.md](api/dev/token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
 | [api/v1/health.md](api/v1/health.md) | `/healthz` and tenant health |
+| [api/v1/recovery.md](api/v1/recovery.md) | Email recovery, TOTP enrollment and email verification under `/t/:slug/api/v1` |
 | [api/dev/email.md](api/dev/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
 
 ## Adding an ADR
