@@ -4,6 +4,7 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
+import { TURNSTILE_BOT_CHECK_FAILED } from '../lib/turnstile';
 
 export type BiometricStatus = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
 
@@ -20,10 +21,16 @@ export interface LoginResult {
   username: string;
 }
 
-// FLAG: DEMO FOR TEST. REPLACE THIS MOCK WITH REAL BACKEND API CALLS WHEN READY.
-// Before flipping this to false, callers must render <Turnstile action="passkey_register"> (for registerNewPasskey)
-// and <Turnstile action="passkey_login"> (for loginWithPasskey) and pass each token into the hook call.
+const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
+
+// FLAG: DEMO FOR TEST. Registration is still mocked: enrollment and recovery need a username source
+// and a server route that accepts the recovery token. Before flipping this to false, callers must
+// render <Turnstile action="passkey_register"> and pass its token into registerNewPasskey.
 const USE_MOCK_WEBAUTHN = true;
+
+// Sign-in calls the real routes under /t/:slug/api/v1/auth. Those routes are dev-gated on the
+// server (src/worker/index.ts), so a build without the dev gate keeps the mock.
+export const USE_REAL_LOGIN = showDev;
 
 function randomBase64Url(byteLength = 32): string {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
@@ -178,10 +185,11 @@ export function usePasskeyAuth() {
     }
   };
 
-  // turnstileToken is required once USE_MOCK_WEBAUTHN is false; it is single use.
+  // turnstileToken and slug are required when USE_REAL_LOGIN is true; the token is single use.
   const loginWithPasskey = async (
     usernameOrEmail?: string,
     turnstileToken?: string,
+    slug?: string,
   ): Promise<LoginResult | null> => {
     const trimmedUsername = usernameOrEmail?.trim();
 
@@ -197,17 +205,24 @@ export function usePasskeyAuth() {
       let optionsJSON: PublicKeyCredentialRequestOptionsJSON;
       let challengeId: string | undefined;
 
-      if (USE_MOCK_WEBAUTHN) {
+      if (!USE_REAL_LOGIN) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         optionsJSON = createMockAuthenticationOptions();
       } else {
+        if (!slug) {
+          setStatus('error');
+          setErrorKind('generic');
+          setErrorMessage('Open the sign-in link for your organization (/t/<slug>/login).');
+          return null;
+        }
         if (!turnstileToken) {
           setStatus('error');
           setErrorKind('generic');
           setErrorMessage('Bot check required');
           return null;
         }
-        const optionsRes = await fetch('/t/demo/api/v1/auth/login/options', {
+        const base = `/t/${encodeURIComponent(slug)}/api/v1/auth`;
+        const optionsRes = await fetch(`${base}/login/options`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
           credentials: 'same-origin',
@@ -228,18 +243,23 @@ export function usePasskeyAuth() {
 
         if (optionsRes.status === 403) {
           const body = (await optionsRes.json().catch(() => null)) as { code?: string; error?: string } | null;
+          setStatus('error');
           if (body?.code === 'PENDING_ENROLLMENT') {
-            setStatus('error');
             setErrorKind('not_activated');
             setErrorMessage(
               'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
             );
-            return null;
+          } else {
+            // requireTurnstile answers every failure with 403 {"error":"Verification failed"}.
+            setErrorKind('generic');
+            setErrorMessage(TURNSTILE_BOT_CHECK_FAILED);
           }
+          return null;
         }
 
         if (!optionsRes.ok) {
-          throw new Error('Failed to fetch sign-in options from server.');
+          const body = (await optionsRes.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ?? 'Failed to fetch sign-in options from server.');
         }
 
         const data = (await optionsRes.json()) as {
@@ -254,7 +274,7 @@ export function usePasskeyAuth() {
 
       setStatus('verifying_server');
 
-      if (USE_MOCK_WEBAUTHN) {
+      if (!USE_REAL_LOGIN) {
         await new Promise((resolve) => setTimeout(resolve, 400));
         setStatus('success');
         return {
@@ -263,7 +283,7 @@ export function usePasskeyAuth() {
         };
       }
 
-      const verifyRes = await fetch('/t/demo/api/v1/auth/login/verify', {
+      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/auth/login/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -274,7 +294,8 @@ export function usePasskeyAuth() {
       });
 
       if (!verifyRes.ok) {
-        throw new Error('Passkey verification failed. Please try again.');
+        const body = (await verifyRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? 'Passkey verification failed. Please try again.');
       }
 
       const verified = (await verifyRes.json()) as { ok: boolean; username?: string };

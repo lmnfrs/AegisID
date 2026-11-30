@@ -11,7 +11,7 @@ export default function Login() {
       subtitle="Passwordless sign-in using your device biometrics or security key."
       tenantSlug={slug}
     >
-      <PasskeyLoginCard />
+      <PasskeyLoginCard slug={slug} />
     </AuthCardShell>
   );
 }
