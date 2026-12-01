@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePortal } from '../../context/PortalContext';
 import type { ActivityItem } from '../../context/PortalContext';
-import { ICONS } from '../../lib/icons';
 
 type CategoryFilter = 'ALL' | ActivityItem['category'];
 type StatusFilter = 'ALL' | ActivityItem['status'];
