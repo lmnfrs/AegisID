@@ -37,6 +37,7 @@ export interface TenantData {
     serviceName: string;
     location: string;
     time: string;
+    passkeyId?: string;
     passkeyName: string;
     passkeyDevice: string;
   };
@@ -61,10 +62,10 @@ interface PortalContextValue {
   tenants: TenantData[];
   currentTenant: TenantData;
   switchTenant: (tenantId: string) => void;
-  updateDisplayName: (nextName: string) => void;
   addPasskey: (nickname: string, deviceInfo: string) => void;
   deletePasskey: (passkeyId: string) => void;
   resetTotpTimestamp: () => void;
+  renamePasskey: (passkeyId: string, nextNickname: string) => void;
 }
 
 const INITIAL_USER: PortalUser = {
@@ -84,6 +85,7 @@ const INITIAL_TENANTS: TenantData[] = [
     status: 'Active',
     role: 'USER',
     lastSession: {
+      passkeyId: 'pk_1',
       serviceDomain: 'ctt.tenant.company.vn',
       serviceName: 'Online Information Portal of Tenant Company',
       location: 'Hanoi, VietNam',
@@ -156,6 +158,7 @@ const INITIAL_TENANTS: TenantData[] = [
     status: 'Active',
     role: 'ADMIN',
     lastSession: {
+      passkeyId: 'pk_101',
       serviceDomain: 'portal.soict.edu.vn',
       serviceName: 'SoICT Student & Research Portal',
       location: 'Hanoi, VietNam',
@@ -203,7 +206,7 @@ const INITIAL_TENANTS: TenantData[] = [
 const PortalContext = createContext<PortalContextValue | null>(null);
 
 export function PortalProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<PortalUser>(INITIAL_USER);
+  const [user] = useState<PortalUser>(INITIAL_USER);
   const [tenants, setTenants] = useState<TenantData[]>(INITIAL_TENANTS);
   const [currentTenantId, setCurrentTenantId] = useState<string>(INITIAL_TENANTS[0].id);
 
@@ -214,12 +217,6 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   const switchTenant = (tenantId: string) => {
     setCurrentTenantId(tenantId);
-  };
-
-  const updateDisplayName = (nextName: string) => {
-    const trimmed = nextName.trim();
-    if (!trimmed) return;
-    setUser((prev) => ({ ...prev, displayName: trimmed }));
   };
 
   const addPasskey = (nickname: string, deviceInfo: string) => {
@@ -281,6 +278,26 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const renamePasskey = (passkeyId: string, nextNickname: string) => {
+    const trimmed = nextNickname.trim();
+    if (!trimmed) return;
+    setTenants((prev) =>
+      prev.map((t) => {
+        if (t.id !== currentTenantId) return t;
+        return {
+          ...t,
+          passkeys: t.passkeys.map((p) =>
+            p.id === passkeyId ? { ...p, nickname: trimmed } : p
+          ),
+          lastSession:
+            t.lastSession.passkeyId === passkeyId
+              ? { ...t.lastSession, passkeyName: trimmed }
+              : t.lastSession,
+        };
+      })
+    );
+  };
+
   const resetTotpTimestamp = () => {
     const now = new Date();
     const formatted = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
@@ -316,10 +333,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         tenants,
         currentTenant,
         switchTenant,
-        updateDisplayName,
         addPasskey,
         deletePasskey,
         resetTotpTimestamp,
+        renamePasskey,
       }}
     >
       {children}
