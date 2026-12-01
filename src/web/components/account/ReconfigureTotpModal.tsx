@@ -18,11 +18,21 @@ type ResetStep = 1 | 2 | 3;
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function generateMockBase32Secret(length = 32): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  const alphabetLength = BASE32_ALPHABET.length;
+  const maxUnbiased = Math.floor(256 / alphabetLength) * alphabetLength;
   let secret = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    secret += BASE32_ALPHABET[bytes[i] % BASE32_ALPHABET.length];
+
+  while (secret.length < length) {
+    const bytes = crypto.getRandomValues(new Uint8Array(length - secret.length));
+    for (let i = 0; i < bytes.byteLength && secret.length < length; i++) {
+      const byte = bytes[i];
+      if (byte >= maxUnbiased) {
+        continue;
+      }
+      secret += BASE32_ALPHABET[byte % alphabetLength];
+    }
   }
+
   return secret;
 }
 
