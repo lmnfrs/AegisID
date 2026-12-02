@@ -628,7 +628,7 @@
   padding-top: var(--space-1);
 }
 
-/* Stepper nhỏ trong Modal Reset TOTP */
+/* Small stepper in the Reset TOTP modal */
 .modal-steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

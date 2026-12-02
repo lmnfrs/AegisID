@@ -82,7 +82,7 @@ export default function ReconfigureTotpModal({
   const handleVerifyPasskey = async () => {
     const result = await loginWithPasskey(userEmail);
     if (result?.ok) {
-      // TODO: Gọi API POST /t/:slug/api/dash/totp/reconfigure/init để nhận secret mới từ Backend
+      // TODO: Call POST /t/:slug/api/v1/dash/totp/reconfigure/init to get a new secret from the backend
       setSecretKey(generateMockBase32Secret(32));
       setStep(2);
     }
@@ -106,7 +106,7 @@ export default function ReconfigureTotpModal({
     setOtpError(null);
 
     try {
-      // TODO: Gọi API POST /t/:slug/api/dash/totp/reconfigure/verify
+      // TODO: Call POST /t/:slug/api/v1/dash/totp/reconfigure/verify
       await new Promise((resolve) => setTimeout(resolve, 400));
 
       if (submittedCode === '123456') {

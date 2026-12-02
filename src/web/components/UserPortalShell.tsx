@@ -39,7 +39,7 @@ export default function UserPortalShell() {
   };
 
   const handleLogout = () => {
-    // TODO: Gọi API POST /t/:slug/api/auth/logout để thu hồi SSO session cookie
+    // TODO: Call POST /t/:slug/api/v1/auth/logout to revoke the SSO session cookie
     navigate('/', { replace: true });
   };
 

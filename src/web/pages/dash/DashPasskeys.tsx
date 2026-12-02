@@ -28,13 +28,13 @@ export default function AccountPasskeys() {
   const handleSaveRename = (e: FormEvent, passkeyId: string) => {
     e.preventDefault();
     if (!draftNickname.trim()) return;
-    // TODO: Gọi API PATCH /t/:slug/api/dash/passkeys/:id khi Backend sẵn sàng
+    // TODO: Call PATCH /t/:slug/api/v1/dash/passkeys/:id once the backend is ready
     renamePasskey(passkeyId, draftNickname);
     setEditingId(null);
   };
 
   const handleConfirmRevoke = (passkeyId: string) => {
-    // TODO: Gọi API DELETE /t/:slug/api/dash/passkeys/:id khi Backend sẵn sàng
+    // TODO: Call DELETE /t/:slug/api/v1/dash/passkeys/:id once the backend is ready
     deletePasskey(passkeyId);
     setRevokeTarget(null);
   };
