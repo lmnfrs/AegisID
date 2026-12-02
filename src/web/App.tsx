@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { DevLayout } from './pages/dev/DevLayout';
 import { devPages } from './pages/dev/devPages';
 import { Home } from './pages/Home';
@@ -9,6 +9,12 @@ import Recovery from './pages/Recovery';
 import Login from './pages/Login';
 import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
+import { PortalProvider } from './context/PortalContext';
+import UserPortalShell from './components/UserPortalShell';
+import AccountProfile from './pages/dash/DashProfile';
+import AccountPasskeys from './pages/dash/DashPasskeys';
+import AccountTotp from './pages/dash/DashTotp';
+import AccountActivity from './pages/dash/DashActivity';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
 
@@ -27,6 +33,38 @@ export default function App() {
           <Route path="/t/:slug/authorize" element={<Authorize />} />
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
+          <Route
+            path="/dash"
+            element={
+              <PortalProvider>
+                <UserPortalShell />
+              </PortalProvider>
+            }
+          >
+            <Route index element={<Navigate to="profile" replace />} />
+            <Route path="profile" element={<AccountProfile />} />
+            <Route path="passkey" element={<AccountPasskeys />} />
+            <Route path="recovery" element={<AccountTotp />} />
+            <Route path="activity" element={<AccountActivity />} />
+            <Route
+              path="settings"
+              element={
+                <div className="card">
+                  <h3 className="card__title">Settings</h3>
+                  <p className="card__desc">Customize display preferences for your AegisID portal.</p>
+                </div>
+              }
+            />
+            <Route
+              path="contact"
+              element={
+                <div className="card">
+                  <h3 className="card__title">Contact Us</h3>
+                  <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
+                </div>
+              }
+            />
+          </Route>
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
             <Route path="/dev" element={<DevLayout />}>
