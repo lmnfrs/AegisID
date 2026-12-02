@@ -3,8 +3,8 @@ import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePortal } from '../../context/PortalContext';
 import type { PasskeyItem } from '../../context/PortalContext';
-import AddPasskeyModal from '../../components/account/AddPasskeyModal';
-import RevokeConfirmDialog from '../../components/account/RevokeConfirmDialog';
+import AddPasskeyModal from '../../components/dash/AddPasskeyModal';
+import RevokeConfirmDialog from '../../components/dash/RevokeConfirmDialog';
 import { ICONS } from '../../lib/icons';
 
 export default function AccountPasskeys() {
@@ -28,13 +28,13 @@ export default function AccountPasskeys() {
   const handleSaveRename = (e: FormEvent, passkeyId: string) => {
     e.preventDefault();
     if (!draftNickname.trim()) return;
-    // TODO: Gọi API PATCH /t/:slug/api/account/passkeys/:id khi Backend sẵn sàng
+    // TODO: Gọi API PATCH /t/:slug/api/dash/passkeys/:id khi Backend sẵn sàng
     renamePasskey(passkeyId, draftNickname);
     setEditingId(null);
   };
 
   const handleConfirmRevoke = (passkeyId: string) => {
-    // TODO: Gọi API DELETE /t/:slug/api/account/passkeys/:id khi Backend sẵn sàng
+    // TODO: Gọi API DELETE /t/:slug/api/dash/passkeys/:id khi Backend sẵn sàng
     deletePasskey(passkeyId);
     setRevokeTarget(null);
   };

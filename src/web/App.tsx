@@ -11,10 +11,10 @@ import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
 import { PortalProvider } from './context/PortalContext';
 import UserPortalShell from './components/UserPortalShell';
-import AccountProfile from './pages/account/AccountProfile';
-import AccountPasskeys from './pages/account/AccountPasskeys';
-import AccountTotp from './pages/account/AccountTotp';
-import AccountActivity from './pages/account/AccountActivity';
+import AccountProfile from './pages/dash/DashProfile';
+import AccountPasskeys from './pages/dash/DashPasskeys';
+import AccountTotp from './pages/dash/DashTotp';
+import AccountActivity from './pages/dash/DashActivity';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
 
@@ -34,7 +34,7 @@ export default function App() {
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
           <Route
-            path="/account"
+            path="/dash"
             element={
               <PortalProvider>
                 <UserPortalShell />

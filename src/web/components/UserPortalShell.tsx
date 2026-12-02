@@ -5,7 +5,7 @@ import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
 import { usePortal } from '../context/PortalContext';
 import { ICONS } from '../lib/icons';
-import './account/portal.css';
+import './dash/portal.css';
 
 export default function UserPortalShell() {
   const navigate = useNavigate();
@@ -145,11 +145,11 @@ export default function UserPortalShell() {
 
       {/* Main Container: Sidebar + Outlet */}
       <div className="portal-body">
-        <aside className="portal-sidebar" aria-label="Account navigation">
+        <aside className="portal-sidebar" aria-label="Dashboard navigation">
           <div>
             <div className="portal-nav__group-title">Profile</div>
             <nav className="portal-nav__list">
-              <NavLink to="/account/profile" className="portal-nav__link">
+              <NavLink to="/dash/profile" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.profile} fixedWidth />
                 <span>User Profile</span>
               </NavLink>
@@ -159,15 +159,15 @@ export default function UserPortalShell() {
           <div>
             <div className="portal-nav__group-title">Security</div>
             <nav className="portal-nav__list">
-              <NavLink to="/account/passkey" className="portal-nav__link">
+              <NavLink to="/dash/passkey" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.passkey} fixedWidth />
                 <span>Passkey Manager</span>
               </NavLink>
-              <NavLink to="/account/recovery" className="portal-nav__link">
+              <NavLink to="/dash/recovery" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.totp} fixedWidth />
                 <span>TOTP Recovery</span>
               </NavLink>
-              <NavLink to="/account/activity" className="portal-nav__link">
+              <NavLink to="/dash/activity" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.activity} fixedWidth />
                 <span>Activity Log</span>
               </NavLink>
@@ -177,11 +177,11 @@ export default function UserPortalShell() {
           <div>
             <div className="portal-nav__group-title">Setting &amp; Support</div>
             <nav className="portal-nav__list">
-              <NavLink to="/account/settings" className="portal-nav__link">
+              <NavLink to="/dash/settings" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.settings} fixedWidth />
                 <span>Settings</span>
               </NavLink>
-              <NavLink to="/account/contact" className="portal-nav__link">
+              <NavLink to="/dash/contact" className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.contact} fixedWidth />
                 <span>Contact Us</span>
               </NavLink>

@@ -24,7 +24,7 @@ export function Home() {
         <Link to="/recovery">Recover</Link>
       </p>
       <p>
-        <Link to="/account">User Portal</Link>
+        <Link to="/dash">User Portal</Link>
       </p>
       {showDev && (
         <p>
