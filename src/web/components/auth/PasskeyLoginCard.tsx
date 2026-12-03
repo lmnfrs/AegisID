@@ -12,7 +12,7 @@ const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
 const SSO_SESSION_KEY = 'aegis_demo_sso_user';
 const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
-const DEFAULT_POST_LOGIN_ROUTE = '/account/profile';
+const DEFAULT_POST_LOGIN_ROUTE = '/dash/profile';
 
 interface LoginLocationState {
   enrollmentSuccess?: boolean;
