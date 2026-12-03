@@ -4,7 +4,6 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { TURNSTILE_BOT_CHECK_FAILED } from '../lib/turnstile';
 
 export type BiometricStatus = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
 
@@ -26,7 +25,7 @@ export interface LoginResult {
 // render <Turnstile action="passkey_register"> and pass its token into registerNewPasskey.
 const USE_MOCK_WEBAUTHN = true;
 
-// Sign-in calls the production routes under /t/:slug/api/v1/login (cookie session, Turnstile required).
+// Sign-in calls the production routes under /t/:slug/api/v1/login (cookie session, no Turnstile).
 export const USE_REAL_LOGIN = true;
 
 function randomBase64Url(byteLength = 32): string {
@@ -118,7 +117,7 @@ export function usePasskeyAuth() {
         }
         const optionsRes = await fetch('/t/demo/api/v1/dev/auth/register/options', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
+          headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
           body: JSON.stringify({
             username: 'Silverhand1234@gmail.com',
@@ -182,10 +181,9 @@ export function usePasskeyAuth() {
     }
   };
 
-  // turnstileToken and slug are required when USE_REAL_LOGIN is true; the token is single use.
+  // slug is required when USE_REAL_LOGIN is true.
   const loginWithPasskey = async (
     usernameOrEmail?: string,
-    turnstileToken?: string,
     slug?: string,
   ): Promise<LoginResult | null> => {
     const trimmedUsername = usernameOrEmail?.trim();
@@ -212,16 +210,10 @@ export function usePasskeyAuth() {
           setErrorMessage('Open the sign-in link for your organization (/t/<slug>/login).');
           return null;
         }
-        if (!turnstileToken) {
-          setStatus('error');
-          setErrorKind('generic');
-          setErrorMessage('Bot check required');
-          return null;
-        }
         const base = `/t/${encodeURIComponent(slug)}/api/v1/login`;
         const optionsRes = await fetch(`${base}/options`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
+          headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
           body: JSON.stringify({
             username: trimmedUsername || undefined,
@@ -247,9 +239,8 @@ export function usePasskeyAuth() {
               'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
             );
           } else {
-            // requireTurnstile answers every failure with 403 {"error":"Verification failed"}.
             setErrorKind('generic');
-            setErrorMessage(TURNSTILE_BOT_CHECK_FAILED);
+            setErrorMessage(body?.error ?? 'Sign-in is not allowed for this account.');
           }
           return null;
         }

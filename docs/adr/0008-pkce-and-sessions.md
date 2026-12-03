@@ -25,14 +25,14 @@ Browser sessions:
 - The cookie is `__Host-aegis_session` on https and `aegis_session` on http (local dev). It has `SameSite=Lax`, `Path=/`, and `Secure` on https.
 - The cookie holds a random token. The `sessions` table stores only its SHA-256 (`id_hash`). A session expires 8 hours after creation. The TTL is absolute and does not slide.
 - `POST /t/:slug/api/v1/login/logout` deletes the session row and clears the cookie.
-- `login/options`, `login/verify` and `oidc/token` use `authRateLimit` (ADR 0005). `login/options` also uses `requireTurnstile` (ADR 0007).
+- `login/options`, `login/verify` and `oidc/token` use `authRateLimit` (ADR 0005). No production login or OIDC route uses `requireTurnstile` (ADR 0007). It was removed from `login/options` on 2026-12-03, so rate limiting is the only bot control on sign-in.
 
 ## Consequences
 
 - The cookie is per origin, not per tenant. Signing in to a second tenant replaces the first tenant's cookie. Logging out of one tenant clears the cookie for all tenants. The first tenant's session row stays in D1 until it expires.
 - No route accepts the `aegisid-oidc-access` audience yet. Nothing checks the OIDC access token.
 - The `id_token` is signed with the same key as the dashboard tokens (ADR 0004). Clients cannot check it yet, because discovery and JWKS are not built.
-- Rule gaps against AGENTS.md: `/oidc/authorize` has no rate limit. `/login/verify` and `/oidc/token` have no Turnstile check.
+- Rule gaps against AGENTS.md: `/oidc/authorize` has no rate limit. None of `/login/options`, `/login/verify` or `/oidc/token` has a Turnstile check.
 - Not built: consent screen (authorize sends the user on without asking), refresh tokens, userinfo, JWKS, discovery, end-session, CORS for browser-based clients on `/token`, a client admin API, a session revocation UI, and sliding session expiry.
 - The flow is partial and not conformance-tested. This ADR does not claim OIDC conformance or AAL2 compliance.
 

@@ -86,10 +86,10 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 `login.ts` (production, not dev-gated) mounts at `/t/:slug/api/v1/login`. `session.ts` holds the cookie session. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
-- `POST /options`: body `{ username? }` (1-64 characters after trimming, optional). Needs `cf-turnstile-response` and runs `authRateLimit`. Returns `{ challengeId, options }`. An unknown username gets a discoverable-credential challenge.
+- `POST /options`: body `{ username? }` (1-64 characters after trimming, optional). Runs `authRateLimit`, but not Turnstile. Returns `{ challengeId, options }`. An unknown username gets a discoverable-credential challenge.
 - `POST /verify`: body `{ challengeId, response }`. Runs `authRateLimit`, but not Turnstile. On success it creates a session and sets the cookie. Returns `{ ok: true, username }`. It returns no token.
 - `POST /logout`: deletes the session row and clears the cookie. Returns `{ ok: true }`. No rate limit or Turnstile.
-- Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `403 {"ok": false, "error": "Verification failed"}` from `requireTurnstile`. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
+- Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
 - Cookie: `__Host-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/`, `Secure` on https, `Max-Age` 8 hours.
 - `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant and only before `expires_at`. The TTL is absolute: there is no sliding renewal.
 - The cookie is per origin, not per tenant. A new sign-in replaces it.

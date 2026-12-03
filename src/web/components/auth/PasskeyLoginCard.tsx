@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button } from '../ui';
-import { USE_REAL_LOGIN, usePasskeyAuth } from '../../hooks/usePasskeyAuth';
+import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import type { AuthErrorKind } from '../../hooks/usePasskeyAuth';
 import BiometricWaitingBox from './BiometricWaitingBox';
-import Turnstile from '../Turnstile';
-import type { TurnstileHandle } from '../Turnstile';
-import { TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
@@ -55,10 +52,6 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
     message: string;
   } | null>(null);
   const [devCooldown, setDevCooldown] = useState(0);
-  // Turnstile tokens are single use: cleared and re-issued after every sign-in attempt.
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [widgetError, setWidgetError] = useState<string | null>(null);
-  const widget = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     if (devCooldown <= 0) return;
@@ -70,7 +63,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
 
   const activeCooldown = Math.max(retryAfterSeconds, devCooldown);
   const activeErrorKind = devErrorOverride?.kind ?? errorKind;
-  const activeErrorMessage = devErrorOverride?.message ?? widgetError ?? errorMessage;
+  const activeErrorMessage = devErrorOverride?.message ?? errorMessage;
   const isWaiting = status === 'waiting' || status === 'verifying_server';
 
   const completeLoginRedirect = (signedInUser: string) => {
@@ -97,11 +90,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
     if (activeCooldown > 0) return;
     setDevErrorOverride(null);
 
-    const token = turnstileToken ?? undefined;
-    setTurnstileToken(null);
-    setWidgetError(null);
-    const result = await loginWithPasskey(undefined, token, slug);
-    if (USE_REAL_LOGIN) widget.current?.reset();
+    const result = await loginWithPasskey(undefined, slug);
     if (result?.ok) {
       completeLoginRedirect(result.username);
     }
@@ -165,19 +154,6 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
           </Alert>
         )}
 
-      {USE_REAL_LOGIN && (
-        <Turnstile
-          ref={widget}
-          action="passkey_login"
-          onToken={(token) => {
-            setWidgetError(null);
-            setTurnstileToken(token);
-          }}
-          onError={() => setWidgetError(TURNSTILE_LOAD_ERROR)}
-          onExpired={() => setTurnstileToken(null)}
-        />
-      )}
-
       {isWaiting ? (
         <BiometricWaitingBox phase={status} />
       ) : (
@@ -185,9 +161,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
           type="button"
           variant="primary"
           isBlock
-          disabled={
-            !isWebAuthnSupported || activeCooldown > 0 || (USE_REAL_LOGIN && !turnstileToken)
-          }
+          disabled={!isWebAuthnSupported || activeCooldown > 0}
           onClick={handlePasskeyLogin}
         >
           {activeCooldown > 0

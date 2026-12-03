@@ -7,7 +7,6 @@ import {
 import { expectedOrigin } from "./origin";
 import { authRateLimit } from "./ratelimit";
 import { createSession, destroySession } from "./session";
-import { requireTurnstile } from "./turnstile";
 import {
   credentialsOf,
   errorMessage,
@@ -32,7 +31,7 @@ function parseUsername(value: unknown): string | null {
   return username.length >= 1 && username.length <= 64 ? username : null;
 }
 
-login.post("/options", authRateLimit, requireTurnstile("passkey_login"), async (c) => {
+login.post("/options", authRateLimit, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
 
