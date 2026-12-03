@@ -21,16 +21,13 @@ export interface LoginResult {
   username: string;
 }
 
-const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
-
 // FLAG: DEMO FOR TEST. Registration is still mocked: enrollment and recovery need a username source
 // and a server route that accepts the recovery token. Before flipping this to false, callers must
 // render <Turnstile action="passkey_register"> and pass its token into registerNewPasskey.
 const USE_MOCK_WEBAUTHN = true;
 
-// Sign-in calls the real routes under /t/:slug/api/v1/dev/auth. Those routes are dev-gated on the
-// server (src/worker/index.ts), so a build without the dev gate keeps the mock.
-export const USE_REAL_LOGIN = showDev;
+// Sign-in calls the production routes under /t/:slug/api/v1/login (cookie session, Turnstile required).
+export const USE_REAL_LOGIN = true;
 
 function randomBase64Url(byteLength = 32): string {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
@@ -221,8 +218,8 @@ export function usePasskeyAuth() {
           setErrorMessage('Bot check required');
           return null;
         }
-        const base = `/t/${encodeURIComponent(slug)}/api/v1/dev/auth`;
-        const optionsRes = await fetch(`${base}/login/options`, {
+        const base = `/t/${encodeURIComponent(slug)}/api/v1/login`;
+        const optionsRes = await fetch(`${base}/options`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
           credentials: 'same-origin',
@@ -283,7 +280,7 @@ export function usePasskeyAuth() {
         };
       }
 
-      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/dev/auth/login/verify`, {
+      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/login/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',

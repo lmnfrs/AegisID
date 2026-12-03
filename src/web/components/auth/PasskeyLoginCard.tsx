@@ -13,6 +13,23 @@ const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 const SSO_SESSION_KEY = 'aegis_demo_sso_user';
 const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
 const DEFAULT_POST_LOGIN_ROUTE = '/dash/profile';
+const MAX_RETURN_TARGET_LENGTH = 2048;
+
+// Accepts only this tenant's Worker authorize endpoint as a post-login target. Anything else
+// (other paths, protocol-relative or backslash tricks, control characters, overlong values) is dropped.
+function safeReturnTarget(raw: string | null, slug: string | undefined): string | null {
+  if (!slug || raw === null) return null;
+  if (!raw.startsWith(`/t/${slug}/api/v1/oidc/authorize?`)) return null;
+  if (raw.length > MAX_RETURN_TARGET_LENGTH) return null;
+  // The fixed same-origin prefix above already rules out protocol-relative targets, and the query
+  // may legitimately hold an unencoded redirect_uri containing "//".
+  if (raw.includes('\\')) return null;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  return raw;
+}
 
 interface LoginLocationState {
   enrollmentSuccess?: boolean;
@@ -57,6 +74,13 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
   const isWaiting = status === 'waiting' || status === 'verifying_server';
 
   const completeLoginRedirect = (signedInUser: string) => {
+    // The authorize target is a Worker route, so leave the SPA with a full page navigation.
+    const target = safeReturnTarget(new URLSearchParams(location.search).get('return'), slug);
+    if (target) {
+      window.location.assign(target);
+      return;
+    }
+
     sessionStorage.setItem(SSO_SESSION_KEY, signedInUser);
 
     const pendingAuthorizeQuery = sessionStorage.getItem(PENDING_AUTHORIZE_KEY);
