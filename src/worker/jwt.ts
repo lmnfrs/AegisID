@@ -4,6 +4,7 @@ export const ACCESS_TOKEN_TTL_SECONDS = 3600;
 export const DASHBOARD_AUDIENCE = "aegisid-dashboard";
 export const RECOVERY_AUDIENCE = "aegisid-recovery";
 export const RECOVERY_TOKEN_TTL_SECONDS = 600;
+export const OIDC_ACCESS_AUDIENCE = "aegisid-oidc-access";
 
 export type AccessClaims = {
   iss: string;
@@ -14,6 +15,7 @@ export type AccessClaims = {
   exp: number;
   jti: string;
   scope?: string;
+  nonce?: string;
 };
 
 type PrivateJwk = JsonWebKey & { kid?: string };
@@ -54,6 +56,7 @@ export async function signAccessToken(
     username: string;
     ttlSeconds?: number;
     scope?: string;
+    nonce?: string;
   },
 ): Promise<{ token: string; expiresAt: number }> {
   const jwk = parsePrivateJwk(env);
@@ -74,6 +77,7 @@ export async function signAccessToken(
     jti: crypto.randomUUID(),
   };
   if (input.scope !== undefined) payload.scope = input.scope;
+  if (input.nonce !== undefined) payload.nonce = input.nonce;
 
   const signingInput = `${encodeJson(header)}.${encodeJson(payload)}`;
   const signature = await crypto.subtle.sign(
@@ -130,6 +134,9 @@ export async function verifyAccessToken(
       return { ok: false, error: "Invalid claims" };
     }
     if (claims.scope !== undefined && typeof claims.scope !== "string") {
+      return { ok: false, error: "Invalid claims" };
+    }
+    if (claims.nonce !== undefined && typeof claims.nonce !== "string") {
       return { ok: false, error: "Invalid claims" };
     }
 
