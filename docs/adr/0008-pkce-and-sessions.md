@@ -1,0 +1,51 @@
+# 0008. PKCE and browser sessions for the authorization code flow
+
+- Status: Accepted
+- Date: 2026-12-03
+
+## Context
+
+External client applications need a code flow to get a user's identity from AegisID. The authorization endpoint (ADR 0003) needs a signed-in user. The user signs in with a passkey in the SPA. The Worker must therefore remember that sign-in between the passkey check and the authorize request, and the browser must come back to the authorize request afterwards.
+
+## Decision
+
+Clients and the code flow:
+
+- Public clients only. There is no client secret. `/token` does not read `client_secret`.
+- PKCE with `S256` is mandatory. `plain` and a missing `code_challenge_method` are rejected with an `invalid_request` redirect error.
+- Each client has one `redirect_uri`, stored in `oidc_clients`. Authorize and token compare it as an exact string.
+- Authorization codes live 60 seconds. Only the SHA-256 of the code is stored, in `auth_codes`.
+- A code is single use. `/token` removes the row with `DELETE ... RETURNING` before it runs any check, so a rejected code is also used up.
+- `/token` takes a form body with `grant_type=authorization_code` and returns `access_token`, `id_token`, `token_type` (`Bearer`), `expires_in` (3600) and `scope`.
+- `id_token` has `aud` set to the `client_id`, and `nonce` when the request sent one. `access_token` has `aud` set to `aegisid-oidc-access`. Both are ES256 JWTs from `src/worker/jwt.ts` (ADR 0004).
+
+Browser sessions:
+
+- `POST /t/:slug/api/v1/login/verify` creates a session after a passkey check and sets an HttpOnly cookie. The body has no token: `{ "ok": true, "username": "..." }`.
+- The cookie is `__Host-aegis_session` on https and `aegis_session` on http (local dev). It has `SameSite=Lax`, `Path=/`, and `Secure` on https.
+- The cookie holds a random token. The `sessions` table stores only its SHA-256 (`id_hash`). A session expires 8 hours after creation. The TTL is absolute and does not slide.
+- `POST /t/:slug/api/v1/login/logout` deletes the session row and clears the cookie.
+- `login/options`, `login/verify` and `oidc/token` use `authRateLimit` (ADR 0005). `login/options` also uses `requireTurnstile` (ADR 0007).
+
+## Consequences
+
+- The cookie is per origin, not per tenant. Signing in to a second tenant replaces the first tenant's cookie. Logging out of one tenant clears the cookie for all tenants. The first tenant's session row stays in D1 until it expires.
+- No route accepts the `aegisid-oidc-access` audience yet. Nothing checks the OIDC access token.
+- The `id_token` is signed with the same key as the dashboard tokens (ADR 0004). Clients cannot check it yet, because discovery and JWKS are not built.
+- Rule gaps against AGENTS.md: `/oidc/authorize` has no rate limit. `/login/verify` and `/oidc/token` have no Turnstile check.
+- Not built: consent screen (authorize sends the user on without asking), refresh tokens, userinfo, JWKS, discovery, end-session, CORS for browser-based clients on `/token`, a client admin API, a session revocation UI, and sliding session expiry.
+- The flow is partial and not conformance-tested. This ADR does not claim OIDC conformance or AAL2 compliance.
+
+## Registering a client
+
+There is no admin API yet. Add a client with Wrangler. Use `--local` for the local database and `--remote` for the deployed D1 database.
+
+```sh
+pnpm exec wrangler d1 execute DB --local --command "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+```
+
+- `tenant_id` is the tenant's UUID (`tenants.id`), not the slug.
+- `client_id` must be unique within the tenant.
+- `created_at` is epoch milliseconds, for example from `Date.now()`.
+- `redirect_uri` must start with `https://`. For a local app, `http://localhost` or `http://127.0.0.1` with a port is allowed. The Worker does not check this rule. The operator must follow it.
+- Do not use single quotes in the values. The SQL above does not escape them.

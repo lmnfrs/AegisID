@@ -2,7 +2,7 @@
 
 One Hono app is the Worker entry (`main` in `wrangler.jsonc` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
-Scope today: the OIDC endpoints are not implemented. There is no authorize, token, userinfo, JWKS or end-session handler, and the discovery path has no handler. The passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)), but no route checks one yet and there is no session or cookie.
+Scope today: production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The authorize and token endpoints exist as an authorization code flow with PKCE ([OIDC endpoints](#oidc-endpoints)); this is partial and not conformance-tested. There is no userinfo, JWKS or end-session handler, and the discovery path has no handler. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). No route checks an OIDC access token yet.
 
 ## Which requests reach the Worker
 
@@ -15,12 +15,12 @@ Only paths in `assets.run_worker_first` (`wrangler.jsonc`) reach the Worker:
 
 Everything else goes to static assets. Because `not_found_handling` is `"single-page-application"`, an unknown path returns `index.html` with status 200.
 
-A new route outside these prefixes fails quietly: clients get HTML. Add its prefix to `run_worker_first` in the same change. How OIDC paths will be chosen is open in [ADR 0003](../../docs/adr/0003-oidc-endpoint-paths.md).
+A new route outside these prefixes fails quietly: clients get HTML. Add its prefix to `run_worker_first` in the same change. OIDC endpoints live under `/t/{slug}/api/v1/oidc` and are covered by `/t/*/api/*` ([ADR 0003](../../docs/adr/0003-oidc-endpoint-paths.md)).
 
 ## Route layout
 
 - Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
-- Tenant sub-app (`t`): `/t/:slug/api/v1/health` is always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
+- Tenant sub-app (`t`): `/t/:slug/api/v1/health`, recovery (`/t/:slug/api/v1/...`), login (`/t/:slug/api/v1/login`) and OIDC (`/t/:slug/api/v1/oidc`) are always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
 To add a tenant route, export a Hono instance from a module and mount it:
@@ -81,6 +81,36 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `iss` is `<request origin>/t/{slug}`. `aud` is `DASHBOARD_AUDIENCE` (`aegisid-dashboard`).
 - Dev callers: `POST /t/:slug/api/v1/dev/auth/login/verify` (returns `token` and `expiresAt` after a passkey check), `POST /api/v1/dev/token` (`{ slug, userId }`, no passkey check) and `POST /api/v1/dev/token/verify` (`{ slug, token }`). Dev page: `/dev/token`.
 - Tokens cannot be revoked before `exp`.
+
+## Login and session
+
+`login.ts` (production, not dev-gated) mounts at `/t/:slug/api/v1/login`. `session.ts` holds the cookie session. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+
+- `POST /options`: body `{ username? }` (1-64 characters after trimming, optional). Needs `cf-turnstile-response` and runs `authRateLimit`. Returns `{ challengeId, options }`. An unknown username gets a discoverable-credential challenge.
+- `POST /verify`: body `{ challengeId, response }`. Runs `authRateLimit`, but not Turnstile. On success it creates a session and sets the cookie. Returns `{ ok: true, username }`. It returns no token.
+- `POST /logout`: deletes the session row and clears the cookie. Returns `{ ok: true }`. No rate limit or Turnstile.
+- Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `403 {"ok": false, "error": "Verification failed"}` from `requireTurnstile`. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
+- Cookie: `__Host-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/`, `Secure` on https, `Max-Age` 8 hours.
+- `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant and only before `expires_at`. The TTL is absolute: there is no sliding renewal.
+- The cookie is per origin, not per tenant. A new sign-in replaces it.
+
+## OIDC endpoints
+
+`oidc.ts` mounts at `/t/:slug/api/v1/oidc`. The authorize and token endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+
+- `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`), `state` (optional), `nonce` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each parameter may appear once.
+  - No session: `302` to `/t/{slug}/login?return=<path and query>`.
+  - Unknown or mismatched `client_id` or `redirect_uri`: `400` as plain text `Invalid client or redirect_uri`. The Worker does not redirect in this case.
+  - Other errors: `302` to the client's `redirect_uri` with `error`, `error_description`, `state` and `iss`. Codes: `unsupported_response_type`, `invalid_scope`, `invalid_request`.
+  - Success: `302` to `redirect_uri` with `code`, `state` and `iss`. The code is stored as a hash with a 60-second TTL. Response has `Cache-Control: no-store`.
+  - `404 {"error": "Unknown tenant"}` for an unknown tenant. `500` plain text `Server error`.
+- `POST /token`: `application/x-www-form-urlencoded` body with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier` (43-128 characters). Runs `authRateLimit`. Response has `Cache-Control: no-store`.
+  - `200`: `{ access_token, token_type: "Bearer", expires_in: 3600, id_token, scope }`. The `id_token` has `aud` set to `client_id`, and `nonce` when the request had one. The `access_token` has `aud` set to `aegisid-oidc-access`.
+  - `400 {"error": ...}`: `invalid_request`, `unsupported_grant_type` or `invalid_grant`. `invalid_grant` covers an unknown, expired, reused or mismatched code, and a failed PKCE check. The code row is deleted before the checks run.
+  - `429` from `authRateLimit`. `500 {"error": "server_error"}`.
+- Responses use OIDC's own shapes (`{ error }` and redirect errors), not `{ ok, error }`.
+- Clients are rows in `oidc_clients`. Register one with the SQL in [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#registering-a-client).
+- Not built: userinfo, JWKS, discovery and end-session. No CORS on `/token`.
 
 ## WebAuthn
 

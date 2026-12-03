@@ -6,15 +6,16 @@ This directory holds the project's design records: Architecture Decision Records
 | --- | --- | --- | --- |
 | 0001 | WebAuthn RP ID and origins | Accepted | [adr/0001-rp-id.md](adr/0001-rp-id.md) |
 | 0002 | Path-based tenancy and UUID keys | Accepted | [adr/0002-tenancy-and-keys.md](adr/0002-tenancy-and-keys.md) |
-| 0003 | Where OIDC endpoints live | Proposed | [adr/0003-oidc-endpoint-paths.md](adr/0003-oidc-endpoint-paths.md) |
+| 0003 | Where OIDC endpoints live | Accepted | [adr/0003-oidc-endpoint-paths.md](adr/0003-oidc-endpoint-paths.md) |
 | 0004 | Access token format and signing | Accepted | [adr/0004-access-token-signing.md](adr/0004-access-token-signing.md) |
 | 0005 | Rate limiting public passkey routes | Accepted | [adr/0005-rate-limiting.md](adr/0005-rate-limiting.md) |
 | 0006 | Email recovery with TOTP | Accepted | [adr/0006-email-recovery.md](adr/0006-email-recovery.md) |
 | 0007 | Turnstile bot protection on public auth routes | Accepted | [adr/0007-turnstile-bot-protection.md](adr/0007-turnstile-bot-protection.md) |
+| 0008 | PKCE and browser sessions for the authorization code flow | Accepted | [adr/0008-pkce-and-sessions.md](adr/0008-pkce-and-sessions.md) |
 
 ## API reference
 
-Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. OIDC endpoints are not implemented.
+Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. The production login and OIDC routes are not dev-only and have no reference pages yet (see `src/worker/README.md`). Discovery, JWKS, userinfo and end-session are not implemented.
 
 | Page | Covers |
 | --- | --- |

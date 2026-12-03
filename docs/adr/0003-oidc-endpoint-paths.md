@@ -1,6 +1,6 @@
 # 0003. Where OIDC endpoints live
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-16
 
 ## Context
@@ -17,6 +17,15 @@ The authorization endpoint may need to render a login page or redirect to the SP
 - **B. Conventional paths such as `/t/{slug}/authorize` and `/t/{slug}/token`, each added to `run_worker_first`.** Pros: familiar URLs for clients and operators. Cons: every new endpoint needs a config change, and it is easy to forget one, which produces the silent HTML failure described above.
 - **C. A dedicated prefix `/t/{slug}/oidc/*`, added once to `run_worker_first`.** Pros: one routing rule covers all endpoints, and the OIDC surface is clearly separated from the dev and app API. Cons: adds a new prefix and a config change; the SPA login route still sits outside it.
 
+## Decision
+
+Option A. OIDC endpoints live under `/t/{slug}/api/v1/oidc/*`: `authorize` and `token`. `src/worker/index.ts` mounts them with `t.route("/api/v1/oidc", oidc)`.
+
+- `/t/*/api/*` in `run_worker_first` already covers these paths. `wrangler.jsonc` does not change.
+- An unauthenticated `GET /t/{slug}/api/v1/oidc/authorize` gets a `302` to `/t/{slug}/login?return=<authorize path and query>`.
+- The SPA login page accepts a `return` value only if it starts with `/t/{slug}/api/v1/oidc/authorize?`, is at most 2048 characters, and has no control characters or backslashes. After a successful passkey sign-in, the SPA sends the browser to that value with a full page navigation (`window.location.assign`). The target is a Worker route, so the SPA router cannot handle it.
+- Not built yet: discovery (`/t/{slug}/.well-known/openid-configuration` has no handler yet), JWKS, userinfo and end-session. This ADR does not decide their paths.
+
 ## Open question
 
-Which option? The maintainer decides before OIDC endpoints are implemented. This ADR does not pick one. Whichever is chosen, the chosen paths must be added to `run_worker_first` in the same change that adds the first endpoint, and the authorization flow's hand-off to `/t/{slug}/login` must be specified.
+Resolved. See Decision.
