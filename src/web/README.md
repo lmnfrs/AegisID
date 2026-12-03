@@ -12,6 +12,7 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 ## Routing
 
 - `/` renders `Home` and is always mounted.
+- Tenant pages live under `/t/:slug/`: `login`, `authorize`, `enroll`, `recovery`, `verify-email`, and `dash` (the User Portal, with children `profile`, `passkey`, `recovery`, `activity`, `settings` and `contact`). Read `slug` with `useParams()` and build links with `encodeURIComponent(slug)`.
 - `/dev` is a parent route. `DevLayout` draws the nav bar and an `<Outlet />`. Its children are `index`, `components`, `email`, `webauthn`, `tenants` and `users`.
 - One expression gates every dev route, in `App.tsx`:
 

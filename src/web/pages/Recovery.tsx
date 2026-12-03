@@ -36,7 +36,7 @@ export default function Recovery() {
   }, []);
 
   const handleFinish = () => {
-    navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/login', { replace: true });
+    navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/', { replace: true });
   };
 
   if (!slug) {

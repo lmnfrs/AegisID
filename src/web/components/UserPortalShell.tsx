@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
@@ -9,7 +9,10 @@ import './dash/portal.css';
 
 export default function UserPortalShell() {
   const navigate = useNavigate();
+  const { slug } = useParams();
   const { tenants, currentTenant, switchTenant } = usePortal();
+
+  const dashPath = (section: string) => (slug ? `/t/${encodeURIComponent(slug)}/dash/${section}` : '/');
 
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [tenantQuery, setTenantQuery] = useState('');
@@ -39,7 +42,7 @@ export default function UserPortalShell() {
   };
 
   const handleLogout = () => {
-    // TODO: Call POST /t/:slug/api/v1/auth/logout to revoke the SSO session cookie
+    // TODO: Call POST /t/:slug/api/v1/login/logout to revoke the SSO session cookie
     navigate('/', { replace: true });
   };
 
@@ -149,7 +152,7 @@ export default function UserPortalShell() {
           <div>
             <div className="portal-nav__group-title">Profile</div>
             <nav className="portal-nav__list">
-              <NavLink to="/dash/profile" className="portal-nav__link">
+              <NavLink to={dashPath('profile')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.profile} fixedWidth />
                 <span>User Profile</span>
               </NavLink>
@@ -159,15 +162,15 @@ export default function UserPortalShell() {
           <div>
             <div className="portal-nav__group-title">Security</div>
             <nav className="portal-nav__list">
-              <NavLink to="/dash/passkey" className="portal-nav__link">
+              <NavLink to={dashPath('passkey')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.passkey} fixedWidth />
                 <span>Passkey Manager</span>
               </NavLink>
-              <NavLink to="/dash/recovery" className="portal-nav__link">
+              <NavLink to={dashPath('recovery')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.totp} fixedWidth />
                 <span>TOTP Recovery</span>
               </NavLink>
-              <NavLink to="/dash/activity" className="portal-nav__link">
+              <NavLink to={dashPath('activity')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.activity} fixedWidth />
                 <span>Activity Log</span>
               </NavLink>
@@ -177,11 +180,11 @@ export default function UserPortalShell() {
           <div>
             <div className="portal-nav__group-title">Setting &amp; Support</div>
             <nav className="portal-nav__list">
-              <NavLink to="/dash/settings" className="portal-nav__link">
+              <NavLink to={dashPath('settings')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.settings} fixedWidth />
                 <span>Settings</span>
               </NavLink>
-              <NavLink to="/dash/contact" className="portal-nav__link">
+              <NavLink to={dashPath('contact')} className="portal-nav__link">
                 <FontAwesomeIcon icon={ICONS.contact} fixedWidth />
                 <span>Contact Us</span>
               </NavLink>

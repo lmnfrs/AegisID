@@ -28,16 +28,13 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/authorize" element={<Authorize />} />
           <Route path="/t/:slug/login" element={<Login />} />
           <Route path="/t/:slug/authorize" element={<Authorize />} />
-          <Route path="/enroll" element={<Enrollment />} />
-          <Route path="/recovery" element={<Recovery />} />
+          <Route path="/t/:slug/enroll" element={<Enrollment />} />
           <Route path="/t/:slug/recovery" element={<Recovery />} />
           <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />
           <Route
-            path="/dash"
+            path="/t/:slug/dash"
             element={
               <PortalProvider>
                 <UserPortalShell />

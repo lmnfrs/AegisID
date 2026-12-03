@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import EnrollmentWizardShell from '../components/EnrollmentWizardShell';
 import MagicLinkVerifier from '../components/enrollment/MagicLinkVerifier';
 import PasskeyBindStep from '../components/enrollment/PasskeyBindStep';
@@ -7,6 +7,7 @@ import TotpQrBindStep from '../components/enrollment/TotpQrBindStep';
 
 export default function Enrollment() {
   const navigate = useNavigate();
+  const { slug } = useParams();
   const [currentStep, setCurrentStep] = useState(1);
   const [isNextUnlocked, setIsNextUnlocked] = useState(false);
 
@@ -19,7 +20,7 @@ export default function Enrollment() {
       setCurrentStep((prev) => prev + 1);
       setIsNextUnlocked(false);
     } else {
-      navigate('/login', { replace: true, state: { enrollmentSuccess: true } });
+      navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/', { replace: true, state: { enrollmentSuccess: true } });
     }
   };
 

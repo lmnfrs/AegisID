@@ -9,7 +9,6 @@ const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
 const SSO_SESSION_KEY = 'aegis_demo_sso_user';
 const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
-const DEFAULT_POST_LOGIN_ROUTE = '/dash/profile';
 const MAX_RETURN_TARGET_LENGTH = 2048;
 
 // Accepts only this tenant's Worker authorize endpoint as a post-login target. Anything else
@@ -38,6 +37,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = (location.state as LoginLocationState | null) ?? null;
+  const tenantPath = (path: string) => (slug ? `/t/${encodeURIComponent(slug)}${path}` : '/');
 
   const {
     status,
@@ -79,11 +79,11 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
     const pendingAuthorizeQuery = sessionStorage.getItem(PENDING_AUTHORIZE_KEY);
     if (pendingAuthorizeQuery) {
       sessionStorage.removeItem(PENDING_AUTHORIZE_KEY);
-      navigate(`/authorize${pendingAuthorizeQuery}`, { replace: true });
+      navigate(tenantPath(`/authorize${pendingAuthorizeQuery}`), { replace: true });
       return;
     }
 
-    navigate(DEFAULT_POST_LOGIN_ROUTE, { replace: true });
+    navigate(tenantPath('/dash/profile'), { replace: true });
   };
 
   const handlePasskeyLogin = async () => {
@@ -183,7 +183,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
         }}
       >
         <span>Can&apos;t sign in? </span>
-        <Link to="/recovery" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+        <Link to={tenantPath('/recovery')} style={{ color: 'var(--accent)', fontWeight: 600 }}>
           Recover your account
         </Link>
       </div>

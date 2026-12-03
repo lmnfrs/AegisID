@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Spinner } from '../ui';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
@@ -62,7 +62,9 @@ function generateMockAuthCode(): string {
 
 export default function OidcConsentBanner() {
   const navigate = useNavigate();
+  const { slug } = useParams();
   const [searchParams] = useSearchParams();
+  const loginPath = slug ? `/t/${encodeURIComponent(slug)}/login` : '/';
 
   const hasExplicitOidcQuery = searchParams.has('client_id');
   const clientId = searchParams.get('client_id') || 'sample-rp-web';
@@ -81,11 +83,11 @@ export default function OidcConsentBanner() {
     const timerId = window.setTimeout(() => {
       const existingUser = sessionStorage.getItem(SSO_SESSION_KEY);
 
-      // If an RP sent real OIDC params and the user has no SSO session, save query & redirect to /login
+      // If an RP sent real OIDC params and the user has no SSO session, save query & redirect to the tenant login page
       if (!existingUser && hasExplicitOidcQuery) {
         const queryString = searchParams.toString();
         sessionStorage.setItem(PENDING_AUTHORIZE_KEY, queryString ? `?${queryString}` : '');
-        navigate('/login', { replace: true, state: { returnToAuthorize: true } });
+        navigate(loginPath, { replace: true, state: { returnToAuthorize: true } });
         return;
       }
 
@@ -96,7 +98,7 @@ export default function OidcConsentBanner() {
     }, 650);
 
     return () => window.clearTimeout(timerId);
-  }, [hasExplicitOidcQuery, navigate, searchParams]);
+  }, [hasExplicitOidcQuery, loginPath, navigate, searchParams]);
 
   const handleApprove = () => {
     setViewState('approving');
@@ -133,7 +135,7 @@ export default function OidcConsentBanner() {
     if (queryString) {
       sessionStorage.setItem(PENDING_AUTHORIZE_KEY, `?${queryString}`);
     }
-    navigate('/login', { replace: true, state: { returnToAuthorize: true } });
+    navigate(loginPath, { replace: true, state: { returnToAuthorize: true } });
   };
 
   if (viewState === 'checking_session') {
@@ -214,7 +216,7 @@ export default function OidcConsentBanner() {
         </div>
 
         <div style={{ textAlign: 'center', fontSize: '14px' }}>
-          <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+          <Link to={loginPath} style={{ color: 'var(--accent)', fontWeight: 600 }}>
             Return to sign in
           </Link>
         </div>

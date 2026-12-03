@@ -3,6 +3,8 @@ import BrandLogo from '../components/BrandLogo';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
+const DEMO_SLUG = 'demo';
+
 export function Home() {
   return (
     <main className="page home">
@@ -12,19 +14,19 @@ export function Home() {
       </p>
       <p className="home__note">Early development. Nothing here is ready for production use.</p>
       <p>
-        <Link to="/login">Login</Link>
+        <Link to={`/t/${DEMO_SLUG}/login`}>Login</Link>
       </p>
       <p>
-        <Link to="/authorize">Authorize</Link>
+        <Link to={`/t/${DEMO_SLUG}/authorize`}>Authorize</Link>
       </p>
       <p>
-        <Link to="/enroll">Enroll</Link>
+        <Link to={`/t/${DEMO_SLUG}/enroll`}>Enroll</Link>
       </p>
       <p>
-        <Link to="/recovery">Recover</Link>
+        <Link to={`/t/${DEMO_SLUG}/recovery`}>Recover</Link>
       </p>
       <p>
-        <Link to="/dash">User Portal</Link>
+        <Link to={`/t/${DEMO_SLUG}/dash`}>User Portal</Link>
       </p>
       {showDev && (
         <p>
