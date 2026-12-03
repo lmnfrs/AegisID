@@ -30,7 +30,7 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 - `src/worker/index.ts`: Hono app (Worker entry, set as `main` in `wrangler.jsonc`). Tenant routes hang off `new Hono().basePath("/t/:slug")` and are mounted on the root app.
 - Dev routes are mounted only when `showDev` (`import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true"`). They have NO auth:
   - `/t/:slug/api/v1/email/*`: `src/worker/dev/email.ts`
-  - `/t/:slug/api/v1/auth/*`: `src/worker/dev/webauthn.ts`
+  - `/t/:slug/api/v1/dev/auth/*`: `src/worker/dev/webauthn.ts`
   - `/api/v1/dev/tenants[/:slug/users]`: `src/worker/dev/tenants.ts`
   - `/api/v1/dev/token[/verify]`: `src/worker/dev/token.ts`
 - Access tokens: ES256 JWTs from `src/worker/jwt.ts`, 60 minutes, signed with the private JWK in secret `JWT_PRIVATE_JWK` (`node scripts/gen-jwt-key.mjs`). The dev passkey `login/verify` route returns one. See `docs/adr/0004-access-token-signing.md`. Nothing verifies them on a route yet.

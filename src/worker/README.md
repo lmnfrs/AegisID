@@ -20,7 +20,7 @@ A new route outside these prefixes fails quietly: clients get HTML. Add its pref
 ## Route layout
 
 - Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
-- Tenant sub-app (`t`): `/t/:slug/api/v1/health` is always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/auth` are dev only.
+- Tenant sub-app (`t`): `/t/:slug/api/v1/health` is always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
 To add a tenant route, export a Hono instance from a module and mount it:
@@ -79,7 +79,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. Claims: `iss`, `aud`, `sub` (user UUID), `preferred_username`, `iat`, `exp`, `jti`.
 - `verifyAccessToken(env, token, { issuer, audience })` returns `{ ok: true, claims }` or `{ ok: false, error }`. It does not throw on a bad token.
 - `iss` is `<request origin>/t/{slug}`. `aud` is `DASHBOARD_AUDIENCE` (`aegisid-dashboard`).
-- Dev callers: `POST /t/:slug/api/v1/auth/login/verify` (returns `token` and `expiresAt` after a passkey check), `POST /api/v1/dev/token` (`{ slug, userId }`, no passkey check) and `POST /api/v1/dev/token/verify` (`{ slug, token }`). Dev page: `/dev/token`.
+- Dev callers: `POST /t/:slug/api/v1/dev/auth/login/verify` (returns `token` and `expiresAt` after a passkey check), `POST /api/v1/dev/token` (`{ slug, userId }`, no passkey check) and `POST /api/v1/dev/token/verify` (`{ slug, token }`). Dev page: `/dev/token`.
 - Tokens cannot be revoked before `exp`.
 
 ## WebAuthn

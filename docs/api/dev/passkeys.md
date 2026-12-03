@@ -4,7 +4,7 @@
 >
 > This page describes the implementation's behavior only. It makes no claim of AAL2 (NIST SP 800-63B) compliance or OIDC conformance.
 
-Source: `src/worker/dev/webauthn.ts`. Mounted at `/t/:slug/api/v1/auth` by `src/worker/index.ts:26`.
+Source: `src/worker/dev/webauthn.ts`. Mounted at `/t/:slug/api/v1/dev/auth` by `src/worker/index.ts:30`.
 
 ## Overview
 
@@ -87,7 +87,7 @@ The WebAuthn origin check uses `RP_ORIGIN`. When `RP_ORIGIN` contains a wildcard
 
 ## Endpoints
 
-### POST /t/:slug/api/v1/auth/register/options
+### POST /t/:slug/api/v1/dev/auth/register/options
 
 Starts a passkey registration for a username. Creates the user if needed.
 
@@ -130,12 +130,12 @@ The `options.challenge` value is the challenge that `register/verify` checks aga
 **Example**
 
 ```sh
-curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/register/options \
+curl -sS -X POST http://localhost:5173/t/demo/api/v1/dev/auth/register/options \
   -H "Content-Type: application/json" \
   -d '{"username":"alice"}'
 ```
 
-### POST /t/:slug/api/v1/auth/register/verify
+### POST /t/:slug/api/v1/dev/auth/register/verify
 
 Verifies a registration response and stores the new credential.
 
@@ -176,12 +176,12 @@ The insert has no `ON CONFLICT` clause. Inserting a credential id that already e
 Replace `<challengeId>` with the value from `register/options`, and replace the `response` placeholder with the JSON produced by the browser's registration ceremony.
 
 ```sh
-curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/register/verify \
+curl -sS -X POST http://localhost:5173/t/demo/api/v1/dev/auth/register/verify \
   -H "Content-Type: application/json" \
   -d '{"challengeId":"<challengeId>","response":{ ... }}'
 ```
 
-### POST /t/:slug/api/v1/auth/login/options
+### POST /t/:slug/api/v1/dev/auth/login/options
 
 Starts a passkey sign-in. The username is optional. When it is omitted, the flow is discoverable (usernameless).
 
@@ -223,7 +223,7 @@ Behavior of the username lookup (`webauthn.ts:317-328`):
 **Example**
 
 ```sh
-curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/login/options \
+curl -sS -X POST http://localhost:5173/t/demo/api/v1/dev/auth/login/options \
   -H "Content-Type: application/json" \
   -d '{"username":"alice"}'
 ```
@@ -231,12 +231,12 @@ curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/login/options \
 For the discoverable flow, omit the username:
 
 ```sh
-curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/login/options \
+curl -sS -X POST http://localhost:5173/t/demo/api/v1/dev/auth/login/options \
   -H "Content-Type: application/json" \
   -d '{}'
 ```
 
-### POST /t/:slug/api/v1/auth/login/verify
+### POST /t/:slug/api/v1/dev/auth/login/verify
 
 Verifies an authentication response, updates the credential counter, and returns an access token.
 
@@ -307,7 +307,7 @@ Verification uses `expectedChallenge` from the stored row, `expectedOrigin` (see
 Replace `<challengeId>` with the value from `login/options`, and replace the `response` placeholder with the JSON produced by the browser's authentication ceremony.
 
 ```sh
-curl -sS -X POST http://localhost:5173/t/demo/api/v1/auth/login/verify \
+curl -sS -X POST http://localhost:5173/t/demo/api/v1/dev/auth/login/verify \
   -H "Content-Type: application/json" \
   -d '{"challengeId":"<challengeId>","response":{ ... }}'
 ```

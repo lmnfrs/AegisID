@@ -27,7 +27,7 @@ const showDev =
   import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true";
 
 if (showDev) t.route("/api/v1/email", devEmail);
-if (showDev) t.route("/api/v1/auth", auth);
+if (showDev) t.route("/api/v1/dev/auth", auth);
 
 if (showDev) app.route("/api/v1/dev/tenants", devTenants);
 if (showDev) app.route("/api/v1/dev/token", devToken);

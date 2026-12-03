@@ -28,7 +28,7 @@ const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 // render <Turnstile action="passkey_register"> and pass its token into registerNewPasskey.
 const USE_MOCK_WEBAUTHN = true;
 
-// Sign-in calls the real routes under /t/:slug/api/v1/auth. Those routes are dev-gated on the
+// Sign-in calls the real routes under /t/:slug/api/v1/dev/auth. Those routes are dev-gated on the
 // server (src/worker/index.ts), so a build without the dev gate keeps the mock.
 export const USE_REAL_LOGIN = showDev;
 
@@ -119,7 +119,7 @@ export function usePasskeyAuth() {
           setErrorMessage('Bot check required');
           return false;
         }
-        const optionsRes = await fetch('/t/demo/api/v1/auth/register/options', {
+        const optionsRes = await fetch('/t/demo/api/v1/dev/auth/register/options', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
           credentials: 'same-origin',
@@ -144,7 +144,7 @@ export function usePasskeyAuth() {
       if (USE_MOCK_WEBAUTHN) {
         await new Promise((resolve) => setTimeout(resolve, 500));
       } else {
-        const verifyRes = await fetch('/t/demo/api/v1/auth/register/verify', {
+        const verifyRes = await fetch('/t/demo/api/v1/dev/auth/register/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
@@ -221,7 +221,7 @@ export function usePasskeyAuth() {
           setErrorMessage('Bot check required');
           return null;
         }
-        const base = `/t/${encodeURIComponent(slug)}/api/v1/auth`;
+        const base = `/t/${encodeURIComponent(slug)}/api/v1/dev/auth`;
         const optionsRes = await fetch(`${base}/login/options`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
@@ -283,7 +283,7 @@ export function usePasskeyAuth() {
         };
       }
 
-      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/auth/login/verify`, {
+      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/dev/auth/login/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',

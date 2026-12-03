@@ -14,7 +14,7 @@ ADR 0005 limits `register/options` and `login/options` per tenant and IP, but a 
   - `POST /recover/request` (action `recover_request`)
   - `POST /recover` (action `recover`)
   - `POST /email/verify` (action `email_verify`)
-  - `POST register/options` and `POST login/options` under `/t/:slug/api/v1/auth` (actions `passkey_register` and `passkey_login`). These routes are dev-only today.
+  - `POST register/options` and `POST login/options` under `/t/:slug/api/v1/dev/auth` (actions `passkey_register` and `passkey_login`). These routes are dev-only today.
 - The browser sends the token in the request header `cf-turnstile-response`.
 - The server calls `https://challenges.cloudflare.com/turnstile/v0/siteverify` with the secret, the token and `cf-connecting-ip` as `remoteip`. The call has a 10 second timeout. The request is accepted only if `success` is `true`, `action` equals the route's action, and `hostname` is allowed.
 - Allowed hostnames come from the var `TURNSTILE_HOSTNAMES` (comma separated). An entry is either an exact hostname or `*.<suffix>`, which matches exactly one DNS label before the suffix. Production is `aegis.lmnfrs.org`. Previews use `*.aegis.lmnfrs.org`, set under `previews.vars` because previews do not inherit top-level vars. `localhost` appears only in the gitignored `.dev.vars` and the example file, never in production vars.
