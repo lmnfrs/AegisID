@@ -96,7 +96,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 ## OIDC endpoints
 
-`oidc.ts` mounts at `/t/:slug/api/v1/oidc`. The authorize and token endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+`oidc/` mounts at `/t/:slug/api/v1/oidc`. The authorize and token endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
 - `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`), `state` (optional), `nonce` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each parameter may appear once.
   - No session: `302` to `/t/{slug}/login?return=<path and query>`.
