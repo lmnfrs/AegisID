@@ -193,7 +193,7 @@ export default function UserPortalShell() {
 
           {currentTenant.role === 'ADMIN' && (
             <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border)' }}>
-              <NavLink to="/admin" className="btn btn--primary btn--block" style={{ textDecoration: 'none' }}>
+              <NavLink to={slug ? `/t/${encodeURIComponent(slug)}/admin` : '/'} className="btn btn--primary btn--block" style={{ textDecoration: 'none' }}>
                 <FontAwesomeIcon icon={ICONS.adminShield} />
                 <span>Admin Console</span>
                 <FontAwesomeIcon icon={ICONS.arrowRight} />
