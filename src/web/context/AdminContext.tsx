@@ -13,7 +13,7 @@ export interface ManagedUser {
   passkeyCount: number;
   totpEnabled: boolean;
   lastLogin: string;
-  createdAt: string; // YYYY-MM-DD 
+  createdAt: string; // YYYY-MM-DD
   status: ManagedUserStatus;
 }
 
@@ -54,6 +54,12 @@ export interface RecoveryRequestItem {
   reason?: string;
 }
 
+export interface BulkSuspendPreview {
+  eligibleUsers: ManagedUser[];
+  protectedAdmins: ManagedUser[];
+  skippedNonActive: ManagedUser[];
+}
+
 interface TenantAdminState {
   users: ManagedUser[];
   services: OidcService[];
@@ -69,8 +75,10 @@ interface AdminContextValue {
   pendingRecoveryCount: number;
   addUser: (payload: { name: string; email: string; role: ManagedUserRole }) => void;
   approveEnrollment: (userId: string) => void;
+  approveEnrollmentsBulk: (userIds: string[]) => number;
   toggleUserRole: (userId: string) => void;
   toggleUserSuspend: (userId: string) => void;
+  suspendUsersBulk: (userIds: string[], reason?: string) => number;
   addService: (payload: {
     name: string;
     url: string;
@@ -91,7 +99,7 @@ const EMPTY_ADMIN_STATE: TenantAdminState = {
   recoveryRequests: [],
 };
 
-// Mock initial data for demonstration 
+// Mock initial data for demonstration
 const INITIAL_ADMIN_DATA: Record<string, TenantAdminState> = {
   TE02Y2026: {
     users: [
@@ -317,6 +325,33 @@ function formatNow(): { time: string; isoDate: string } {
   return { time, isoDate: now.toISOString().slice(0, 10) };
 }
 
+export function resolveSuspendTargets(
+  allUsers: ManagedUser[],
+  requestedIds: string[]
+): BulkSuspendPreview {
+  const idSet = new Set(requestedIds);
+  const selected = allUsers.filter((u) => idSet.has(u.id));
+  const allActiveAdmins = allUsers.filter((u) => u.role === 'ADMIN' && u.status === 'ACTIVE');
+
+  const activeSelected = selected.filter((u) => u.status === 'ACTIVE');
+  const skippedNonActive = selected.filter((u) => u.status !== 'ACTIVE');
+
+  const selectedActiveAdmins = activeSelected.filter((u) => u.role === 'ADMIN');
+  const remainingAdmins = allActiveAdmins.length - selectedActiveAdmins.length;
+
+  // Always preserve at least one active Administrator in the tenant
+  const protectedAdminIds = new Set<string>();
+  if (remainingAdmins <= 0 && selectedActiveAdmins.length > 0) {
+    protectedAdminIds.add(selectedActiveAdmins[0].id);
+  }
+
+  return {
+    eligibleUsers: activeSelected.filter((u) => !protectedAdminIds.has(u.id)),
+    protectedAdmins: activeSelected.filter((u) => protectedAdminIds.has(u.id)),
+    skippedNonActive,
+  };
+}
+
 const AdminContext = createContext<AdminContextValue | null>(null);
 
 export function AdminProvider({ children }: { children: ReactNode }) {
@@ -376,22 +411,47 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const approveEnrollment = (userId: string) => {
+  const approveEnrollmentsBulk = (userIds: string[]): number => {
+    const idSet = new Set(userIds);
+    const eligibleUsers = currentState.users.filter(
+      (u) => idSet.has(u.id) && u.status === 'PENDING_ENROLLMENT'
+    );
+
+    if (eligibleUsers.length === 0) return 0;
+
     updateCurrentTenant((prev) => {
-      const target = prev.users.find((u) => u.id === userId);
-      if (!target) return prev;
+      const targets = prev.users.filter(
+        (u) => idSet.has(u.id) && u.status === 'PENDING_ENROLLMENT'
+      );
+      if (targets.length === 0) return prev;
+
+      const maxNo = prev.auditLogs.reduce((max, log) => {
+        const parsed = Number.parseInt(log.no, 10);
+        return Number.isFinite(parsed) && parsed > max ? parsed : max;
+      }, 23466);
+
+      const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
+        ...makeAuditEntry(
+          'Send Verification Email',
+          target.email,
+          targets.length > 1
+            ? `Bulk enrollment approval (${targets.length} users): confirmed identity proofing and issued single-use Magic Link.`
+            : 'Admin confirmed identity proofing and issued single-use Enrollment Magic Link.'
+        ),
+        no: String(maxNo + targets.length - index),
+      }));
+
       return {
         ...prev,
-        auditLogs: [
-          makeAuditEntry(
-            'Send Verification Email',
-            target.email,
-            'Admin confirmed identity proofing and issued single-use Enrollment Magic Link.'
-          ),
-          ...prev.auditLogs,
-        ],
+        auditLogs: [...newLogs, ...prev.auditLogs],
       };
     });
+
+    return eligibleUsers.length;
+  };
+
+  const approveEnrollment = (userId: string) => {
+    approveEnrollmentsBulk([userId]);
   };
 
   const toggleUserRole = (userId: string) => {
@@ -428,6 +488,45 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         ],
       };
     });
+  };
+
+  const suspendUsersBulk = (userIds: string[], reason?: string): number => {
+    const { eligibleUsers } = resolveSuspendTargets(currentState.users, userIds);
+    if (eligibleUsers.length === 0) return 0;
+
+    const cleanReason = reason?.trim();
+
+    updateCurrentTenant((prev) => {
+      const { eligibleUsers: targets } = resolveSuspendTargets(prev.users, userIds);
+      if (targets.length === 0) return prev;
+
+      const targetIds = new Set(targets.map((u) => u.id));
+      const maxNo = prev.auditLogs.reduce((max, log) => {
+        const parsed = Number.parseInt(log.no, 10);
+        return Number.isFinite(parsed) && parsed > max ? parsed : max;
+      }, 23466);
+
+      const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
+        ...makeAuditEntry(
+          'Suspend User',
+          target.email,
+          targets.length > 1
+            ? `Bulk suspend (${targets.length} users).${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+            : `Changed user status to SUSPENDED.${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+        ),
+        no: String(maxNo + targets.length - index),
+      }));
+
+      return {
+        ...prev,
+        users: prev.users.map((u) =>
+          targetIds.has(u.id) ? { ...u, status: 'SUSPENDED' } : u
+        ),
+        auditLogs: [...newLogs, ...prev.auditLogs],
+      };
+    });
+
+    return eligibleUsers.length;
   };
 
   const addService: AdminContextValue['addService'] = ({ name, url, redirectUris, scopes }) => {
@@ -516,8 +615,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         pendingRecoveryCount,
         addUser,
         approveEnrollment,
+        approveEnrollmentsBulk,
         toggleUserRole,
         toggleUserSuspend,
+        suspendUsersBulk,
         addService,
         updateService,
         resolveRecoveryRequest,

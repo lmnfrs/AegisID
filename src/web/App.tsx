@@ -48,7 +48,7 @@ export default function App() {
               </PortalProvider>
             }
           >
-            {/* Cụm 3: User Portal */}
+            {/* User Portal */}
             <Route path="/dash" element={<Navigate to="/dash/profile" replace />} />
             <Route path="/dash/profile" element={<AccountProfile />} />
             <Route path="/dash/passkey" element={<AccountPasskeys />} />
@@ -73,7 +73,7 @@ export default function App() {
               }
             />
 
-            {/* Cụm 4: Admin Portal (Bắt buộc qua TenantRoleGuard) */}
+            {/* Admin Portal */}
             <Route element={<TenantRoleGuard />}>
               <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
               <Route path="/admin/users" element={<AdminUsers />} />
