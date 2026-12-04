@@ -15,7 +15,7 @@ This directory holds the project's design records: Architecture Decision Records
 
 ## API reference
 
-Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. The production login and OIDC routes are not dev-only and have no reference pages yet (see `src/worker/README.md`). Discovery, JWKS, userinfo and end-session are not implemented.
+Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. OIDC routes are documented in api/v1/oidc.md, and the login routes have no reference page yet (see `src/worker/README.md`). Discovery, JWKS, userinfo and end-session are not implemented.
 
 | Page | Covers |
 | --- | --- |
@@ -24,6 +24,7 @@ Reference pages for the routes the Worker serves today. Health and the recovery 
 | [api/dev/token.md](api/dev/token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
 | [api/v1/health.md](api/v1/health.md) | `/healthz` and tenant health |
 | [api/v1/recovery.md](api/v1/recovery.md) | Email recovery, TOTP enrollment and email verification under `/t/:slug/api/v1` |
+| [api/v1/oidc.md](api/v1/oidc.md) | Authorization code flow with PKCE under `/t/:slug/api/v1/oidc` |
 | [api/dev/email.md](api/dev/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
 
 ## Adding an ADR

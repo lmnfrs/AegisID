@@ -15,7 +15,7 @@ Clients and the code flow:
 - PKCE with `S256` is mandatory. `plain` and a missing `code_challenge_method` are rejected with an `invalid_request` redirect error.
 - Each client has one `redirect_uri`, stored in `oidc_clients`. Authorize and token compare it as an exact string.
 - Authorization codes live 60 seconds. Only the SHA-256 of the code is stored, in `auth_codes`.
-- A code is single use. `/token` removes the row with `DELETE ... RETURNING` before it runs any check, so a rejected code is also used up.
+- A code is single use. `/token` removes the row with `DELETE ... RETURNING` once the request body is well-formed and before it checks expiry, client, `redirect_uri` and the PKCE verifier, so a code that fails those checks is also used up.
 - `/token` takes a form body with `grant_type=authorization_code` and returns `access_token`, `id_token`, `token_type` (`Bearer`), `expires_in` (3600) and `scope`.
 - `id_token` has `aud` set to the `client_id`, and `nonce` when the request sent one. `access_token` has `aud` set to `aegisid-oidc-access`. Both are ES256 JWTs from `src/worker/jwt.ts` (ADR 0004).
 
