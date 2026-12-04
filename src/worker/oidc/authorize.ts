@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { randomToken, sha256 } from "../crypto";
 import { getSession } from "../session";
 import { errorMessage, findTenantId, validSlug } from "../webauthn-db";
-import { MAX_TEXT_LENGTH, issuerFor, singleParam } from "./shared";
+import { MAX_TEXT_LENGTH, SUPPORTED_SCOPES, issuerFor, singleParam } from "./shared";
 
 export const authorize = new Hono<{ Bindings: Env }>();
 
@@ -90,6 +90,9 @@ authorize.get("/authorize", async (c) => {
       );
     }
 
+    // Unknown scopes are dropped. The response scope is the granted set, not the request.
+    const grantedScope = [...new Set(scope.split(" ").filter((s) => SUPPORTED_SCOPES.includes(s)))].join(" ");
+
     const code = randomToken();
     const codeHash = await sha256(code);
     const now = Date.now();
@@ -107,7 +110,7 @@ authorize.get("/authorize", async (c) => {
           session.userId,
           redirectUri,
           codeChallenge,
-          scope,
+          grantedScope,
           nonce ?? null,
           now + CODE_TTL_MS,
         ),

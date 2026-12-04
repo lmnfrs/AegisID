@@ -111,6 +111,8 @@ token.post("/token", authRateLimit, async (c) => {
       audience: OIDC_ACCESS_AUDIENCE,
       userId: row.user_id,
       username: user.username,
+      scope: row.scope,
+      clientId,
     });
 
     return c.json({
