@@ -10,14 +10,16 @@ This is an authorization code flow with PKCE (`S256`). It is partial and not con
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/oidc/authorize` | Always on | Session cookie | Redirect a signed-in user back to the client with a code |
 | POST | `/t/:slug/api/v1/oidc/token` | Always on | None (PKCE bound) | Exchange a code for an `id_token` and an `access_token` |
+| GET or POST | `/t/:slug/api/v1/oidc/userinfo` | Always on | `Authorization: Bearer` access token | Return the user's claims for a valid access token |
 
-Both routes are registered unconditionally. They are not dev-gated. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
+All three routes are registered unconditionally. They are not dev-gated. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
 
 ## Authentication
 
 - `authorize` reads the session cookie. The cookie is `__Host-aegis_session` on https and `aegis_session` on http. The Worker looks up the session by the SHA-256 of the cookie value and by tenant. A session from another tenant does not count. Without a valid session, `authorize` redirects to sign-in.
 - `token` has no session or client secret. The code is bound to the PKCE `code_verifier`, the `client_id` and the `redirect_uri`.
-- `token` runs `authRateLimit` (see [ADR 0005](../../adr/0005-rate-limiting.md)). `authorize` does not run it.
+- `userinfo` has no session. It reads the access token from the `Authorization` header. Only the access token is accepted, not the `id_token`.
+- `token` runs `authRateLimit` (see [ADR 0005](../../adr/0005-rate-limiting.md)). `authorize` does not run it. `userinfo` does not run it either. It is guarded by the token, and clients share IPs.
 
 ## Before you start
 
@@ -39,6 +41,7 @@ Both routes are registered unconditionally. They are not dev-gated. Other method
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
 5. Read the `id_token` claims. Check `aud` (the `client_id`), `iss`, `exp` and `nonce` if one was sent. Signature checks are not possible yet (see [Not implemented](#not-implemented)).
+6. To read the user's username and email, call `userinfo` with the `access_token` in the `Authorization: Bearer` header (see [GET|POST userinfo](#getpost-tslugapiv1oidcuserinfo)).
 
 The user sees the sign-in page only when there is no session. The Worker sends the browser to `/t/<slug>/login?return=<authorize path and query>`. The login page at `/t/<slug>/login` asks for a passkey. After a successful sign-in, the browser returns to the same authorize request, which then redirects to `redirect_uri`. The Worker has no consent step, so the user is not asked to approve the client.
 
@@ -62,7 +65,7 @@ Starts the flow for a signed-in user. Parameters are read from the query string.
 | `client_id` | Yes | Must be a row in `oidc_clients` for this tenant. Must appear once. |
 | `redirect_uri` | Yes | Must equal the registered `redirect_uri` exactly. Must appear once. |
 | `response_type` | Yes | Must be `code`. |
-| `scope` | Yes | Space-separated. Must contain `openid` as a whole word. |
+| `scope` | Yes | Space-separated. Must contain `openid` as a whole word. Only `openid`, `profile` and `email` are kept. Other values are dropped without an error, and duplicates are removed. |
 | `state` | No | At most 512 characters. Must appear once. Echoed back when valid. |
 | `nonce` | No | At most 512 characters. Must appear once. Copied into the `id_token`. |
 | `code_challenge` | Yes | Exactly 43 base64url characters (`A-Z`, `a-z`, `0-9`, `_`, `-`). |
@@ -103,6 +106,8 @@ Behavior to know:
 - Checks 4 to 9 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
 - The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope`, `nonce` and user id. The code expires 60 seconds after creation and is single use (see `POST /token`).
 - Expired rows in `auth_codes` are deleted when a new code is created.
+- The scope stored with the code is the granted set. It is the requested scope, filtered to `openid`, `profile` and `email`, in the order first requested, with duplicates removed. `/token` returns this set as `scope`.
+- There is no per-client scope allow-list. Any registered client may request `openid`, `profile` or `email`. There is no consent screen.
 
 **Request parameters example**
 
@@ -147,7 +152,7 @@ Fields:
 | `token_type` | Always `Bearer`. |
 | `expires_in` | `3600` seconds. |
 | `id_token` | ES256 JWT, see [Tokens](#tokens). |
-| `scope` | The `scope` string from the authorize request, copied as sent. |
+| `scope` | The granted scope stored with the code. Only `openid`, `profile` and `email` appear. Unknown scopes from the authorize request are not returned. |
 
 **Response: errors**
 
@@ -179,6 +184,68 @@ Expected response body shape:
 {"access_token":"<jwt>","token_type":"Bearer","expires_in":3600,"id_token":"<jwt>","scope":"openid"}
 ```
 
+## GET|POST /t/:slug/api/v1/oidc/userinfo
+
+Returns claims about the user in the `access_token`. Both `GET` and `POST` run the same handler. The route is not dev-gated.
+
+**Headers**
+
+- `Authorization: Bearer <access_token>` is required. The scheme is case-insensitive. The header must be `Bearer`, one space, then the token. The token may be at most 4096 characters.
+- Only the access token is accepted. An `id_token` has its `aud` set to the `client_id`, so it is rejected with `invalid_token`.
+
+**Request**
+
+- No body. No query parameters are read.
+
+**Response: success**
+
+| Status | Content-Type | Body | Condition |
+| --- | --- | --- | --- |
+| `200` | `application/json` | JSON object with the claims below | Token valid, `scope` contains `openid`, and the user row exists. |
+
+Claims:
+
+| Claim | Included when | Value |
+| --- | --- | --- |
+| `sub` | Always | The user id. |
+| `preferred_username` | `scope` contains `profile` | The username. |
+| `email` | `scope` contains `email` and the user has an email | The email address. |
+| `email_verified` | Same as `email` | `true` when `email_verified_at` is set, otherwise `false`. |
+
+The values come from the `users` row at request time. A `profile` or `email` change is visible on the next call. The `scope` and `sub` come from the token.
+
+**Response: errors**
+
+| Status | `WWW-Authenticate` | Body | Condition |
+| --- | --- | --- | --- |
+| `400` | None | `{"error": "invalid_request"}` | Slug fails `^[a-z0-9-]{1,63}$`. |
+| `401` | `Bearer` | `{"error": "invalid_request"}` | No `Authorization` header. |
+| `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; or no user row for `sub`. |
+| `403` | `Bearer error="insufficient_scope", scope="openid"` | `{"error": "insufficient_scope"}` | Token `scope` does not contain `openid`. |
+| `500` | None | `{"error": "server_error"}` | Unexpected exception, for example a database error or a bad `JWT_PRIVATE_JWK`. |
+
+Every response, including errors, has `Cache-Control: no-store` and `Pragma: no-cache`.
+
+**Behavior to know**
+
+- The route is not rate limited. It is guarded by the token, and clients share IPs.
+- Tokens cannot be revoked before they expire (60 minutes). A deleted user gets `invalid_token` on the next call.
+- Only the claims above are returned. There is no full name, date of birth or other personal attribute yet. Those need new columns and an encryption decision first.
+- Clients cannot verify the token signature yet. There is no JWKS (see [Not implemented](#not-implemented)).
+
+**Example**
+
+```sh
+curl -i http://localhost:5173/t/acme/api/v1/oidc/userinfo \
+  -H 'Authorization: Bearer <access token>'
+```
+
+Example response body for a token with scope `openid profile email`:
+
+```json
+{"sub":"<user id>","preferred_username":"alice","email":"alice@example.com","email_verified":true}
+```
+
 ---
 
 ## Tokens
@@ -204,17 +271,20 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 | --- | --- |
 | `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token` |
 | `aud` | `aegisid-oidc-access` |
+| `scope` | The granted scope stored with the code, for example `openid profile email`. Always present. |
+| `client_id` | The `client_id` the code was issued to. |
 
-The `access_token` has no `nonce` and no `scope` claim. No route in `src/worker` accepts the `aegisid-oidc-access` audience yet. Nothing checks this token.
+The `access_token` has no `nonce` claim. `userinfo` is the only route that accepts the `aegisid-oidc-access` audience. No other route checks this token.
 
 ## Not implemented
 
 - Consent screen. `authorize` does not ask the user to approve the client.
 - Discovery document.
 - JWKS. Clients cannot verify token signatures yet.
-- Userinfo endpoint.
 - End-session endpoint.
 - Refresh tokens.
 - CORS on `/token`. Browser-only apps cannot call it.
 - Client admin API. Clients are added with SQL (see [Before you start](#before-you-start)).
+- Per-client allowed scopes. Any registered client may request `openid`, `profile` or `email`.
+- Personal attributes beyond username and email, such as full name and date of birth. No columns exist for them yet.
 - Rate limit on `authorize`. The route does not run `authRateLimit`.

@@ -2,7 +2,7 @@
 
 One Hono app is the Worker entry (`main` in `wrangler.jsonc` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
-Scope today: production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The authorize and token endpoints exist as an authorization code flow with PKCE ([OIDC endpoints](#oidc-endpoints)); this is partial and not conformance-tested. There is no userinfo, JWKS or end-session handler, and the discovery path has no handler. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). No route checks an OIDC access token yet.
+Scope today: production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The authorize, token and userinfo endpoints exist as an authorization code flow with PKCE ([OIDC endpoints](#oidc-endpoints)); this is partial and not conformance-tested. There is no JWKS or end-session handler, and the discovery path has no handler. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
 
 ## Which requests reach the Worker
 
@@ -96,21 +96,23 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 ## OIDC endpoints
 
-`oidc/` mounts at `/t/:slug/api/v1/oidc`. The authorize and token endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+`oidc/` mounts at `/t/:slug/api/v1/oidc`. The authorize, token and userinfo endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
-- `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`), `state` (optional), `nonce` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each parameter may appear once.
+- `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`; `profile` and `email` are kept, unknown scopes are dropped), `state` (optional), `nonce` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each parameter may appear once. The stored scope is the granted set, with duplicates removed.
   - No session: `302` to `/t/{slug}/login?return=<path and query>`.
   - Unknown or mismatched `client_id` or `redirect_uri`: `400` as plain text `Invalid client or redirect_uri`. The Worker does not redirect in this case.
   - Other errors: `302` to the client's `redirect_uri` with `error`, `error_description`, `state` and `iss`. Codes: `unsupported_response_type`, `invalid_scope`, `invalid_request`.
   - Success: `302` to `redirect_uri` with `code`, `state` and `iss`. The code is stored as a hash with a 60-second TTL. Response has `Cache-Control: no-store`.
   - `404 {"error": "Unknown tenant"}` for an unknown tenant. `500` plain text `Server error`.
 - `POST /token`: `application/x-www-form-urlencoded` body with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier` (43-128 characters). Runs `authRateLimit`. Response has `Cache-Control: no-store`.
-  - `200`: `{ access_token, token_type: "Bearer", expires_in: 3600, id_token, scope }`. The `id_token` has `aud` set to `client_id`, and `nonce` when the request had one. The `access_token` has `aud` set to `aegisid-oidc-access`.
+  - `200`: `{ access_token, token_type: "Bearer", expires_in: 3600, id_token, scope }`. `scope` is the granted set from authorize. The `id_token` has `aud` set to `client_id`, and `nonce` when the request had one. The `access_token` has `aud` set to `aegisid-oidc-access`, and carries `scope` and `client_id`.
   - `400 {"error": ...}`: `invalid_request`, `unsupported_grant_type` or `invalid_grant`. `invalid_grant` covers an unknown, expired, reused or mismatched code, and a failed PKCE check. The code row is deleted before the checks run.
   - `429` from `authRateLimit`. `500 {"error": "server_error"}`.
+- `GET|POST /userinfo` (`oidc/userinfo.ts`): `Authorization: Bearer` with the access token. Not rate limited. `200` returns `sub`, plus `preferred_username` for `profile`, and `email` and `email_verified` for `email`. Errors: `400` for a bad slug, `401` with `invalid_request` (no header) or `invalid_token`, `403` `insufficient_scope` when the token lacks `openid`, and `500 {"error": "server_error"}`. Responses are `Cache-Control: no-store`.
 - Responses use OIDC's own shapes (`{ error }` and redirect errors), not `{ ok, error }`.
 - Clients are rows in `oidc_clients`. Register one with the SQL in [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#registering-a-client).
-- Not built: userinfo, JWKS, discovery and end-session. No CORS on `/token`.
+- Scopes are not checked per client. Any registered client may request any supported scope. There is no consent screen.
+- Not built: JWKS, discovery and end-session. No CORS on `/token`.
 
 ## WebAuthn
 

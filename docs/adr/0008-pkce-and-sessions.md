@@ -18,6 +18,8 @@ Clients and the code flow:
 - A code is single use. `/token` removes the row with `DELETE ... RETURNING` once the request body is well-formed and before it checks expiry, client, `redirect_uri` and the PKCE verifier, so a code that fails those checks is also used up.
 - `/token` takes a form body with `grant_type=authorization_code` and returns `access_token`, `id_token`, `token_type` (`Bearer`), `expires_in` (3600) and `scope`.
 - `id_token` has `aud` set to the `client_id`, and `nonce` when the request sent one. `access_token` has `aud` set to `aegisid-oidc-access`. Both are ES256 JWTs from `src/worker/jwt.ts` (ADR 0004).
+- Scope filtering: `/authorize` stores only the requested scopes that are `openid`, `profile` or `email`. Unknown scopes are dropped and duplicates are removed. `/token` returns that granted set as `scope`. The `access_token` carries `scope` and `client_id`.
+- `GET|POST /t/:slug/api/v1/oidc/userinfo` accepts only the `access_token` as a Bearer token (`aud` `aegisid-oidc-access`). It returns `sub`, `preferred_username` for `profile`, and `email` and `email_verified` for `email`. Responses are `Cache-Control: no-store`. The handler is `src/worker/oidc/userinfo.ts`.
 
 Browser sessions:
 
@@ -30,10 +32,12 @@ Browser sessions:
 ## Consequences
 
 - The cookie is per origin, not per tenant. Signing in to a second tenant replaces the first tenant's cookie. Logging out of one tenant clears the cookie for all tenants. The first tenant's session row stays in D1 until it expires.
-- No route accepts the `aegisid-oidc-access` audience yet. Nothing checks the OIDC access token.
+- The `access_token` is consumed by `userinfo` only. No other route accepts the `aegisid-oidc-access` audience.
+- No per-client scope allow-list. Any registered client may request any of `openid`, `profile` or `email`. This is a known gap.
+- `/oidc/userinfo` has no rate limit. It is guarded by the access token, and clients share IPs.
 - The `id_token` is signed with the same key as the dashboard tokens (ADR 0004). Clients cannot check it yet, because discovery and JWKS are not built.
 - Rule gaps against AGENTS.md: `/oidc/authorize` has no rate limit. None of `/login/options`, `/login/verify` or `/oidc/token` has a Turnstile check.
-- Not built: consent screen (authorize sends the user on without asking), refresh tokens, userinfo, JWKS, discovery, end-session, CORS for browser-based clients on `/token`, a client admin API, a session revocation UI, and sliding session expiry.
+- Not built: consent screen (authorize sends the user on without asking), refresh tokens, JWKS, discovery, end-session, per-client scope allow-list, personal attributes beyond username and email, CORS for browser-based clients on `/token`, a client admin API, a session revocation UI, and sliding session expiry.
 - The flow is partial and not conformance-tested. This ADR does not claim OIDC conformance or AAL2 compliance.
 
 ## Registering a client
