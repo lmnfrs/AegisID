@@ -6,6 +6,8 @@ import ThemeToggle from './ThemeToggle';
 import { usePortal } from '../context/PortalContext';
 import { ICONS } from '../lib/icons';
 import './dash/portal.css';
+import { useAdmin } from '../context/AdminContext';
+import './admin/admin.css';
 
 export default function UserPortalShell() {
   const navigate = useNavigate();
@@ -15,6 +17,8 @@ export default function UserPortalShell() {
   const [tenantQuery, setTenantQuery] = useState('');
   const [showHelpModal, setShowHelpModal] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
+
+  const { pendingRecoveryCount } = useAdmin();
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -174,6 +178,35 @@ export default function UserPortalShell() {
             </nav>
           </div>
 
+          {currentTenant.role === 'ADMIN' && (
+            <div>
+              <div className="portal-nav__group-title">Management</div>
+              <nav className="portal-nav__list">
+                <NavLink to="/admin/users" className="portal-nav__link">
+                  <FontAwesomeIcon icon={ICONS.users} fixedWidth />
+                  <span>Users</span>
+                </NavLink>
+                <NavLink to="/admin/services" className="portal-nav__link">
+                  <FontAwesomeIcon icon={ICONS.services} fixedWidth />
+                  <span>Services</span>
+                </NavLink>
+                <NavLink to="/admin/audit-log" className="portal-nav__link">
+                  <FontAwesomeIcon icon={ICONS.auditLog} fixedWidth />
+                  <span>Audit Log</span>
+                </NavLink>
+                <NavLink to="/admin/recovery-request" className="portal-nav__link">
+                  <FontAwesomeIcon icon={ICONS.recoveryRequest} fixedWidth />
+                  <span>Recovery Request</span>
+                  {pendingRecoveryCount > 0 && (
+                    <span className="nav-count-badge" aria-label={`${pendingRecoveryCount} pending requests`}>
+                      {pendingRecoveryCount}
+                    </span>
+                  )}
+                </NavLink>
+              </nav>
+            </div>
+          )}
+
           <div>
             <div className="portal-nav__group-title">Setting &amp; Support</div>
             <nav className="portal-nav__list">
@@ -187,16 +220,6 @@ export default function UserPortalShell() {
               </NavLink>
             </nav>
           </div>
-
-          {currentTenant.role === 'ADMIN' && (
-            <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border)' }}>
-              <NavLink to="/admin" className="btn btn--primary btn--block" style={{ textDecoration: 'none' }}>
-                <FontAwesomeIcon icon={ICONS.adminShield} />
-                <span>Admin Console</span>
-                <FontAwesomeIcon icon={ICONS.arrowRight} />
-              </NavLink>
-            </div>
-          )}
         </aside>
 
         <main className="portal-main">

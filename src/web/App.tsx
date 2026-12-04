@@ -15,6 +15,12 @@ import AccountProfile from './pages/dash/DashProfile';
 import AccountPasskeys from './pages/dash/DashPasskeys';
 import AccountTotp from './pages/dash/DashTotp';
 import AccountActivity from './pages/dash/DashActivity';
+import { AdminProvider } from './context/AdminContext';
+import TenantRoleGuard from './components/TenantRoleGuard';
+import AdminUsers from './pages/admin/AdminUsers';
+import AdminServices from './pages/admin/AdminServices';
+import AdminAuditLog from './pages/admin/AdminAuditLog';
+import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
 
@@ -34,20 +40,22 @@ export default function App() {
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
           <Route
-            path="/dash"
             element={
               <PortalProvider>
-                <UserPortalShell />
+                <AdminProvider>
+                  <UserPortalShell />
+                </AdminProvider>
               </PortalProvider>
             }
           >
-            <Route index element={<Navigate to="profile" replace />} />
-            <Route path="profile" element={<AccountProfile />} />
-            <Route path="passkey" element={<AccountPasskeys />} />
-            <Route path="recovery" element={<AccountTotp />} />
-            <Route path="activity" element={<AccountActivity />} />
+            {/* Cụm 3: User Portal */}
+            <Route path="/dash" element={<Navigate to="/dash/profile" replace />} />
+            <Route path="/dash/profile" element={<AccountProfile />} />
+            <Route path="/dash/passkey" element={<AccountPasskeys />} />
+            <Route path="/dash/recovery" element={<AccountTotp />} />
+            <Route path="/dash/activity" element={<AccountActivity />} />
             <Route
-              path="settings"
+              path="/account/settings"
               element={
                 <div className="card">
                   <h3 className="card__title">Settings</h3>
@@ -56,7 +64,7 @@ export default function App() {
               }
             />
             <Route
-              path="contact"
+              path="/account/contact"
               element={
                 <div className="card">
                   <h3 className="card__title">Contact Us</h3>
@@ -64,6 +72,15 @@ export default function App() {
                 </div>
               }
             />
+
+            {/* Cụm 4: Admin Portal (Bắt buộc qua TenantRoleGuard) */}
+            <Route element={<TenantRoleGuard />}>
+              <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+              <Route path="/admin/users" element={<AdminUsers />} />
+              <Route path="/admin/services" element={<AdminServices />} />
+              <Route path="/admin/audit-log" element={<AdminAuditLog />} />
+              <Route path="/admin/recovery-request" element={<AdminRecoveryRequests />} />
+            </Route>
           </Route>
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
