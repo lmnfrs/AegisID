@@ -6,7 +6,7 @@ import {
 } from "@simplewebauthn/server";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
-import { createSession, destroySession } from "../lib/session";
+import { createSession, destroySession, requireSession } from "../lib/session";
 import {
   credentialsOf,
   errorMessage,
@@ -135,4 +135,38 @@ login.post("/logout", async (c) => {
   if (!tenantId) return c.json({ ok: false, error: "Unknown tenant" }, 404);
   await destroySession(c, tenantId);
   return c.json({ ok: true });
+});
+
+// The signed-in user's own profile. Session cookie only; never returns secrets.
+login.get("/me", requireSession, async (c) => {
+  const { tenantId, userId } = c.get("session");
+  try {
+    const user = await c.env.DB
+      .prepare(
+        "SELECT username, email, email_verified_at, totp_enrolled_at FROM users " +
+          "WHERE tenant_id = ? AND id = ?",
+      )
+      .bind(tenantId, userId)
+      .first<{
+        username: string;
+        email: string | null;
+        email_verified_at: number | null;
+        totp_enrolled_at: number | null;
+      }>();
+    if (!user) return c.json({ ok: false, error: "Unauthorized" }, 401, { "Cache-Control": "no-store" });
+    return c.json(
+      {
+        ok: true,
+        username: user.username,
+        email: user.email,
+        emailVerified: user.email_verified_at !== null,
+        totpEnrolled: user.totp_enrolled_at !== null,
+      },
+      200,
+      { "Cache-Control": "no-store", Pragma: "no-cache" },
+    );
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "login me failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500, { "Cache-Control": "no-store" });
+  }
 });

@@ -1,7 +1,6 @@
 import { Hono } from "hono";
-import { requireToken } from "../lib/auth";
+import { requireSession } from "../lib/session";
 import {
-  DASHBOARD_AUDIENCE,
   RECOVERY_AUDIENCE,
   RECOVERY_TOKEN_TTL_SECONDS,
   signAccessToken,
@@ -278,10 +277,10 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
 });
 
 // Authed: starts TOTP enrollment. Generates a fresh secret, stored encrypted and not yet active.
-recover.post("/totp/enroll", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c) => {
+recover.post("/totp/enroll", authRateLimit, requireSession, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const claims = c.get("claims");
+  const session = c.get("session");
 
   try {
     const tenantId = await findTenantId(c.env.DB, slug);
@@ -289,7 +288,7 @@ recover.post("/totp/enroll", authRateLimit, requireToken(DASHBOARD_AUDIENCE), as
 
     const user = await c.env.DB
       .prepare("SELECT username, totp_enrolled_at FROM users WHERE tenant_id = ? AND id = ?")
-      .bind(tenantId, claims.sub)
+      .bind(tenantId, session.userId)
       .first<{ username: string; totp_enrolled_at: number | null }>();
     if (!user) return c.json({ ok: false, error: "Unknown user" }, 404);
     if (user.totp_enrolled_at !== null) {
@@ -297,29 +296,34 @@ recover.post("/totp/enroll", authRateLimit, requireToken(DASHBOARD_AUDIENCE), as
     }
 
     const secret = generateTotpSecret();
-    const encrypted = await encryptSecret(c.env, secret, secretAad(tenantId, claims.sub));
+    const encrypted = await encryptSecret(c.env, secret, secretAad(tenantId, session.userId));
     await c.env.DB
       .prepare(
         "UPDATE users SET totp_secret_enc = ? WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NULL",
       )
-      .bind(encrypted, tenantId, claims.sub)
+      .bind(encrypted, tenantId, session.userId)
       .run();
 
-    return c.json({
-      ok: true,
-      otpauth: otpauthUri({ issuer: c.env.RP_NAME, account: user.username, secret }),
-      secret: base32Encode(secret),
-    });
+    // The response carries the plaintext TOTP secret, so it must never be cached.
+    return c.json(
+      {
+        ok: true,
+        otpauth: otpauthUri({ issuer: c.env.RP_NAME, account: user.username, secret }),
+        secret: base32Encode(secret),
+      },
+      200,
+      { "Cache-Control": "no-store", Pragma: "no-cache" },
+    );
   } catch (error) {
     return c.json({ ok: false, error: errorMessage(error) }, 500);
   }
 });
 
 // Authed: confirms enrollment with a code from the authenticator app.
-recover.post("/totp/confirm", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c) => {
+recover.post("/totp/confirm", authRateLimit, requireSession, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const claims = c.get("claims");
+  const session = c.get("session");
   const body = await readBody(c.req.raw);
 
   try {
@@ -328,7 +332,7 @@ recover.post("/totp/confirm", authRateLimit, requireToken(DASHBOARD_AUDIENCE), a
 
     const user = await c.env.DB
       .prepare("SELECT totp_secret_enc, totp_enrolled_at FROM users WHERE tenant_id = ? AND id = ?")
-      .bind(tenantId, claims.sub)
+      .bind(tenantId, session.userId)
       .first<{ totp_secret_enc: unknown; totp_enrolled_at: number | null }>();
     if (!user) return c.json({ ok: false, error: "Unknown user" }, 404);
     if (user.totp_enrolled_at !== null) {
@@ -338,7 +342,7 @@ recover.post("/totp/confirm", authRateLimit, requireToken(DASHBOARD_AUDIENCE), a
       return c.json({ ok: false, error: "Start TOTP enrollment first" }, 400);
     }
 
-    const secret = await decryptUserSecret(c.env, tenantId, claims.sub, user.totp_secret_enc);
+    const secret = await decryptUserSecret(c.env, tenantId, session.userId, user.totp_secret_enc);
     const step = await verifyTotp(secret, body.code, Date.now(), null);
     if (step === null) return c.json({ ok: false, error: "Invalid code" }, 400);
 
@@ -348,7 +352,7 @@ recover.post("/totp/confirm", authRateLimit, requireToken(DASHBOARD_AUDIENCE), a
         "UPDATE users SET totp_enrolled_at = ?, totp_last_step = ? " +
           "WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NULL",
       )
-      .bind(now, step, tenantId, claims.sub)
+      .bind(now, step, tenantId, session.userId)
       .run();
     if (updated.meta.changes !== 1) {
       return c.json({ ok: false, error: "TOTP is already enrolled" }, 409);
@@ -361,10 +365,10 @@ recover.post("/totp/confirm", authRateLimit, requireToken(DASHBOARD_AUDIENCE), a
 
 // Authed: sends a verification link to a new address. users.email is not changed until
 // the link is used.
-recover.post("/email", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c) => {
+recover.post("/email", authRateLimit, requireSession, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const claims = c.get("claims");
+  const session = c.get("session");
 
   const body = await readBody(c.req.raw);
   const email = parseEmail(body.email);
@@ -381,12 +385,12 @@ recover.post("/email", authRateLimit, requireToken(DASHBOARD_AUDIENCE), async (c
 
     const taken = await c.env.DB
       .prepare("SELECT id FROM users WHERE tenant_id = ? AND email = ? AND id <> ?")
-      .bind(tenantId, email, claims.sub)
+      .bind(tenantId, email, session.userId)
       .first<{ id: string }>();
     // Generic message, so this does not confirm which addresses are registered.
     if (taken) return c.json({ ok: false, error: "This email cannot be used" }, 409);
 
-    const token = await createToken(c.env.DB, tenantId, claims.sub, "verify_email", email);
+    const token = await createToken(c.env.DB, tenantId, session.userId, "verify_email", email);
     await sendMail(
       c.env,
       email,
