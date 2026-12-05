@@ -102,7 +102,8 @@ dash.post("/totp/enroll", authRateLimit, async (c) => {
       { "Cache-Control": "no-store", Pragma: "no-cache" },
     );
   } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
+    console.error(JSON.stringify({ msg: "dash totp enroll failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500);
   }
 });
 
@@ -146,7 +147,8 @@ dash.post("/totp/confirm", authRateLimit, async (c) => {
     }
     return c.json({ ok: true });
   } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
+    console.error(JSON.stringify({ msg: "dash totp confirm failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500);
   }
 });
 
@@ -187,6 +189,7 @@ dash.post("/email", authRateLimit, async (c) => {
     );
     return c.json({ ok: true });
   } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
+    console.error(JSON.stringify({ msg: "dash email failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500);
   }
 });
