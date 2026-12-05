@@ -4,6 +4,7 @@ import { Alert, Button } from '../ui';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import type { AuthErrorKind } from '../../hooks/usePasskeyAuth';
 import BiometricWaitingBox from './BiometricWaitingBox';
+import { tenantPathFor } from '../../lib/tenantPath';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
@@ -37,7 +38,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = (location.state as LoginLocationState | null) ?? null;
-  const tenantPath = (path: string) => (slug ? `/t/${encodeURIComponent(slug)}${path}` : '/');
+  const tenantPath = (path: string) => tenantPathFor(slug, path);
 
   const {
     status,

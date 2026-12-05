@@ -9,12 +9,13 @@ import "../dash/portal.css";
 import { useAdmin } from "../../context/AdminContext";
 import "../admin/admin.css";
 import { performGlobalSsoLogout } from "../../lib/logout";
+import { tenantPathFor } from "../../lib/tenantPath";
 
 export default function UserPortalShell() {
   const navigate = useNavigate();
   const { slug } = useParams();
   // Every tenant page lives under /t/:slug.
-  const tenantPath = (path: string) => (slug ? `/t/${encodeURIComponent(slug)}${path}` : "/");
+  const tenantPath = (path: string) => tenantPathFor(slug, path);
   const { tenants, currentTenant, switchTenant } = usePortal();
 
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
