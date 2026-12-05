@@ -2,7 +2,7 @@
 
 > **DEV-ONLY. NO AUTHENTICATION.** These routes issue and verify access tokens for any existing user in any tenant, with no caller check. They are mounted only when the dev gate in `src/worker/index.ts` is open (see [Availability](#availability)). Do not expose them in production.
 >
-> No route verifies these tokens yet. The verify endpoint below is a development helper. No middleware or production route checks access tokens today. This page does not claim AAL2 compliance or OIDC conformance.
+> No route verifies these tokens yet. The verify endpoint below is a development helper. No production route accepts an `aegisid-dashboard` token. Production user routes use the cookie session (see [ADR 0008](../../adr/0008-pkce-and-sessions.md)). Only `userinfo` verifies a different audience, `aegisid-oidc-access`. This page does not claim AAL2 compliance or OIDC conformance.
 
 Source: `src/worker/dev/token.ts`. Token format: `src/worker/lib/jwt.ts`. Design record: `docs/adr/0004-access-token-signing.md`.
 

@@ -25,3 +25,10 @@ After a user signs in with a passkey, AegisID needs to hand back a short-lived b
 - The key is parsed and imported on every sign and verify call. Cache it if that shows up in profiles.
 - `iss` is built from the request origin, so a token issued on a preview or on localhost does not verify in production.
 - Today the only issuer is the dev-only `login/verify` route and `/api/v1/dev/token`. No production login route and no verification middleware exist. This ADR does not claim OIDC conformance or AAL2 compliance.
+
+## Update (2026-12-05)
+
+- `DASHBOARD_AUDIENCE` (`aegisid-dashboard`) tokens are issued only by the dev routes: `POST /api/v1/dev/token` and the dev passkey `POST /t/:slug/api/v1/dev/auth/login/verify`. No production route accepts them.
+- Production user routes use the cookie session (see ADR 0008) under the `dash` router at `/t/:slug/api/v1/dash`.
+- Production code now also issues `aegisid-recovery` tokens (`POST /recover`) and OIDC `aegisid-oidc-access` tokens and `id_token`s (`POST /oidc/token`). Only `userinfo` accepts the `aegisid-oidc-access` audience.
+- `requireToken` in `src/worker/lib/auth.ts` is not called by any route.

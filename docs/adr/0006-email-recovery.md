@@ -12,7 +12,7 @@ Sign-in is by passkey only. A user who loses every passkey has no way back into 
 - Recovery requires both a magic link sent to the verified email and a current TOTP code. A successful recovery issues a recovery token.
 - Routes, mounted at `/t/:slug/api/v1` in `src/worker/recover/index.ts`:
   - Public: `POST /recover/request` (sends the link), `POST /recover` (takes the token and TOTP code) and `POST /email/verify` (the emailed link token alone authorizes it; single use, bound to one user and address).
-  - Dashboard token (`aegisid-dashboard`): `POST /totp/enroll`, `POST /totp/confirm` and `POST /email` (sends the verification link).
+  - Signed-in, cookie session (`requireSession`, mounted at `/t/:slug/api/v1/dash` by `src/worker/dash/index.ts`, see ADR 0008): `GET /dash/me`, `POST /dash/totp/enroll`, `POST /dash/totp/confirm` and `POST /dash/email` (sends the verification link). These replace the earlier dashboard Bearer token routes under `/t/:slug/api/v1/`.
 - Recovery token: 32 random bytes, base64url. Only the SHA-256 hash is stored, in `recovery_tokens`. It expires 15 minutes after creation and is deleted on first successful use. Each request that matches the hash counts an attempt. After 5 attempts the row is deleted, so the 6th attempt burns the token.
 - TOTP is RFC 6238: HMAC-SHA1, 6 digits, 30 second step. Verification accepts the previous, current and next step. Replay is blocked by `users.totp_last_step`. The update is conditional (`totp_last_step < step`), so two concurrent requests with the same code cannot both succeed.
 - The TOTP secret is 160 bits, encrypted with AES-GCM under the secret `TOTP_ENC_KEY` (32 bytes, base64url). The AAD is `tenant:user`, so a ciphertext cannot be moved to another row.
@@ -24,7 +24,7 @@ Sign-in is by passkey only. A user who loses every passkey has no way back into 
 ## Consequences
 
 - Email plus TOTP is weaker than a passkey. The overall assurance of the system drops to that of the weaker path, and this ADR does not claim AAL2 or any NIST level.
-- A stolen 60-minute dashboard token can point the recovery email at an address the attacker controls, since `/email` sends its verification link there. Before TOTP is confirmed, the same token can replace the pending TOTP secret through `/totp/enroll`. After confirmation, `/totp/enroll` returns 409.
+- A stolen session cookie, valid for up to 8 hours, can point the recovery email at an address the attacker controls, since `POST /dash/email` sends its verification link there. Before TOTP is confirmed, the same session can replace the pending TOTP secret through `POST /dash/totp/enroll`. After confirmation, `POST /dash/totp/enroll` returns 409.
 - Anyone holding the verification link can complete `POST /email/verify`. This is intended, because the link is only sent to the address being verified.
 - Recovery does not revoke existing passkeys. Whether it should is an open follow-up.
 - The passkey register routes do not yet accept the recovery token. Today register is dev-only, so the recovery token has no effect on a production route until that follow-up lands.

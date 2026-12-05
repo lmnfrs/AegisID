@@ -1,6 +1,8 @@
-# Recovery API: email recovery, TOTP enrollment, email verification
+# Recovery API: email recovery and email verification
 
-Source: `src/worker/recover/index.ts` (routes), `src/worker/lib/auth.ts` (`requireToken`), `src/worker/lib/turnstile.ts` (`requireTurnstile`), `src/worker/lib/totp.ts`, `src/worker/lib/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0007](../../adr/0007-turnstile-bot-protection.md).
+Source: `src/worker/recover/index.ts` (routes), `src/worker/recover/shared.ts` (helpers), `src/worker/lib/turnstile.ts` (`requireTurnstile`), `src/worker/lib/totp.ts`, `src/worker/lib/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0007](../../adr/0007-turnstile-bot-protection.md).
+
+The signed-in routes for TOTP enrollment and email change are in [dash.md](dash.md). They use the cookie session, not a Bearer token.
 
 This page describes the implementation's behavior only. It makes no claim of AAL2 (NIST SP 800-63B) compliance or OIDC conformance.
 
@@ -13,21 +15,18 @@ Examples use the local origin `http://localhost:5173` and the tenant slug `acme`
 | POST | `/recover/request` | Public | `authRateLimit`, `requireTurnstile("recover_request")` | Email a recovery link |
 | POST | `/recover` | Public | `authRateLimit`, `requireTurnstile("recover")` | Exchange link token and TOTP code for a recovery token |
 | POST | `/email/verify` | Public | `authRateLimit`, `requireTurnstile("email_verify")` | Consume an email verification link |
-| POST | `/totp/enroll` | Dashboard token | `authRateLimit`, `requireToken("aegisid-dashboard")` | Start TOTP enrollment |
-| POST | `/totp/confirm` | Dashboard token | `authRateLimit`, `requireToken("aegisid-dashboard")` | Finish TOTP enrollment |
-| POST | `/email` | Dashboard token | `authRateLimit`, `requireToken("aegisid-dashboard")` | Send a verification link to a new address |
 
-All six accept and return JSON. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
+All three accept and return JSON. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
 
 ## Current status
 
-- `POST /recover` returns a recovery token (audience `aegisid-recovery`, scope `register_passkey`). **No route in `src/worker` accepts that audience or scope yet.** `requireToken` can enforce a scope, but no route passes one. Nothing consumes the recovery token on the server side.
+- `POST /recover` returns a recovery token (audience `aegisid-recovery`, scope `register_passkey`). **No route in `src/worker` accepts that audience or scope yet.** `requireToken` (`src/worker/lib/auth.ts`) is not called by any route. Nothing consumes the recovery token on the server side.
 - Recovery does not revoke or remove any passkey.
 - The SPA passkey step of the recovery page is mocked; it does not call the API with the recovery token.
 
 ## Recovery flow
 
-1. A user has a verified email and confirmed TOTP, set up with a dashboard token: `POST /email`, then the emailed link to `POST /email/verify`, then `POST /totp/enroll` and `POST /totp/confirm`.
+1. A user has a verified email and confirmed TOTP. A signed-in user sets these up with the [dash routes](dash.md): `POST /dash/email`, then the emailed link to `POST /email/verify`, then `POST /dash/totp/enroll` and `POST /dash/totp/confirm`.
 2. `POST /recover/request` with the email. If it matches, the server emails a link `<origin>/t/<slug>/recovery#token=<token>`. The token is in the URL fragment.
 3. `POST /recover` with the link token and a current TOTP code. On success the server returns a recovery token and emails the account a notice.
 
@@ -55,15 +54,9 @@ The client sends the Turnstile token in the `cf-turnstile-response` header. `req
 
 Every failure returns the same body. Because Turnstile runs first, a request with no token gets `403` even if its body is also invalid. Turnstile tokens are single use. Siteverify has a 10 second timeout. `TURNSTILE_HOSTNAMES` is comma-separated; `*.<suffix>` matches exactly one DNS label.
 
-### Dashboard token (authed routes)
+### Signed-in routes
 
-`requireToken("aegisid-dashboard")` requires `Authorization: Bearer <jwt>`. The JWT must be ES256, signed by `JWT_PRIVATE_JWK`, unexpired, with issuer `<origin>/t/<slug>` and audience `aegisid-dashboard` (the token returned by dev passkey `login/verify`). Any failure returns the same response:
-
-| Status | Body |
-| --- | --- |
-| `401` | `{"ok": false, "error": "Unauthorized"}` |
-
-A recovery token (audience `aegisid-recovery`) is rejected here. The user is taken from the token's `sub`, never from the body.
+TOTP enrollment and email change use the cookie session, not a Bearer token. See [dash.md](dash.md).
 
 ### Tokens in `recovery_tokens`
 
@@ -75,7 +68,7 @@ An `email` value must be a string. It is trimmed and lowercased, must be at most
 
 ### Link origin
 
-Links use `expectedOrigin(RP_ORIGIN, request URL)`, never the `Host` header. If `RP_ORIGIN` is a wildcard and the request host does not resolve to one DNS label, the origin still contains `*`. `/recover/request` then sends nothing, and `/email` returns `503` (see below).
+Links use `expectedOrigin(RP_ORIGIN, request URL)`, never the `Host` header. If `RP_ORIGIN` is a wildcard and the request host does not resolve to one DNS label, the origin still contains `*`. `/recover/request` then sends nothing, and `POST /dash/email` returns `503` (see [dash.md](dash.md)).
 
 ### TOTP
 
@@ -210,84 +203,6 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/email/verify \
   -H 'cf-turnstile-response: <turnstile token>' \
   -d '{"token":"<token from link>"}'
 ```
-
----
-
-## POST /t/:slug/api/v1/totp/enroll
-
-Dashboard token. Starts TOTP enrollment for the token's user.
-
-**Body:** none read.
-
-**Responses**
-
-| Status | Body | Condition |
-| --- | --- | --- |
-| `200` | `{"ok": true, "otpauth": "<otpauth:// URI>", "secret": "<base32>"}` | New secret generated and stored encrypted, not yet active. |
-| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
-| `401` | `{"ok": false, "error": "Unauthorized"}` | Dashboard token missing or invalid. |
-| `404` | `{"ok": false, "error": "Unknown tenant"}` or `{"ok": false, "error": "Unknown user"}` | Tenant or the token's user not found. |
-| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | `totp_enrolled_at` is set. |
-| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
-| `500` | `{"ok": false, "error": "<error message>"}` | Unexpected exception. The raw message is returned. |
-
-The `otpauth` URI has issuer `RP_NAME`, account the username, `algorithm=SHA1`, `digits=6`, `period=30`. `secret` is the same secret, base32 encoded. **Calling this again before confirmation replaces the pending secret.**
-
----
-
-## POST /t/:slug/api/v1/totp/confirm
-
-Dashboard token. Activates the pending TOTP secret.
-
-**Body**
-
-| Field | Type | Required |
-| --- | --- | --- |
-| `code` | string | Yes (6 digits) |
-
-**Responses**
-
-| Status | Body | Condition |
-| --- | --- | --- |
-| `200` | `{"ok": true}` | Code valid. Sets `totp_enrolled_at` and `totp_last_step`. |
-| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
-| `400` | `{"ok": false, "error": "Start TOTP enrollment first"}` | No pending secret. |
-| `400` | `{"ok": false, "error": "Invalid code"}` | Code wrong or not 6 digits. |
-| `401` | `{"ok": false, "error": "Unauthorized"}` | Dashboard token missing or invalid. |
-| `404` | `{"ok": false, "error": "Unknown tenant"}` or `{"ok": false, "error": "Unknown user"}` | Tenant or user not found. |
-| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | Already enrolled, including a lost race on the conditional `UPDATE`. |
-| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
-| `500` | `{"ok": false, "error": "<error message>"}` | Unexpected exception. The raw message is returned. |
-
-There is no attempt counter on this route beyond the rate limit.
-
----
-
-## POST /t/:slug/api/v1/email
-
-Dashboard token. Sends a verification link to a new address. `users.email` does not change until the link is used at `POST /email/verify`.
-
-**Body**
-
-| Field | Type | Required | Validation |
-| --- | --- | --- | --- |
-| `email` | string | Yes | See [Email address rules](#email-address-rules) |
-
-**Responses**
-
-| Status | Body | Condition |
-| --- | --- | --- |
-| `200` | `{"ok": true}` | Token created and email sent. |
-| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
-| `400` | `{"ok": false, "error": "A valid email is required"}` | Email missing or invalid. |
-| `401` | `{"ok": false, "error": "Unauthorized"}` | Dashboard token missing or invalid. |
-| `404` | `{"ok": false, "error": "Unknown tenant"}` | Tenant not found. |
-| `409` | `{"ok": false, "error": "This email cannot be used"}` | Another user in the tenant already has this address. Generic on purpose. |
-| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
-| `503` | `{"ok": false, "error": "Email links are unavailable for this origin"}` | Link origin contains `*`. |
-| `500` | `{"ok": false, "error": "<error message>"}` | Unexpected exception. The raw message is returned. |
-
-**Side effects.** Creates a `verify_email` token row bound to the user and the address, and sends "Verify your email" with the link `<origin>/t/<slug>/verify-email#token=<token>`, valid 15 minutes. Several outstanding links can exist at once. The duplicate check looks only at `users.email`, not at other pending links.
 
 ---
 

@@ -1,0 +1,220 @@
+# API reference: dash routes (signed-in user)
+
+This document describes the HTTP behavior implemented in `src/worker/dash/index.ts` (signed-in user routes), mounted at `/t/:slug/api/v1/dash` by `src/worker/index.ts`. The session check is `requireSession` in `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code.
+
+The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.md). The email recovery routes that stay public are in [recovery.md](recovery.md). Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0008](../../adr/0008-pkce-and-sessions.md).
+
+## Route summary
+
+| Method | Path | Access | Middleware, in order | Purpose |
+| --- | --- | --- | --- | --- |
+| GET | `/t/:slug/api/v1/dash/me` | Session cookie | `requireSession` | Read the signed-in user's profile |
+| POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment |
+| POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment |
+| POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address |
+
+`requireSession` runs first for every request under `/dash`, including other methods and unknown paths. Those get the session errors below before any `404`.
+
+The earlier paths `POST /t/:slug/api/v1/totp/enroll`, `POST /t/:slug/api/v1/totp/confirm` and `POST /t/:slug/api/v1/email` are no longer registered. They return the default `404 Not Found`. Those routes took a dashboard Bearer token and are not accepted any more.
+
+## Authentication
+
+The routes use a cookie session. They do not read an `Authorization` header.
+
+| Item | Value |
+| --- | --- |
+| Name | `__Secure-aegis_session` on https. `aegis_session` on http (local dev). |
+| Path | `/t/<slug>`. The browser sends the cookie only to that tenant's paths. |
+| Flags | `HttpOnly`, `SameSite=Lax`, `Secure` on https |
+| Lifetime | 8 hours from sign-in. The lifetime is absolute and does not slide. |
+
+The examples below use the http name, `aegis_session`.
+
+`requireSession` checks the request in this order:
+
+1. The `:slug` must match `^[a-z0-9-]{1,63}$`. Otherwise `400`.
+2. For any method other than `GET` or `HEAD`, the `Content-Type` header must start with `application/json` (case-insensitive). Otherwise `415`. A cross-site HTML form cannot send that type without a CORS preflight, so this is the CSRF guard on top of `SameSite=Lax`. Send the header on every non-GET request, even when the body is empty.
+3. The slug must match a tenant. An unknown tenant gets `401`, not `404`.
+4. The cookie must hold a token whose row is in `sessions` for this tenant and has not expired. Otherwise `401`. A session from another tenant does not count.
+
+On success it sets `c.var.session` to `{ tenantId, userId, username }` for the handler. Every error from `requireSession` uses this body and these headers:
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No cookie, unknown tenant, unknown or expired session, or a session for another tenant. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+
+Headers on these errors: `Cache-Control: no-store` and `Pragma: no-cache`.
+
+Success responses from `GET /me` and `POST /totp/enroll` also set `Cache-Control: no-store` and `Pragma: no-cache`. Other success and error responses from the handlers do not set these headers.
+
+---
+
+## GET /t/:slug/api/v1/dash/me
+
+Returns the signed-in user's profile. It never returns secrets.
+
+**Request.** No body. Send the cookie.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "username": "alice",
+  "email": "alice@example.com",
+  "emailVerified": true,
+  "totpEnrolled": true
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `username` | string | The user's username. |
+| `email` | string or `null` | The stored address. `null` when none is stored. |
+| `emailVerified` | boolean | `true` when `email_verified_at` is set. |
+| `totpEnrolled` | boolean | `true` when `totp_enrolled_at` is set. |
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | Any `requireSession` failure, or the user row no longer exists. |
+| `500` | `{"ok": false, "error": "Server error"}` | The D1 query throws. The error is logged without the token. |
+
+```sh
+curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json'
+```
+
+---
+
+## POST /t/:slug/api/v1/dash/totp/enroll
+
+Starts TOTP enrollment for the signed-in user. It generates a new secret. The secret is stored encrypted and is not active until `POST /totp/confirm` succeeds.
+
+**Request.** No body is read. The `Content-Type: application/json` header is still required.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "otpauth": "otpauth://totp/<issuer>:<username>?secret=<BASE32>&issuer=<issuer>&algorithm=SHA1&digits=6&period=30",
+  "secret": "<base32 secret>"
+}
+```
+
+- `otpauth` has the issuer `RP_NAME` and the account name set to the username. It uses SHA1, 6 digits and a 30 second period.
+- `secret` is the same secret in base32. The response carries the plaintext secret, so it is sent with `Cache-Control: no-store`.
+- Calling this again before confirmation replaces the pending secret. The old one stops working.
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | The user row is missing. |
+| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | `totp_enrolled_at` is already set. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit (`Retry-After: 60`). |
+| `500` | `{"ok": false, "error": "Server error"}` | Unexpected exception. The error is logged on the server and not returned. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/totp/enroll \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json'
+```
+
+---
+
+## POST /t/:slug/api/v1/dash/totp/confirm
+
+Activates the pending TOTP secret with a code from the authenticator app.
+
+**Request body**
+
+| Field | Type | Required | Validation |
+| --- | --- | --- | --- |
+| `code` | string | Yes | The current 6-digit code. The code is checked for the previous, current and next 30 second step. |
+
+**Success `200`**
+
+```json
+{ "ok": true }
+```
+
+On success the server sets `totp_enrolled_at` and stores the accepted step in `totp_last_step`. Recovery rejects that step and any earlier one, so the code used here cannot be replayed there.
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Start TOTP enrollment first"}` | No pending secret exists. |
+| `400` | `{"ok": false, "error": "Invalid code"}` | The code does not match. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | The user row is missing. |
+| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | Already enrolled, including a lost race on the conditional `UPDATE`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Unexpected exception. The error is logged on the server and not returned. |
+
+There is no attempt counter on this route beyond the rate limit.
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/totp/confirm \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"code":"123456"}'
+```
+
+---
+
+## POST /t/:slug/api/v1/dash/email
+
+Sends a verification link to a new address. `users.email` does not change here. It changes only when the link is used at `POST /t/:slug/api/v1/email/verify` (see [recovery.md](recovery.md#post-tslugapiv1emailverify)).
+
+**Request body**
+
+| Field | Type | Required | Validation |
+| --- | --- | --- | --- |
+| `email` | string | Yes | See [Email address rules](recovery.md#email-address-rules) |
+
+**Processing order.** The email is validated first. Then the link origin is checked. Then the address is checked against other users in the tenant.
+
+**Success `200`**
+
+```json
+{ "ok": true }
+```
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "A valid email is required"}` | Email missing or invalid. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
+| `409` | `{"ok": false, "error": "This email cannot be used"}` | Another user in the tenant already has this address. The message is generic on purpose. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Unexpected exception. The error is logged on the server and not returned. |
+| `503` | `{"ok": false, "error": "Email links are unavailable for this origin"}` | The link origin is an unresolved wildcard (`RP_ORIGIN` contains `*`). No mail is sent. |
+
+**Side effects.** Creates a `verify_email` token bound to the user and the address. It is valid for 15 minutes. It sends the mail "Verify your email" with the link `<origin>/t/<slug>/verify-email#token=<token>`. The duplicate check looks only at `users.email`, so several links can be outstanding at once.
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/email \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"alice@example.com"}'
+```
+
+---
+
+## Setup order for a new user
+
+1. Sign in with a passkey at `/t/acme/login`, or call `POST /t/acme/api/v1/login/verify` (see [login.md](login.md)). The cookie is set.
+2. `POST /dash/email` with the address. The mail carries a link with a token. `POST /email/verify` with that token completes the change (see [recovery.md](recovery.md)).
+3. `POST /dash/totp/enroll`, then add the `otpauth` or `secret` to an authenticator app.
+4. `POST /dash/totp/confirm` with a current code.
+
+After step 4, `GET /dash/me` returns `"emailVerified": true` and `"totpEnrolled": true`, and the account can use recovery.

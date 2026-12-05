@@ -24,14 +24,14 @@ Clients and the code flow:
 Browser sessions:
 
 - `POST /t/:slug/api/v1/login/verify` creates a session after a passkey check and sets an HttpOnly cookie. The body has no token: `{ "ok": true, "username": "..." }`.
-- The cookie is `__Host-aegis_session` on https and `aegis_session` on http (local dev). It has `SameSite=Lax`, `Path=/`, and `Secure` on https.
+- The cookie is `__Host-aegis_session` on https and `aegis_session` on http (local dev). It has `SameSite=Lax`, `Path=/`, and `Secure` on https. (Cookie name and path changed on 2026-12-05; see Update.)
 - The cookie holds a random token. The `sessions` table stores only its SHA-256 (`id_hash`). A session expires 8 hours after creation. The TTL is absolute and does not slide.
 - `POST /t/:slug/api/v1/login/logout` deletes the session row and clears the cookie.
 - `login/options`, `login/verify` and `oidc/token` use `authRateLimit` (ADR 0005). No production login or OIDC route uses `requireTurnstile` (ADR 0007). It was removed from `login/options` on 2026-12-03, so rate limiting is the only bot control on sign-in.
 
 ## Consequences
 
-- The cookie is per origin, not per tenant. Signing in to a second tenant replaces the first tenant's cookie. Logging out of one tenant clears the cookie for all tenants. The first tenant's session row stays in D1 until it expires.
+- The earlier limitation that one origin-wide cookie served every tenant is resolved by the per-tenant cookie path (see Update).
 - The `access_token` is consumed by `userinfo` only. No other route accepts the `aegisid-oidc-access` audience.
 - No per-client scope allow-list. Any registered client may request any of `openid`, `profile` or `email`. This is a known gap.
 - `/oidc/userinfo` has no rate limit. It is guarded by the access token, and clients share IPs.
@@ -39,6 +39,18 @@ Browser sessions:
 - Rule gaps against AGENTS.md: `/oidc/authorize` has no rate limit. None of `/login/options`, `/login/verify` or `/oidc/token` has a Turnstile check.
 - Not built: consent screen (authorize sends the user on without asking), refresh tokens, JWKS, discovery, end-session, per-client scope allow-list, personal attributes beyond username and email, CORS for browser-based clients on `/token`, a client admin API, a session revocation UI, and sliding session expiry.
 - The flow is partial and not conformance-tested. This ADR does not claim OIDC conformance or AAL2 compliance.
+
+## Update (2026-12-05)
+
+The cookie is now scoped per tenant. This section replaces the cookie rules in the Decision above, which are kept for history.
+
+- The cookie is `__Secure-aegis_session` on https and `aegis_session` on http (local dev). Its `Path` is `/t/<slug>`. It keeps `HttpOnly`, `SameSite=Lax`, `Secure` on https, and an 8 hour absolute lifetime.
+- Each tenant has its own cookie, so one browser can hold one session per tenant. The browser sends a tenant's cookie only to that tenant's paths. The server also checks `tenant_id` on every session lookup.
+- `__Host-` was dropped. It requires `Path=/`, which would make one tenant's cookie replace another's. `__Secure-` requires only the `Secure` flag.
+- Sign-in and logout also clear the old origin-wide cookie (`__Host-aegis_session` on https, `aegis_session` on http, both with `Path=/`), so a stale cookie cannot shadow the scoped one.
+- `requireSession` (`src/worker/lib/session.ts`) guards the signed-in routes under the `dash` router at `/t/:slug/api/v1/dash` (`src/worker/dash/index.ts`). It checks the slug, then for non-GET requests requires `Content-Type: application/json` (`415` otherwise), then requires a session for this tenant (`401` otherwise). It sets `c.var.session`. Its error responses use `Cache-Control: no-store`.
+- CSRF rule: a cross-site HTML form cannot send `Content-Type: application/json` without a CORS preflight. The header check is the guard on top of `SameSite=Lax`. Clients must send the header on every non-GET request to a session route. A new route that uses the cookie must be added under the `dash` router so `requireSession` applies.
+- `GET /dash/me`, `POST /dash/totp/enroll`, `POST /dash/totp/confirm` and `POST /dash/email` replace the dashboard Bearer token routes under `/t/:slug/api/v1/` (see ADR 0006). The old paths return `404`.
 
 ## Registering a client
 

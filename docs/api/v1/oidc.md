@@ -16,7 +16,7 @@ All three routes are registered unconditionally. They are not dev-gated. Other m
 
 ## Authentication
 
-- `authorize` reads the session cookie. The cookie is `__Host-aegis_session` on https and `aegis_session` on http. The Worker looks up the session by the SHA-256 of the cookie value and by tenant. A session from another tenant does not count. Without a valid session, `authorize` redirects to sign-in.
+- `authorize` reads the session cookie. The cookie is `__Secure-aegis_session` on https and `aegis_session` on http, with `Path=/t/<slug>` (see [login.md](login.md#session-cookie)). The Worker looks up the session by the SHA-256 of the cookie value and by tenant. A session from another tenant does not count. Without a valid session, `authorize` redirects to sign-in.
 - `token` has no session or client secret. The code is bound to the PKCE `code_verifier`, the `client_id` and the `redirect_uri`.
 - `userinfo` has no session. It reads the access token from the `Authorization` header. Only the access token is accepted, not the `id_token`.
 - `token` runs `authRateLimit` (see [ADR 0005](../../adr/0005-rate-limiting.md)). `authorize` does not run it. `userinfo` does not run it either. It is guarded by the token, and clients share IPs.

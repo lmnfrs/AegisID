@@ -20,7 +20,7 @@ A new route outside these prefixes fails quietly: clients get HTML. Add its pref
 ## Route layout
 
 - Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
-- Tenant sub-app (`t`): `/t/:slug/api/v1/health`, recovery (`/t/:slug/api/v1/...`), login (`/t/:slug/api/v1/login`) and OIDC (`/t/:slug/api/v1/oidc`) are always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
+- Tenant sub-app (`t`): `/t/:slug/api/v1/health`, recovery (`/t/:slug/api/v1/...`), login (`/t/:slug/api/v1/login`), signed-in routes (`/t/:slug/api/v1/dash`) and OIDC (`/t/:slug/api/v1/oidc`) are always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
 To add a tenant route, export a Hono instance from a module and mount it:
@@ -78,7 +78,8 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - Needs secret `JWT_PRIVATE_JWK` (generate with `node scripts/gen-jwt-key.mjs`). A missing or bad key makes sign and verify throw, so routes return 500.
 - `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. Claims: `iss`, `aud`, `sub` (user UUID), `preferred_username`, `iat`, `exp`, `jti`.
 - `verifyAccessToken(env, token, { issuer, audience })` returns `{ ok: true, claims }` or `{ ok: false, error }`. It does not throw on a bad token.
-- `iss` is `<request origin>/t/{slug}`. `aud` is `DASHBOARD_AUDIENCE` (`aegisid-dashboard`).
+- `iss` is `<request origin>/t/{slug}`. `aud` is passed in by the caller. The dev routes use `DASHBOARD_AUDIENCE` (`aegisid-dashboard`), recovery uses `RECOVERY_AUDIENCE` and OIDC uses `OIDC_ACCESS_AUDIENCE`.
+- `requireToken` (`lib/auth.ts`) is not called by any route. No production route accepts an `aegisid-dashboard` token (see [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md)).
 - Dev callers: `POST /t/:slug/api/v1/dev/auth/login/verify` (returns `token` and `expiresAt` after a passkey check), `POST /api/v1/dev/token` (`{ slug, userId }`, no passkey check) and `POST /api/v1/dev/token/verify` (`{ slug, token }`). Dev page: `/dev/token`.
 - Tokens cannot be revoked before `exp`.
 
@@ -90,9 +91,19 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `POST /verify`: body `{ challengeId, response }`. Runs `authRateLimit`, but not Turnstile. On success it creates a session and sets the cookie. Returns `{ ok: true, username }`. It returns no token.
 - `POST /logout`: deletes the session row and clears the cookie. Returns `{ ok: true }`. No rate limit or Turnstile.
 - Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
-- Cookie: `__Host-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/`, `Secure` on https, `Max-Age` 8 hours.
+- Cookie: `__Secure-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/t/<slug>`, `Secure` on https, `Max-Age` 8 hours. `__Host-` is not used because it forces `Path=/`. Sign-in and logout also clear the old origin-wide cookies (`__Host-aegis_session` on https, `aegis_session` on http, at `Path=/`).
 - `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant and only before `expires_at`. The TTL is absolute: there is no sliding renewal.
-- The cookie is per origin, not per tenant. A new sign-in replaces it.
+- The cookie is scoped per tenant, so one browser keeps one session per tenant. A sign-in to one tenant does not replace another tenant's cookie.
+- Reference page: [login.md](../../docs/api/v1/login.md).
+
+## Signed-in routes (dash)
+
+`dash/index.ts` mounts at `/t/:slug/api/v1/dash` and is always on. Every route in the group is behind `requireSession` (`lib/session.ts`), which runs first through `dash.use("*", requireSession)`.
+
+- `requireSession` returns `400` for a bad slug, `415` for a non-GET request without `Content-Type: application/json`, and `401` for an unknown tenant, no cookie, an unknown or expired session, or another tenant's session. Its errors use `Cache-Control: no-store`. On success it sets `c.var.session` to `{ tenantId, userId, username }`.
+- Routes: `GET /me`, `POST /totp/enroll`, `POST /totp/confirm` and `POST /email`. The POST routes run `authRateLimit`. Reference page: [dash.md](../../docs/api/v1/dash.md).
+- Add a new signed-in route to the `dash` router, not to a new Hono app, so the guard applies.
+
 
 ## OIDC endpoints
 
