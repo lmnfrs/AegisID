@@ -1,50 +1,35 @@
 import { Hono } from "hono";
-import { requireSession } from "../lib/session";
 import {
   RECOVERY_AUDIENCE,
   RECOVERY_TOKEN_TTL_SECONDS,
   signAccessToken,
 } from "../lib/jwt";
-import { decryptSecret, encryptSecret, randomToken, sha256 } from "../lib/crypto";
+import { sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
 import { requireTurnstile } from "../lib/turnstile";
+import { verifyTotp } from "../lib/totp";
 import {
-  base32Encode,
-  generateTotpSecret,
-  otpauthUri,
-  verifyTotp,
-} from "../lib/totp";
+  createToken,
+  decryptUserSecret,
+  parseEmail,
+  sendMail,
+} from "./shared";
 
-// Email recovery and TOTP enrollment. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
+// Email recovery. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //
 // - Public: POST /recover/request, POST /recover and POST /email/verify. They run behind
 //   authRateLimit and requireTurnstile (ADR 0007). Every failure looks the same, so the
 //   response never reveals whether an email or token exists.
-// - Authed (dashboard token): POST /totp/enroll, /totp/confirm and /email.
+// - Session-guarded TOTP enrollment and email change (POST /totp/enroll, /totp/confirm and /email)
+//   live in ../dash and use the cookie session.
 // - Tokens are random, stored only as SHA-256 hashes in recovery_tokens, single use, and
-//   expire after LINK_TTL_MS. The raw token is never logged.
+//   expire after LINK_TTL_MS (see ./shared.ts). The raw token is never logged.
 
 export const recover = new Hono<{ Bindings: Env }>();
 
-const LINK_TTL_MS = 15 * 60 * 1000;
 const MAX_RECOVERY_ATTEMPTS = 5;
-const MAIL_FROM = "AegisID <aegis@lmnfrs.org>";
-// Same character classes as the dev email route, with a 254 character cap applied below.
-const EMAIL_PATTERN = /^[^\s@,;<>()[\]\\":]+@[^\s@,;<>()[\]\\":]+\.[^\s@,;<>()[\]\\":]+$/;
 const GENERIC_FAILURE = "Invalid or expired";
-
-// D1 returns BLOBs as ArrayBuffer or number[] depending on the runtime.
-function toBytes(value: unknown): Uint8Array<ArrayBuffer> {
-  if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
-  if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(
-      value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer,
-    );
-  }
-  if (Array.isArray(value)) return Uint8Array.from(value as number[]);
-  throw new Error("Unexpected BLOB value from D1");
-}
 
 function validSlug(slug: string): boolean {
   return /^[a-z0-9-]{1,63}$/.test(slug);
@@ -63,83 +48,12 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Lowercased and trimmed, one plain address, at most 254 characters.
-function parseEmail(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const email = value.trim().toLowerCase();
-  return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : null;
-}
-
-// Secret ciphertext is bound to its row, so it cannot be moved to another user or tenant.
-function secretAad(tenantId: string, userId: string): string {
-  return `${tenantId}:${userId}`;
-}
-
 async function findTenantId(db: D1Database, slug: string): Promise<string | null> {
   const row = await db
     .prepare("SELECT id FROM tenants WHERE slug = ?")
     .bind(slug)
     .first<{ id: string }>();
   return row?.id ?? null;
-}
-
-// Drops expired tokens, then stores a new hashed token. Returns the raw token, which the caller
-// must send to the user and never store or log.
-async function createToken(
-  db: D1Database,
-  tenantId: string,
-  userId: string,
-  kind: "recover" | "verify_email",
-  email: string | null,
-): Promise<string> {
-  const now = Date.now();
-  const token = randomToken();
-  await db.batch([
-    db.prepare("DELETE FROM recovery_tokens WHERE expires_at <= ?").bind(now),
-    db
-      .prepare(
-        "INSERT INTO recovery_tokens (id, tenant_id, user_id, token_hash, kind, email, attempts, expires_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-      )
-      .bind(
-        crypto.randomUUID(),
-        tenantId,
-        userId,
-        await sha256(token),
-        kind,
-        email,
-        now + LINK_TTL_MS,
-      ),
-  ]);
-  return token;
-}
-
-async function sendMail(
-  env: Env,
-  to: string,
-  subject: string,
-  text: string,
-  link?: string,
-): Promise<void> {
-  const html = link
-    ? `<p>${text}</p><p><a href="${link}">${link}</a></p>`
-    : `<p>${text}</p>`;
-  await env.EMAIL.send({
-    to,
-    from: MAIL_FROM,
-    subject,
-    text: link ? `${text}\n\n${link}` : text,
-    html,
-  });
-}
-
-async function decryptUserSecret(
-  env: Env,
-  tenantId: string,
-  userId: string,
-  blob: unknown,
-): Promise<Uint8Array<ArrayBuffer>> {
-  return decryptSecret(env, toBytes(blob), secretAad(tenantId, userId));
 }
 
 // Public: always 200 {ok:true} once the body is valid, whether or not an account matched.
@@ -273,134 +187,6 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
   } catch (error) {
     console.error(JSON.stringify({ msg: "recovery failed", error: errorMessage(error) }));
     return fail();
-  }
-});
-
-// Authed: starts TOTP enrollment. Generates a fresh secret, stored encrypted and not yet active.
-recover.post("/totp/enroll", authRateLimit, requireSession, async (c) => {
-  const slug = c.req.param("slug") ?? "";
-  if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const session = c.get("session");
-
-  try {
-    const tenantId = await findTenantId(c.env.DB, slug);
-    if (!tenantId) return c.json({ ok: false, error: "Unknown tenant" }, 404);
-
-    const user = await c.env.DB
-      .prepare("SELECT username, totp_enrolled_at FROM users WHERE tenant_id = ? AND id = ?")
-      .bind(tenantId, session.userId)
-      .first<{ username: string; totp_enrolled_at: number | null }>();
-    if (!user) return c.json({ ok: false, error: "Unknown user" }, 404);
-    if (user.totp_enrolled_at !== null) {
-      return c.json({ ok: false, error: "TOTP is already enrolled" }, 409);
-    }
-
-    const secret = generateTotpSecret();
-    const encrypted = await encryptSecret(c.env, secret, secretAad(tenantId, session.userId));
-    await c.env.DB
-      .prepare(
-        "UPDATE users SET totp_secret_enc = ? WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NULL",
-      )
-      .bind(encrypted, tenantId, session.userId)
-      .run();
-
-    // The response carries the plaintext TOTP secret, so it must never be cached.
-    return c.json(
-      {
-        ok: true,
-        otpauth: otpauthUri({ issuer: c.env.RP_NAME, account: user.username, secret }),
-        secret: base32Encode(secret),
-      },
-      200,
-      { "Cache-Control": "no-store", Pragma: "no-cache" },
-    );
-  } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
-  }
-});
-
-// Authed: confirms enrollment with a code from the authenticator app.
-recover.post("/totp/confirm", authRateLimit, requireSession, async (c) => {
-  const slug = c.req.param("slug") ?? "";
-  if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const session = c.get("session");
-  const body = await readBody(c.req.raw);
-
-  try {
-    const tenantId = await findTenantId(c.env.DB, slug);
-    if (!tenantId) return c.json({ ok: false, error: "Unknown tenant" }, 404);
-
-    const user = await c.env.DB
-      .prepare("SELECT totp_secret_enc, totp_enrolled_at FROM users WHERE tenant_id = ? AND id = ?")
-      .bind(tenantId, session.userId)
-      .first<{ totp_secret_enc: unknown; totp_enrolled_at: number | null }>();
-    if (!user) return c.json({ ok: false, error: "Unknown user" }, 404);
-    if (user.totp_enrolled_at !== null) {
-      return c.json({ ok: false, error: "TOTP is already enrolled" }, 409);
-    }
-    if (!user.totp_secret_enc) {
-      return c.json({ ok: false, error: "Start TOTP enrollment first" }, 400);
-    }
-
-    const secret = await decryptUserSecret(c.env, tenantId, session.userId, user.totp_secret_enc);
-    const step = await verifyTotp(secret, body.code, Date.now(), null);
-    if (step === null) return c.json({ ok: false, error: "Invalid code" }, 400);
-
-    const now = Date.now();
-    const updated = await c.env.DB
-      .prepare(
-        "UPDATE users SET totp_enrolled_at = ?, totp_last_step = ? " +
-          "WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NULL",
-      )
-      .bind(now, step, tenantId, session.userId)
-      .run();
-    if (updated.meta.changes !== 1) {
-      return c.json({ ok: false, error: "TOTP is already enrolled" }, 409);
-    }
-    return c.json({ ok: true });
-  } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
-  }
-});
-
-// Authed: sends a verification link to a new address. users.email is not changed until
-// the link is used.
-recover.post("/email", authRateLimit, requireSession, async (c) => {
-  const slug = c.req.param("slug") ?? "";
-  if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
-  const session = c.get("session");
-
-  const body = await readBody(c.req.raw);
-  const email = parseEmail(body.email);
-  if (!email) return c.json({ ok: false, error: "A valid email is required" }, 400);
-
-  const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
-  if (origin.includes("*")) {
-    return c.json({ ok: false, error: "Email links are unavailable for this origin" }, 503);
-  }
-
-  try {
-    const tenantId = await findTenantId(c.env.DB, slug);
-    if (!tenantId) return c.json({ ok: false, error: "Unknown tenant" }, 404);
-
-    const taken = await c.env.DB
-      .prepare("SELECT id FROM users WHERE tenant_id = ? AND email = ? AND id <> ?")
-      .bind(tenantId, email, session.userId)
-      .first<{ id: string }>();
-    // Generic message, so this does not confirm which addresses are registered.
-    if (taken) return c.json({ ok: false, error: "This email cannot be used" }, 409);
-
-    const token = await createToken(c.env.DB, tenantId, session.userId, "verify_email", email);
-    await sendMail(
-      c.env,
-      email,
-      "Verify your email",
-      "Use this link within 15 minutes to verify your email address.",
-      `${origin}/t/${slug}/verify-email#token=${token}`,
-    );
-    return c.json({ ok: true });
-  } catch (error) {
-    return c.json({ ok: false, error: errorMessage(error) }, 500);
   }
 });
 
