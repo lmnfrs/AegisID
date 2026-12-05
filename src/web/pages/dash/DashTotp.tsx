@@ -4,7 +4,7 @@ import { usePortal } from '../../context/PortalContext';
 import ReconfigureTotpModal from '../../components/dash/ReconfigureTotpModal';
 import { ICONS } from '../../lib/icons';
 
-export default function AccountTotp() {
+export default function DashTotp() {
   const { user, currentTenant, resetTotpTimestamp } = usePortal();
 
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);

@@ -7,7 +7,7 @@ import AddPasskeyModal from '../../components/dash/AddPasskeyModal';
 import RevokeConfirmDialog from '../../components/dash/RevokeConfirmDialog';
 import { ICONS } from '../../lib/icons';
 
-export default function AccountPasskeys() {
+export default function DashPasskeys() {
   const { currentTenant, addPasskey, deletePasskey, renamePasskey } = usePortal();
   const { passkeys } = currentTenant;
 

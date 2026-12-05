@@ -12,10 +12,10 @@ import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
 import { PortalProvider } from './context/PortalContext';
 import UserPortalShell from './components/portal/UserPortalShell';
-import AccountProfile from './pages/dash/DashProfile';
-import AccountPasskeys from './pages/dash/DashPasskeys';
-import AccountTotp from './pages/dash/DashTotp';
-import AccountActivity from './pages/dash/DashActivity';
+import DashProfile from './pages/dash/DashProfile';
+import DashPasskeys from './pages/dash/DashPasskeys';
+import DashTotp from './pages/dash/DashTotp';
+import DashActivity from './pages/dash/DashActivity';
 import { AdminProvider } from './context/AdminContext';
 import TenantRoleGuard from './components/portal/TenantRoleGuard';
 import AdminUsers from './pages/admin/AdminUsers';
@@ -56,10 +56,10 @@ export default function App() {
             >
               {/* User Portal */}
               <Route path="dash" element={<Navigate to="profile" replace />} />
-              <Route path="dash/profile" element={<AccountProfile />} />
-              <Route path="dash/passkey" element={<AccountPasskeys />} />
-              <Route path="dash/recovery" element={<AccountTotp />} />
-              <Route path="dash/activity" element={<AccountActivity />} />
+              <Route path="dash/profile" element={<DashProfile />} />
+              <Route path="dash/passkey" element={<DashPasskeys />} />
+              <Route path="dash/recovery" element={<DashTotp />} />
+              <Route path="dash/activity" element={<DashActivity />} />
               <Route
                 path="dash/settings"
                 element={

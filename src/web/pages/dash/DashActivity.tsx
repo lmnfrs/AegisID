@@ -11,7 +11,7 @@ function toSortableKey(item: ActivityItem): string {
   return `${item.isoDate}T${timePart}`;
 }
 
-export default function AccountActivity() {
+export default function DashActivity() {
   const { currentTenant } = usePortal();
 
   const [dateFilter, setDateFilter] = useState('');

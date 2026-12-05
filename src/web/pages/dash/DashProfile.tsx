@@ -10,7 +10,7 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export default function AccountProfile() {
+export default function DashProfile() {
   const { user, currentTenant } = usePortal();
   const [copiedId, setCopiedId] = useState(false);
 
