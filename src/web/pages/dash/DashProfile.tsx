@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePortal } from '../../context/mock/PortalContext';
+import { useSessionMe } from '../../context/sessionMe';
 import { ICONS } from '../../lib/icons';
 
 function getInitials(name: string): string {
@@ -12,6 +13,7 @@ function getInitials(name: string): string {
 
 export default function DashProfile() {
   const { user, currentTenant } = usePortal();
+  const me = useSessionMe();
   const [copiedId, setCopiedId] = useState(false);
 
   const handleCopyUserId = async () => {
@@ -59,7 +61,7 @@ export default function DashProfile() {
           <div className="profile-hero__meta">
             <div className="profile-meta-item">
               <span className="profile-meta-item__label">Username:</span>
-              <span className="profile-meta-item__value">{user.username}</span>
+              <span className="profile-meta-item__value">{me.username}</span>
             </div>
 
             <div className="profile-meta-item">
@@ -71,7 +73,14 @@ export default function DashProfile() {
 
             <div className="profile-meta-item">
               <span className="profile-meta-item__label">Email:</span>
-              <span className="profile-meta-item__value">{user.email}</span>              
+              <span className="profile-meta-item__value">{me.email ?? 'No email on file'}</span>
+              {me.email && (
+                me.emailVerified ? (
+                  <span className="badge badge--success">Verified</span>
+                ) : (
+                  <span className="badge badge--warning">Not verified</span>
+                )
+              )}
             </div>
 
             <div className="profile-meta-item">

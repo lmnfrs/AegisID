@@ -1,7 +1,8 @@
 import { clearSessionScope } from './sessionScope';
+import { tenantPathFor } from './tenantPath';
 
-// FLAG: DEMO FOR TEST. Change to false to enable real logout flow with backend.
-const USE_MOCK_LOGOUT = true;
+// FLAG: DEMO FOR TEST. Set to true to skip the backend logout call.
+const USE_MOCK_LOGOUT = false;
 
 const TENANT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/i;
 
@@ -43,9 +44,21 @@ export async function performGlobalSsoLogout(tenantSlug?: string | null): Promis
     return;
   }
 
-  // TODO: Implement the actual logout flow with the backend.
-  await fetch(`/t/${encodeURIComponent(safeSlug)}/api/v1/login/logout`, {
-    method: 'POST',
-    credentials: 'same-origin',
-  });
+  let res: Response;
+  try {
+    res = await fetch(tenantPathFor(safeSlug, '/api/v1/login/logout'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    // The server session is still alive if the request never arrived, so report it instead of
+    // sending the user to the login page as if they were signed out.
+    throw new Error('Could not reach the server to sign out. Please try again.');
+  }
+
+  if (!res.ok) {
+    throw new Error(`Sign-out failed (HTTP ${res.status}). Please try again.`);
+  }
 }

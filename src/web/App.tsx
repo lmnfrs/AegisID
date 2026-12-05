@@ -12,6 +12,7 @@ import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
 import { PortalProvider } from './context/mock/PortalContext';
 import UserPortalShell from './components/portal/UserPortalShell';
+import RequireSession from './components/portal/RequireSession';
 import DashProfile from './pages/dash/DashProfile';
 import DashPasskeys from './pages/dash/DashPasskeys';
 import DashTotp from './pages/dash/DashTotp';
@@ -44,48 +45,50 @@ export default function App() {
           <Route path="/t/:slug/recovery" element={<Recovery />} />
           <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />
           <Route element={<SessionScopeGuard />}>
-            <Route
-              path="/t/:slug"
-              element={
-                <PortalProvider>
-                  <AdminProvider>
-                    <UserPortalShell />
-                  </AdminProvider>
-                </PortalProvider>
-              }
-            >
-              {/* User Portal */}
-              <Route path="dash" element={<Navigate to="profile" replace />} />
-              <Route path="dash/profile" element={<DashProfile />} />
-              <Route path="dash/passkey" element={<DashPasskeys />} />
-              <Route path="dash/recovery" element={<DashTotp />} />
-              <Route path="dash/activity" element={<DashActivity />} />
+            {/* RequireSession sits on the /t/:slug route so useParams() yields the slug for the session check. */}
+            <Route path="/t/:slug" element={<RequireSession />}>
               <Route
-                path="dash/settings"
                 element={
-                  <div className="card">
-                    <h3 className="card__title">Settings</h3>
-                    <p className="card__desc">Customize display preferences for your AegisID portal.</p>
-                  </div>
+                  <PortalProvider>
+                    <AdminProvider>
+                      <UserPortalShell />
+                    </AdminProvider>
+                  </PortalProvider>
                 }
-              />
-              <Route
-                path="dash/contact"
-                element={
-                  <div className="card">
-                    <h3 className="card__title">Contact Us</h3>
-                    <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
-                  </div>
-                }
-              />
+              >
+                {/* User Portal */}
+                <Route path="dash" element={<Navigate to="profile" replace />} />
+                <Route path="dash/profile" element={<DashProfile />} />
+                <Route path="dash/passkey" element={<DashPasskeys />} />
+                <Route path="dash/recovery" element={<DashTotp />} />
+                <Route path="dash/activity" element={<DashActivity />} />
+                <Route
+                  path="dash/settings"
+                  element={
+                    <div className="card">
+                      <h3 className="card__title">Settings</h3>
+                      <p className="card__desc">Customize display preferences for your AegisID portal.</p>
+                    </div>
+                  }
+                />
+                <Route
+                  path="dash/contact"
+                  element={
+                    <div className="card">
+                      <h3 className="card__title">Contact Us</h3>
+                      <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
+                    </div>
+                  }
+                />
 
-              {/* Admin Portal */}
-              <Route element={<TenantRoleGuard />}>
-                <Route path="admin" element={<Navigate to="users" replace />} />
-                <Route path="admin/users" element={<AdminUsers />} />
-                <Route path="admin/services" element={<AdminServices />} />
-                <Route path="admin/audit-log" element={<AdminAuditLog />} />
-                <Route path="admin/recovery-request" element={<AdminRecoveryRequests />} />
+                {/* Admin Portal */}
+                <Route element={<TenantRoleGuard />}>
+                  <Route path="admin" element={<Navigate to="users" replace />} />
+                  <Route path="admin/users" element={<AdminUsers />} />
+                  <Route path="admin/services" element={<AdminServices />} />
+                  <Route path="admin/audit-log" element={<AdminAuditLog />} />
+                  <Route path="admin/recovery-request" element={<AdminRecoveryRequests />} />
+                </Route>
               </Route>
             </Route>
           </Route>

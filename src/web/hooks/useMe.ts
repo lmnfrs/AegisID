@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useState } from 'react';
+import { tenantPathFor } from '../lib/tenantPath';
+
+export type Me = {
+  username: string;
+  email: string | null;
+  emailVerified: boolean;
+  totpEnrolled: boolean;
+};
+
+export type MeStatus = 'loading' | 'authed' | 'anon' | 'error';
+
+export interface UseMeResult {
+  status: MeStatus;
+  me: Me | null;
+  refresh: () => void;
+}
+
+type Settled = { status: Exclude<MeStatus, 'loading'>; me: Me | null };
+
+// Reads the server session for one tenant. The session cookie is scoped to /t/<slug>, so each tenant
+// has its own answer. Results are tagged with the slug and attempt they belong to, so a value from a
+// previous tenant is never returned for the current one.
+export function useMe(slug: string | undefined): UseMeResult {
+  const [attempt, setAttempt] = useState(0);
+  const [settled, setSettled] = useState<{ key: string; value: Settled } | null>(null);
+
+  const key = `${slug ?? ''}#${attempt}`;
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    const requestKey = `${slug}#${attempt}`;
+
+    const run = async () => {
+      let value: Settled;
+      try {
+        const res = await fetch(tenantPathFor(slug, '/api/v1/dash/me'), {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (res.status === 401) {
+          value = { status: 'anon', me: null };
+        } else if (!res.ok) {
+          value = { status: 'error', me: null };
+        } else {
+          const body = (await res.json().catch(() => null)) as Partial<Me> & { ok?: boolean } | null;
+          if (body && body.ok === true && typeof body.username === 'string') {
+            value = {
+              status: 'authed',
+              me: {
+                username: body.username,
+                email: typeof body.email === 'string' ? body.email : null,
+                emailVerified: body.emailVerified === true,
+                totpEnrolled: body.totpEnrolled === true,
+              },
+            };
+          } else {
+            value = { status: 'error', me: null };
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        value = { status: 'error', me: null };
+      }
+      if (controller.signal.aborted) return;
+      setSettled({ key: requestKey, value });
+    };
+
+    void run();
+    return () => controller.abort();
+  }, [slug, attempt]);
+
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+
+  if (!slug) return { status: 'anon', me: null, refresh };
+  if (!settled || settled.key !== key) return { status: 'loading', me: null, refresh };
+  return { status: settled.value.status, me: settled.value.me, refresh };
+}

@@ -24,6 +24,7 @@ export default function UserPortalShell() {
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const { pendingRecoveryCount } = useAdmin();
 
@@ -55,11 +56,17 @@ export default function UserPortalShell() {
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
+    setLogoutError(null);
     try {
-      await performGlobalSsoLogout(currentTenant.slug);
+      // The session cookie belongs to the tenant in the URL, so sign out of that one.
+      await performGlobalSsoLogout(slug);
+      navigate(tenantPath("/login"), { replace: true });
+    } catch (err) {
+      setLogoutError(
+        err instanceof Error ? err.message : "Sign-out failed. Please try again.",
+      );
     } finally {
       setIsLoggingOut(false);
-      navigate("/");
     }
   };
 
@@ -280,6 +287,16 @@ export default function UserPortalShell() {
         </aside>
 
         <main className="portal-main">
+          {logoutError && (
+            <div
+              className="alert alert--error"
+              role="alert"
+              style={{ marginBottom: "var(--space-4)" }}
+            >
+              <div style={{ fontSize: "13px" }}>{logoutError}</div>
+            </div>
+          )}
+
           {showHelpModal && (
             <div
               className="alert alert--info"
