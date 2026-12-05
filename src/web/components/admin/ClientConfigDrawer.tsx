@@ -10,7 +10,9 @@ interface ClientConfigDrawerProps {
   onClose: () => void;
   onSave: (
     serviceId: string,
-    patch: Partial<Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'scopes'>>
+    patch: Partial<
+      Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>
+    >
   ) => void;
 }
 
@@ -33,6 +35,8 @@ export default function ClientConfigDrawer({
   const [status, setStatus] = useState<OidcService['status']>('ACTIVE');
   const [redirectUris, setRedirectUris] = useState<string[]>([]);
   const [uriInput, setUriInput] = useState('');
+  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>([]);
+  const [logoutUriInput, setLogoutUriInput] = useState('');
   const [scopes, setScopes] = useState<string[]>([]);
   const [copiedClientId, setCopiedClientId] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +48,8 @@ export default function ClientConfigDrawer({
       setStatus(service.status);
       setRedirectUris(service.redirectUris);
       setUriInput('');
+      setPostLogoutRedirectUris(service.postLogoutRedirectUris);
+      setLogoutUriInput('');
       setScopes(service.scopes);
       setCopiedClientId(false);
       setError(null);
@@ -58,11 +64,11 @@ export default function ClientConfigDrawer({
       setCopiedClientId(true);
       window.setTimeout(() => setCopiedClientId(false), 2000);
     } catch {
-      
+      // Bỏ qua nếu trình duyệt chặn clipboard
     }
   };
 
-  const handleAddUri = () => {
+  const handleAddRedirectUri = () => {
     const clean = uriInput.trim();
     if (!clean) return;
     if (!isValidHttpUrl(clean)) {
@@ -78,8 +84,20 @@ export default function ClientConfigDrawer({
     setError(null);
   };
 
-  const handleRemoveUri = (targetUri: string) => {
-    setRedirectUris((prev) => prev.filter((uri) => uri !== targetUri));
+  const handleAddLogoutUri = () => {
+    const clean = logoutUriInput.trim();
+    if (!clean) return;
+    if (!isValidHttpUrl(clean)) {
+      setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
+      return;
+    }
+    if (postLogoutRedirectUris.includes(clean)) {
+      setError('This Post-Logout Redirect URI already exists.');
+      return;
+    }
+    setPostLogoutRedirectUris((prev) => [...prev, clean]);
+    setLogoutUriInput('');
+    setError(null);
   };
 
   const toggleScope = (scope: string) => {
@@ -103,21 +121,33 @@ export default function ClientConfigDrawer({
       return;
     }
 
-    let finalUris = [...redirectUris];
-    const pendingUri = uriInput.trim();
-    if (pendingUri) {
-      if (!isValidHttpUrl(pendingUri)) {
+    let finalRedirectUris = [...redirectUris];
+    const pendingRedirect = uriInput.trim();
+    if (pendingRedirect) {
+      if (!isValidHttpUrl(pendingRedirect)) {
         setError('Redirect URI must be a valid http:// or https:// URL.');
         return;
       }
-      if (!finalUris.includes(pendingUri)) {
-        finalUris = [...finalUris, pendingUri];
+      if (!finalRedirectUris.includes(pendingRedirect)) {
+        finalRedirectUris = [...finalRedirectUris, pendingRedirect];
       }
     }
 
-    if (finalUris.length === 0) {
+    if (finalRedirectUris.length === 0) {
       setError('At least one Redirect URI is required.');
       return;
+    }
+
+    let finalLogoutUris = [...postLogoutRedirectUris];
+    const pendingLogout = logoutUriInput.trim();
+    if (pendingLogout) {
+      if (!isValidHttpUrl(pendingLogout)) {
+        setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
+        return;
+      }
+      if (!finalLogoutUris.includes(pendingLogout)) {
+        finalLogoutUris = [...finalLogoutUris, pendingLogout];
+      }
     }
 
     // TODO: Gọi API PATCH /t/:slug/api/admin/clients/:id khi Backend sẵn sàng
@@ -125,7 +155,8 @@ export default function ClientConfigDrawer({
       name: cleanName,
       url: cleanUrl,
       status,
-      redirectUris: finalUris,
+      redirectUris: finalRedirectUris,
+      postLogoutRedirectUris: finalLogoutUris,
       scopes,
     });
     onClose();
@@ -177,13 +208,21 @@ export default function ClientConfigDrawer({
             </span>
           </div>
           <div className="drawer__kv">
+            <span className="drawer__kv-label">Client Type</span>
+            <span className="drawer__kv-value">
+              {service.clientType === 'PUBLIC' ? 'Public (PKCE S256)' : 'Confidential (Secret + PKCE)'}
+            </span>
+          </div>
+          <div className="drawer__kv">
             <span className="drawer__kv-label">Client Secret</span>
             <span className="drawer__kv-value" style={{ color: 'var(--fg-muted)', fontWeight: 500 }}>
-              Hashed (cannot be viewed again)
+              {service.clientType === 'PUBLIC'
+                ? 'Not applicable (Public Client)'
+                : 'Hashed (cannot be viewed again)'}
             </span>
           </div>
         </div>
-
+        
         <div className="stack" style={{ gap: 'var(--space-4)' }}>
           <div className="field">
             <label htmlFor="edit-service-name" className="field__label">
@@ -243,7 +282,7 @@ export default function ClientConfigDrawer({
                 id="edit-redirect-uri"
                 type="url"
                 className="input"
-                placeholder="https://app.tenant.com/callback"
+                placeholder="http://localhost:5174/callback"
                 value={uriInput}
                 onChange={(e) => {
                   setUriInput(e.target.value);
@@ -252,11 +291,11 @@ export default function ClientConfigDrawer({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    handleAddUri();
+                    handleAddRedirectUri();
                   }
                 }}
               />
-              <button type="button" className="btn" onClick={handleAddUri}>
+              <button type="button" className="btn" onClick={handleAddRedirectUri}>
                 <FontAwesomeIcon icon={ICONS.add} />
                 <span>Add</span>
               </button>
@@ -271,7 +310,56 @@ export default function ClientConfigDrawer({
                       type="button"
                       className="inline-icon-btn"
                       aria-label={`Remove ${uri}`}
-                      onClick={() => handleRemoveUri(uri)}
+                      onClick={() => setRedirectUris((prev) => prev.filter((item) => item !== uri))}
+                    >
+                      <FontAwesomeIcon icon={ICONS.close} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-logout-uri" className="field__label">
+              Post-Logout Redirect URIs ({postLogoutRedirectUris.length})
+            </label>
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              <input
+                id="edit-logout-uri"
+                type="url"
+                className="input"
+                placeholder="http://localhost:5174/"
+                value={logoutUriInput}
+                onChange={(e) => {
+                  setLogoutUriInput(e.target.value);
+                  if (error) setError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddLogoutUri();
+                  }
+                }}
+              />
+              <button type="button" className="btn" onClick={handleAddLogoutUri}>
+                <FontAwesomeIcon icon={ICONS.add} />
+                <span>Add</span>
+              </button>
+            </div>
+
+            {postLogoutRedirectUris.length > 0 && (
+              <ul className="uri-list" style={{ marginTop: 'var(--space-2)' }}>
+                {postLogoutRedirectUris.map((uri) => (
+                  <li key={uri} className="uri-item">
+                    <span>{uri}</span>
+                    <button
+                      type="button"
+                      className="inline-icon-btn"
+                      aria-label={`Remove ${uri}`}
+                      onClick={() =>
+                        setPostLogoutRedirectUris((prev) => prev.filter((item) => item !== uri))
+                      }
                     >
                       <FontAwesomeIcon icon={ICONS.close} />
                     </button>

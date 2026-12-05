@@ -4,6 +4,7 @@ import { usePortal } from "./PortalContext";
 
 export type ManagedUserRole = "ADMIN" | "USER";
 export type ManagedUserStatus = "ACTIVE" | "PENDING_ENROLLMENT" | "SUSPENDED";
+export type OidcClientType = "PUBLIC" | "CONFIDENTIAL";
 
 export interface ManagedUser {
   id: string;
@@ -20,10 +21,12 @@ export interface ManagedUser {
 export interface OidcService {
   id: string;
   clientId: string;
+  clientType: OidcClientType;
   name: string;
   status: "ACTIVE" | "INACTIVE";
   url: string;
   redirectUris: string[];
+  postLogoutRedirectUris: string[];
   scopes: string[];
   createdAt: string; // YYYY-MM-DD
 }
@@ -85,14 +88,25 @@ interface AdminContextValue {
   suspendUsersBulk: (userIds: string[], reason?: string) => number;
   addService: (payload: {
     name: string;
+    clientId?: string;
+    clientType: OidcClientType;
     url: string;
     redirectUris: string[];
+    postLogoutRedirectUris: string[];
     scopes: string[];
-  }) => { service: OidcService; oneTimeSecret: string };
+  }) => { service: OidcService; oneTimeSecret: string | null };
   updateService: (
     serviceId: string,
     patch: Partial<
-      Pick<OidcService, "name" | "url" | "status" | "redirectUris" | "scopes">
+      Pick<
+        OidcService,
+        | "name"
+        | "url"
+        | "status"
+        | "redirectUris"
+        | "postLogoutRedirectUris"
+        | "scopes"
+      >
     >,
   ) => void;
   setServicesStatusBulk: (
@@ -178,40 +192,48 @@ const INITIAL_ADMIN_DATA: Record<string, TenantAdminState> = {
       {
         id: "#23456",
         clientId: "aegis_ctt_prod",
+        clientType: "CONFIDENTIAL",
         name: "CTT",
         status: "ACTIVE",
         url: "https://ctt.soict.edu.vn",
         redirectUris: ["https://ctt.soict.edu.vn/auth/callback"],
+        postLogoutRedirectUris: ["https://ctt.soict.edu.vn/"],
         scopes: ["openid", "profile", "email"],
         createdAt: "2026-10-01",
       },
       {
         id: "#23457",
         clientId: "aegis_qldt_legacy",
+        clientType: "CONFIDENTIAL",
         name: "QLDT",
         status: "INACTIVE",
         url: "https://qldt.soict.edu.vn",
         redirectUris: ["https://qldt.soict.edu.vn/oidc/cb"],
+        postLogoutRedirectUris: ["https://qldt.soict.edu.vn/"],
         scopes: ["openid", "email"],
         createdAt: "2026-10-05",
       },
       {
         id: "#23458",
         clientId: "aegis_sis_portal",
+        clientType: "PUBLIC",
         name: "SIS",
         status: "ACTIVE",
         url: "https://sis.soict.edu.vn",
         redirectUris: ["https://sis.soict.edu.vn/api/auth/callback"],
+        postLogoutRedirectUris: ["https://sis.soict.edu.vn/"],
         scopes: ["openid", "profile", "email"],
         createdAt: "2026-10-12",
       },
       {
         id: "#23459",
         clientId: "aegis_exam_hub",
+        clientType: "PUBLIC",
         name: "EXAM",
         status: "ACTIVE",
         url: "https://exam.soict.edu.vn",
         redirectUris: ["https://exam.soict.edu.vn/callback"],
+        postLogoutRedirectUris: ["https://exam.soict.edu.vn/"],
         scopes: ["openid", "profile"],
         createdAt: "2026-11-18",
       },
@@ -576,31 +598,43 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const addService: AdminContextValue["addService"] = ({
     name,
+    clientId,
+    clientType,
     url,
     redirectUris,
+    postLogoutRedirectUris,
     scopes,
   }) => {
     const { isoDate } = formatNow();
     const numericId = String(Math.floor(25000 + (Date.now() % 70000)));
-    const slug = name
+    const fallbackSlug = name
       .trim()
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    const resolvedClientId =
+      clientId?.trim() ||
+      `aegis-${fallbackSlug || "app"}-${numericId.slice(-3)}`;
 
     const service: OidcService = {
       id: `#${numericId}`,
-      clientId: `aegis_${slug || "app"}_${numericId.slice(-3)}`,
+      clientId: resolvedClientId,
+      clientType,
       name: name.trim(),
       status: "ACTIVE",
       url: url.trim(),
       redirectUris,
+      postLogoutRedirectUris,
       scopes,
       createdAt: isoDate,
     };
 
-    // Simulate a one-time secret for the new service
-    const oneTimeSecret = `aegis_sec_demo_${numericId}_9f4k2m8x7p3q`;
+    // Public Client (SPA + PKCE S256)
+    const oneTimeSecret =
+      clientType === "CONFIDENTIAL"
+        ? `aegis_sec_demo_${numericId}_9f4k2m8x7p3q`
+        : null;
 
     updateCurrentTenant((prev) => ({
       ...prev,
@@ -609,7 +643,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         makeAuditEntry(
           "Create OIDC Service",
           service.clientId,
-          `Registered service "${service.name}" (${service.url}).`,
+          `Registered ${clientType} client "${service.name}" (${service.url}).`,
         ),
         ...prev.auditLogs,
       ],

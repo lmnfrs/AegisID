@@ -1,25 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/PortalContext';
-import { useAdmin } from '../../context/AdminContext';
-import type { OidcService } from '../../context/AdminContext';
-import AdminPagination from '../../components/admin/AdminPagination';
-import CreateServiceModal, { AVAILABLE_OIDC_SCOPES } from '../../components/admin/CreateServiceModal';
-import SecretOneTimeModal from '../../components/admin/SecretOneTimeModal';
-import ClientConfigDrawer from '../../components/admin/ClientConfigDrawer';
-import BulkServiceStatusDialog from '../../components/admin/BulkServiceStatusDialog';
-import { ICONS } from '../../lib/icons';
+import { useEffect, useMemo, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { usePortal } from "../../context/PortalContext";
+import { useAdmin } from "../../context/AdminContext";
+import type { OidcClientType, OidcService } from "../../context/AdminContext";
+import AdminPagination from "../../components/admin/AdminPagination";
+import CreateServiceModal, {
+  AVAILABLE_OIDC_SCOPES,
+} from "../../components/admin/CreateServiceModal";
+import SecretOneTimeModal from "../../components/admin/SecretOneTimeModal";
+import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
+import BulkServiceStatusDialog from "../../components/admin/BulkServiceStatusDialog";
+import { ICONS } from "../../lib/icons";
 
-type ServiceStatusFilter = 'ALL' | OidcService['status'];
+type ServiceStatusFilter = "ALL" | OidcService["status"];
 
 export default function AdminServices() {
   const { currentTenant } = usePortal();
-  const { services, addService, updateService, setServicesStatusBulk } = useAdmin();
+  const { services, addService, updateService, setServicesStatusBulk } =
+    useAdmin();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<ServiceStatusFilter>('ALL');
-  const [scopeFilter, setScopeFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ServiceStatusFilter>("ALL");
+  const [scopeFilter, setScopeFilter] = useState<string>("ALL");
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -31,19 +34,25 @@ export default function AdminServices() {
     service: OidcService;
     oneTimeSecret: string;
   } | null>(null);
-  const [activeDrawerServiceId, setActiveDrawerServiceId] = useState<string | null>(null);
+  const [activeDrawerServiceId, setActiveDrawerServiceId] = useState<
+    string | null
+  >(null);
   const [bulkStatusDialog, setBulkStatusDialog] = useState<{
     services: OidcService[];
-    targetStatus: OidcService['status'];
+    targetStatus: OidcService["status"];
     skippedCount: number;
-  }>({ services: [], targetStatus: 'INACTIVE', skippedCount: 0 });
+  }>({ services: [], targetStatus: "INACTIVE", skippedCount: 0 });
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedIds([]);
     setActiveDrawerServiceId(null);
     setCreatedSecretPayload(null);
-    setBulkStatusDialog({ services: [], targetStatus: 'INACTIVE', skippedCount: 0 });
+    setBulkStatusDialog({
+      services: [],
+      targetStatus: "INACTIVE",
+      skippedCount: 0,
+    });
     setPage(1);
   }, [currentTenant.id]);
 
@@ -60,8 +69,9 @@ export default function AdminServices() {
         return false;
       }
       if (dateFilter && s.createdAt !== dateFilter) return false;
-      if (statusFilter !== 'ALL' && s.status !== statusFilter) return false;
-      if (scopeFilter !== 'ALL' && !s.scopes.includes(scopeFilter)) return false;
+      if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
+      if (scopeFilter !== "ALL" && !s.scopes.includes(scopeFilter))
+        return false;
       return true;
     });
   }, [services, searchQuery, dateFilter, statusFilter, scopeFilter]);
@@ -73,7 +83,7 @@ export default function AdminServices() {
 
   const activeDrawerService = useMemo(
     () => services.find((s) => s.id === activeDrawerServiceId) ?? null,
-    [services, activeDrawerServiceId]
+    [services, activeDrawerServiceId],
   );
 
   const selectedServices = useMemo(() => {
@@ -82,76 +92,112 @@ export default function AdminServices() {
   }, [services, selectedIds]);
 
   const eligibleToActivate = useMemo(
-    () => selectedServices.filter((s) => s.status === 'INACTIVE'),
-    [selectedServices]
+    () => selectedServices.filter((s) => s.status === "INACTIVE"),
+    [selectedServices],
   );
 
   const eligibleToDeactivate = useMemo(
-    () => selectedServices.filter((s) => s.status === 'ACTIVE'),
-    [selectedServices]
+    () => selectedServices.filter((s) => s.status === "ACTIVE"),
+    [selectedServices],
   );
 
   const allOnPageSelected =
-    paginatedServices.length > 0 && paginatedServices.every((s) => selectedIds.includes(s.id));
+    paginatedServices.length > 0 &&
+    paginatedServices.every((s) => selectedIds.includes(s.id));
 
   const toggleSelectAllOnPage = () => {
     if (allOnPageSelected) {
       const pageIds = new Set(paginatedServices.map((s) => s.id));
       setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
     } else {
-      const merged = new Set([...selectedIds, ...paginatedServices.map((s) => s.id)]);
+      const merged = new Set([
+        ...selectedIds,
+        ...paginatedServices.map((s) => s.id),
+      ]);
       setSelectedIds(Array.from(merged));
     }
   };
 
   const toggleSelectRow = (serviceId: string) => {
     setSelectedIds((prev) =>
-      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
+      prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId],
     );
   };
 
   const handleResetFilters = () => {
-    setSearchQuery('');
-    setDateFilter('');
-    setStatusFilter('ALL');
-    setScopeFilter('ALL');
+    setSearchQuery("");
+    setDateFilter("");
+    setStatusFilter("ALL");
+    setScopeFilter("ALL");
     setPage(1);
   };
 
   const handleCreateService = (payload: {
     name: string;
+    clientId?: string;
+    clientType: OidcClientType;
     url: string;
     redirectUris: string[];
+    postLogoutRedirectUris: string[];
     scopes: string[];
   }) => {
     const created = addService(payload);
     setIsCreateOpen(false);
-    setCreatedSecretPayload(created);
-    setNotice(`Registered OIDC service "${created.service.name}" (${created.service.clientId}).`);
+    if (created.oneTimeSecret) {
+      setCreatedSecretPayload({
+        service: created.service,
+        oneTimeSecret: created.oneTimeSecret,
+      });
+      setNotice(
+        `Registered confidential OIDC service "${created.service.name}" (${created.service.clientId}).`,
+      );
+    } else {
+      setNotice(
+        `Registered public OIDC service "${created.service.name}" (${created.service.clientId}) with PKCE S256 (no client secret).`,
+      );
+    }
     setPage(1);
   };
 
   const handleSaveServiceConfig = (
     serviceId: string,
-    patch: Partial<Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'scopes'>>
+    patch: Partial<
+      Pick<
+        OidcService,
+        | "name"
+        | "url"
+        | "status"
+        | "redirectUris"
+        | "postLogoutRedirectUris"
+        | "scopes"
+      >
+    >,
   ) => {
     updateService(serviceId, patch);
-    setNotice(`Updated configuration for ${patch.name ?? serviceId} and recorded the change in Audit Log.`);
+    setNotice(
+      `Updated configuration for ${patch.name ?? serviceId} and recorded the change in Audit Log.`,
+    );
   };
 
   const handleConfirmBulkStatus = (
     serviceIds: string[],
-    nextStatus: OidcService['status'],
-    reason: string
+    nextStatus: OidcService["status"],
+    reason: string,
   ) => {
     // TODO: Gọi API POST /t/:slug/api/admin/clients/bulk-status khi Backend sẵn sàng
     const updatedCount = setServicesStatusBulk(serviceIds, nextStatus, reason);
-    setBulkStatusDialog({ services: [], targetStatus: 'INACTIVE', skippedCount: 0 });
+    setBulkStatusDialog({
+      services: [],
+      targetStatus: "INACTIVE",
+      skippedCount: 0,
+    });
     setSelectedIds([]);
 
     if (updatedCount > 0) {
       setNotice(
-        `${nextStatus === 'ACTIVE' ? 'Activated' : 'Deactivated'} ${updatedCount} OIDC service(s) and recorded the change in Audit Log.`
+        `${nextStatus === "ACTIVE" ? "Activated" : "Deactivated"} ${updatedCount} OIDC service(s) and recorded the change in Audit Log.`,
       );
     }
   };
@@ -160,23 +206,41 @@ export default function AdminServices() {
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Services</h1>
-        <p>Register and manage OIDC client applications connected to {currentTenant.name}.</p>
+        <p>
+          Register and manage OIDC client applications connected to{" "}
+          {currentTenant.name}.
+        </p>
       </div>
 
       {notice && (
-        <div className="alert alert--success" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="row" style={{ gap: 'var(--space-2)', fontSize: '13px' }}>
+        <div
+          className="alert alert--success"
+          style={{ justifyContent: "space-between", alignItems: "center" }}
+        >
+          <div
+            className="row"
+            style={{ gap: "var(--space-2)", fontSize: "13px" }}
+          >
             <FontAwesomeIcon icon={ICONS.check} />
             <span>{notice}</span>
           </div>
-          <button type="button" className="btn" style={{ minHeight: '30px' }} onClick={() => setNotice(null)}>
+          <button
+            type="button"
+            className="btn"
+            style={{ minHeight: "30px" }}
+            onClick={() => setNotice(null)}
+          >
             Dismiss
           </button>
         </div>
       )}
 
       <div className="admin-toolbar">
-        <button type="button" className="btn btn--primary" onClick={() => setIsCreateOpen(true)}>
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => setIsCreateOpen(true)}
+        >
           <FontAwesomeIcon icon={ICONS.add} />
           <span>Add Service</span>
         </button>
@@ -236,8 +300,10 @@ export default function AdminServices() {
 
       {showAdvancedFilter && (
         <div className="admin-subfilter">
-          <div className="row" style={{ gap: 'var(--space-3)' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600 }}>OIDC Scope:</span>
+          <div className="row" style={{ gap: "var(--space-3)" }}>
+            <span style={{ fontSize: "13px", fontWeight: 600 }}>
+              OIDC Scope:
+            </span>
             <label className="filter-control">
               <select
                 aria-label="Filter by scope"
@@ -257,23 +323,32 @@ export default function AdminServices() {
             </label>
           </div>
 
-          <button type="button" className="link-btn" style={{ fontSize: '13px' }} onClick={handleResetFilters}>
+          <button
+            type="button"
+            className="link-btn"
+            style={{ fontSize: "13px" }}
+            onClick={handleResetFilters}
+          >
             Reset all filters
           </button>
         </div>
       )}
 
       {selectedIds.length > 0 && (
-        <div className="admin-bulk-bar" role="region" aria-label="Bulk service actions">
+        <div
+          className="admin-bulk-bar"
+          role="region"
+          aria-label="Bulk service actions"
+        >
           <div className="admin-bulk-bar__info">
             <span>
               Selected <b>{selectedIds.length}</b> service(s)
             </span>
-            <span style={{ color: 'var(--fg-muted)' }}>&bull;</span>
+            <span style={{ color: "var(--fg-muted)" }}>&bull;</span>
             <span>
               <b>{eligibleToActivate.length}</b> inactive
             </span>
-            <span style={{ color: 'var(--fg-muted)' }}>&bull;</span>
+            <span style={{ color: "var(--fg-muted)" }}>&bull;</span>
             <span>
               <b>{eligibleToDeactivate.length}</b> active
             </span>
@@ -283,18 +358,19 @@ export default function AdminServices() {
             <button
               type="button"
               className="btn btn--primary"
-              style={{ minHeight: '34px', fontSize: '13px' }}
+              style={{ minHeight: "34px", fontSize: "13px" }}
               disabled={eligibleToActivate.length === 0}
               title={
                 eligibleToActivate.length === 0
-                  ? 'Only Inactive services can be activated.'
-                  : 'Activate selected inactive services'
+                  ? "Only Inactive services can be activated."
+                  : "Activate selected inactive services"
               }
               onClick={() =>
                 setBulkStatusDialog({
                   services: eligibleToActivate,
-                  targetStatus: 'ACTIVE',
-                  skippedCount: selectedServices.length - eligibleToActivate.length,
+                  targetStatus: "ACTIVE",
+                  skippedCount:
+                    selectedServices.length - eligibleToActivate.length,
                 })
               }
             >
@@ -305,18 +381,19 @@ export default function AdminServices() {
             <button
               type="button"
               className="btn btn--danger"
-              style={{ minHeight: '34px', fontSize: '13px' }}
+              style={{ minHeight: "34px", fontSize: "13px" }}
               disabled={eligibleToDeactivate.length === 0}
               title={
                 eligibleToDeactivate.length === 0
-                  ? 'Only Active services can be deactivated.'
-                  : 'Deactivate selected active services'
+                  ? "Only Active services can be deactivated."
+                  : "Deactivate selected active services"
               }
               onClick={() =>
                 setBulkStatusDialog({
                   services: eligibleToDeactivate,
-                  targetStatus: 'INACTIVE',
-                  skippedCount: selectedServices.length - eligibleToDeactivate.length,
+                  targetStatus: "INACTIVE",
+                  skippedCount:
+                    selectedServices.length - eligibleToDeactivate.length,
                 })
               }
             >
@@ -327,7 +404,7 @@ export default function AdminServices() {
             <button
               type="button"
               className="btn"
-              style={{ minHeight: '34px', fontSize: '13px' }}
+              style={{ minHeight: "34px", fontSize: "13px" }}
               onClick={() => setSelectedIds([])}
             >
               Clear
@@ -340,7 +417,7 @@ export default function AdminServices() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th style={{ width: '44px' }}>
+              <th style={{ width: "44px" }}>
                 <input
                   type="checkbox"
                   aria-label="Select all services on this page"
@@ -366,23 +443,50 @@ export default function AdminServices() {
                     onChange={() => toggleSelectRow(s.id)}
                   />
                 </td>
-                <td style={{ fontFamily: 'var(--mono)', fontSize: '13px', fontWeight: 600 }}>
+                <td
+                  style={{
+                    fontFamily: "var(--mono)",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                  }}
+                >
                   {s.id}
                 </td>
                 <td>
-                  <div style={{ fontWeight: 600 }}>{s.name}</div>
-                  <div style={{ fontSize: '12px', fontFamily: 'var(--mono)', color: 'var(--fg-muted)' }}>
+                  <div className="row" style={{ gap: "6px" }}>
+                    <span style={{ fontWeight: 600 }}>{s.name}</span>
+                    <span className="badge" style={{ fontSize: "11px" }}>
+                      {s.clientType === "PUBLIC" ? "Public" : "Confidential"}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontFamily: "var(--mono)",
+                      color: "var(--fg-muted)",
+                    }}
+                  >
                     {s.clientId}
                   </div>
                 </td>
                 <td>
-                  {s.status === 'ACTIVE' ? (
-                    <span className="status-pill status-pill--success">Active</span>
+                  {s.status === "ACTIVE" ? (
+                    <span className="status-pill status-pill--success">
+                      Active
+                    </span>
                   ) : (
-                    <span className="status-pill status-pill--danger">Inactive</span>
+                    <span className="status-pill status-pill--danger">
+                      Inactive
+                    </span>
                   )}
                 </td>
-                <td style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--fg-muted)' }}>
+                <td
+                  style={{
+                    fontFamily: "var(--mono)",
+                    fontSize: "13px",
+                    color: "var(--fg-muted)",
+                  }}
+                >
                   {s.url}
                 </td>
                 <td>
@@ -399,7 +503,14 @@ export default function AdminServices() {
 
             {paginatedServices.length === 0 && (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--fg-muted)', padding: 'var(--space-6)' }}>
+                <td
+                  colSpan={6}
+                  style={{
+                    textAlign: "center",
+                    color: "var(--fg-muted)",
+                    padding: "var(--space-6)",
+                  }}
+                >
                   No services match your current search or filter criteria.
                 </td>
               </tr>
@@ -419,6 +530,7 @@ export default function AdminServices() {
       <CreateServiceModal
         isOpen={isCreateOpen}
         tenantName={currentTenant.name}
+        existingClientIds={services.map((s) => s.clientId)}
         onClose={() => setIsCreateOpen(false)}
         onCreate={handleCreateService}
       />
@@ -440,7 +552,11 @@ export default function AdminServices() {
         targetStatus={bulkStatusDialog.targetStatus}
         skippedCount={bulkStatusDialog.skippedCount}
         onCancel={() =>
-          setBulkStatusDialog({ services: [], targetStatus: 'INACTIVE', skippedCount: 0 })
+          setBulkStatusDialog({
+            services: [],
+            targetStatus: "INACTIVE",
+            skippedCount: 0,
+          })
         }
         onConfirm={handleConfirmBulkStatus}
       />
