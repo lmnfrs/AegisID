@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import BrandLogo from "./BrandLogo";
-import ThemeToggle from "./ThemeToggle";
-import { usePortal } from "../context/PortalContext";
-import { ICONS } from "../lib/icons";
-import "./dash/portal.css";
-import { useAdmin } from "../context/AdminContext";
-import "./admin/admin.css";
-import { performGlobalSsoLogout } from "../lib/logout";
+import BrandLogo from "../BrandLogo";
+import ThemeToggle from "../ThemeToggle";
+import { usePortal } from "../../context/PortalContext";
+import { ICONS } from "../../lib/icons";
+import "../dash/portal.css";
+import { useAdmin } from "../../context/AdminContext";
+import "../admin/admin.css";
+import { performGlobalSsoLogout } from "../../lib/logout";
 
 export default function UserPortalShell() {
   const navigate = useNavigate();

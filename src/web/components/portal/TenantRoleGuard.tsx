@@ -1,8 +1,8 @@
 import { Link, Outlet, useParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../context/PortalContext';
-import { ICONS } from '../lib/icons';
-import { tenantPathFor } from '../lib/tenantPath';
+import { usePortal } from '../../context/PortalContext';
+import { ICONS } from '../../lib/icons';
+import { tenantPathFor } from '../../lib/tenantPath';
 
 export default function TenantRoleGuard() {
   const { currentTenant } = usePortal();

@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { getSessionScope } from '../lib/sessionScope';
-import { slugFromPathname, tenantPathFor } from '../lib/tenantPath';
+import { getSessionScope } from '../../lib/sessionScope';
+import { slugFromPathname, tenantPathFor } from '../../lib/tenantPath';
 
 export default function SessionScopeGuard() {
   const location = useLocation();
