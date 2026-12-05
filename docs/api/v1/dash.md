@@ -37,7 +37,7 @@ The examples below use the http name, `aegis_session`.
 3. The slug must match a tenant. An unknown tenant gets `401`, not `404`.
 4. The cookie must hold a token whose row is in `sessions` for this tenant and has not expired. Otherwise `401`. A session from another tenant does not count.
 
-On success it sets `c.var.session` to `{ tenantId, userId, username }` for the handler. Every error from `requireSession` uses this body and these headers:
+On success it sets `c.var.session` to `{ tenantId, userId, username, role }` for the handler. `role` is `"user"` or `"admin"` and comes from `users.role`. Every error from `requireSession` uses this body and these headers:
 
 | Status | Body | Condition |
 | --- | --- | --- |
@@ -65,7 +65,8 @@ Returns the signed-in user's profile. It never returns secrets.
   "username": "alice",
   "email": "alice@example.com",
   "emailVerified": true,
-  "totpEnrolled": true
+  "totpEnrolled": true,
+  "role": "user"
 }
 ```
 
@@ -75,6 +76,9 @@ Returns the signed-in user's profile. It never returns secrets.
 | `email` | string or `null` | The stored address. `null` when none is stored. |
 | `emailVerified` | boolean | `true` when `email_verified_at` is set. |
 | `totpEnrolled` | boolean | `true` when `totp_enrolled_at` is set. |
+| `role` | `"user"` or `"admin"` | The user's role in this tenant, from `users.role`. Any value other than `admin` is returned as `user`. |
+
+The role is read from the database on each request, not from the session. A promotion or demotion takes effect on the next request. The user does not need to sign in again. The UI uses this field to decide whether to show admin pages. The server enforces admin access on the admin routes, not this field (see [admin.md](admin.md)).
 
 **Errors**
 

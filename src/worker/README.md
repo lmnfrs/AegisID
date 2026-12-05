@@ -100,9 +100,17 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 `dash/index.ts` mounts at `/t/:slug/api/v1/dash` and is always on. Every route in the group is behind `requireSession` (`lib/session.ts`), which runs first through `dash.use("*", requireSession)`.
 
-- `requireSession` returns `400` for a bad slug, `415` for a non-GET request without `Content-Type: application/json`, and `401` for an unknown tenant, no cookie, an unknown or expired session, or another tenant's session. Its errors use `Cache-Control: no-store`. On success it sets `c.var.session` to `{ tenantId, userId, username }`.
+- `requireSession` returns `400` for a bad slug, `415` for a non-GET request without `Content-Type: application/json`, and `401` for an unknown tenant, no cookie, an unknown or expired session, or another tenant's session. Its errors use `Cache-Control: no-store`. On success it sets `c.var.session` to `{ tenantId, userId, username, role }`.
 - Routes: `GET /me`, `POST /totp/enroll`, `POST /totp/confirm` and `POST /email`. The POST routes run `authRateLimit`. Reference page: [dash.md](../../docs/api/v1/dash.md).
 - Add a new signed-in route to the `dash` router, not to a new Hono app, so the guard applies.
+
+## Admin routes
+
+`admin/index.ts` mounts at `/t/:slug/api/v1/admin` and is always on. `admin.use("*", requireSession, requireAdmin)` runs both guards before routing.
+
+- `requireAdmin` (`lib/session.ts`) returns `403 {"ok": false, "error": "Forbidden"}` when `c.var.session.role` is not `admin`. Its errors use `Cache-Control: no-store`.
+- The role is `users.role` (`user` or `admin`). `getSession` reads it on every request, so a change applies to the next request.
+- The only route today is `GET /ping`, a placeholder that returns `{ "ok": true, "role": "admin" }`. Add real admin routes to the `admin` router so they inherit both guards. Reference page: [admin.md](../../docs/api/v1/admin.md).
 
 
 ## OIDC endpoints
