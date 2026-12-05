@@ -68,7 +68,7 @@ export default function AccountTotp() {
           <div>
             <div className="alert__title">What is TOTP (Time-based One-Time Password)?</div>
             <p style={{ margin: '6px 0 0' }}>
-              TOTP creates a 6-digit authentication code that changes every 30 seconds in apps like Google Authenticator or Authy. In AegisID, this code serves as a mandatory backup factor when you lose your Passkey and need to recover your account. For security reasons, the system never displays the old QR code again — if you change phones, click <b>Reset</b> to link a new code.        
+              TOTP creates a 6-digit authentication code that changes every 30 seconds in apps like Google Authenticator or Authy. In AegisID, this code serves as a mandatory backup factor when you lose your Passkey and need to recover your account. For security reasons, the system never displays the old QR code again — if you change phones, click <b>Reset</b> to link a new code.
             </p>
           </div>
           <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setShowWhatIsTotp(false)}>
@@ -81,6 +81,7 @@ export default function AccountTotp() {
         isOpen={isResetModalOpen}
         userEmail={user.email}
         tenantName={currentTenant.name}
+        tenantSlug={currentTenant.slug}
         onClose={() => setIsResetModalOpen(false)}
         onCompleted={handleTotpResetCompleted}
       />

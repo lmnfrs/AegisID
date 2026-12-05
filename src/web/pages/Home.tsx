@@ -28,6 +28,9 @@ export function Home() {
       <p>
         <Link to={`/t/${DEMO_SLUG}/dash`}>User Portal</Link>
       </p>
+      <p>
+        <Link to={`/t/${DEMO_SLUG}/admin`}>Admin Portal</Link>
+      </p>
       {showDev && (
         <p>
           <Link to="/dev">Dev tools</Link>

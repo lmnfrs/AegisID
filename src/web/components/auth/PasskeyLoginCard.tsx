@@ -90,7 +90,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
     if (activeCooldown > 0) return;
     setDevErrorOverride(null);
 
-    const result = await loginWithPasskey(undefined, slug);
+    const result = await loginWithPasskey(undefined, { tenantSlug: slug });
     if (result?.ok) {
       completeLoginRedirect(result.username);
     }

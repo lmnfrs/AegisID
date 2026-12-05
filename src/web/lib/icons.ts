@@ -16,7 +16,16 @@ import {
   faCircleCheck,
   faGlobe,
   faXmark,
+  faArrowLeft,
+  faBan,
+  faCircleExclamation,
+  faFilter,
+  faLock,
+  faServer,
+  faUsers,
+  faWaveSquare,
 } from '@fortawesome/free-solid-svg-icons';
+
 import {
   faCalendar,
   faCircleQuestion,
@@ -61,4 +70,12 @@ export const ICONS = {
   verified: faCircleCheck,
   globe: faGlobe,
   close: faXmark,
+  users: faUsers,
+  services: faServer,
+  auditLog: faWaveSquare,
+  recoveryRequest: faCircleExclamation,
+  filter: faFilter,
+  arrowLeft: faArrowLeft,
+  ban: faBan,
+  lock: faLock,
 } as const;
