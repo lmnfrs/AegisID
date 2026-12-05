@@ -1,21 +1,21 @@
 import { Hono } from "hono";
-import { requireToken } from "./auth";
+import { requireToken } from "../lib/auth";
 import {
   DASHBOARD_AUDIENCE,
   RECOVERY_AUDIENCE,
   RECOVERY_TOKEN_TTL_SECONDS,
   signAccessToken,
-} from "./jwt";
-import { decryptSecret, encryptSecret, randomToken, sha256 } from "./crypto";
-import { expectedOrigin } from "./origin";
-import { authRateLimit } from "./ratelimit";
-import { requireTurnstile } from "./turnstile";
+} from "../lib/jwt";
+import { decryptSecret, encryptSecret, randomToken, sha256 } from "../lib/crypto";
+import { expectedOrigin } from "../lib/origin";
+import { authRateLimit } from "../lib/ratelimit";
+import { requireTurnstile } from "../lib/turnstile";
 import {
   base32Encode,
   generateTotpSecret,
   otpauthUri,
   verifyTotp,
-} from "./totp";
+} from "../lib/totp";
 
 // Email recovery and TOTP enrollment. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //

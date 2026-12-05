@@ -6,10 +6,10 @@ import {
     verifyAuthenticationResponse,
     verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { DASHBOARD_AUDIENCE, signAccessToken } from "../jwt";
-import { expectedOrigin } from "../origin";
-import { authRateLimit } from "../ratelimit";
-import { requireTurnstile } from "../turnstile";
+import { DASHBOARD_AUDIENCE, signAccessToken } from "../lib/jwt";
+import { expectedOrigin } from "../lib/origin";
+import { authRateLimit } from "../lib/ratelimit";
+import { requireTurnstile } from "../lib/turnstile";
 import {
   credentialsOf,
   errorMessage,
@@ -21,7 +21,7 @@ import {
   takeChallenge,
   toBytes,
   validSlug,
-} from "../webauthn-db";
+} from "../lib/webauthn-db";
 import type {
     AuthenticationResponseJSON,
     RegistrationResponseJSON,
@@ -32,7 +32,7 @@ import type {
 //
 // - State lives in D1 (tables from migrations/0001_init.sql): tenants, users,
 //   credentials and webauthn_challenges, all keyed by UUID.
-// - login/verify returns a short-lived access token (see ../jwt.ts). No session or
+// - login/verify returns a short-lived access token (see ../lib/jwt.ts). No session or
 //   cookie is set, and no route verifies the token yet.
 export const auth = new Hono<{ Bindings: Env }>();
 

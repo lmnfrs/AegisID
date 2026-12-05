@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { base64UrlEncode, sha256, timingSafeEqual } from "../crypto";
-import { ACCESS_TOKEN_TTL_SECONDS, OIDC_ACCESS_AUDIENCE, signAccessToken } from "../jwt";
-import { authRateLimit } from "../ratelimit";
-import { errorMessage, findTenantId, validSlug } from "../webauthn-db";
+import { base64UrlEncode, sha256, timingSafeEqual } from "../lib/crypto";
+import { ACCESS_TOKEN_TTL_SECONDS, OIDC_ACCESS_AUDIENCE, signAccessToken } from "../lib/jwt";
+import { authRateLimit } from "../lib/ratelimit";
+import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
 import { issuerFor } from "./shared";
 
 export const token = new Hono<{ Bindings: Env }>();

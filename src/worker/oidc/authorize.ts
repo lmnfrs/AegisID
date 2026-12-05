@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { randomToken, sha256 } from "../crypto";
-import { getSession } from "../session";
-import { errorMessage, findTenantId, validSlug } from "../webauthn-db";
+import { randomToken, sha256 } from "../lib/crypto";
+import { getSession } from "../lib/session";
+import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
 import { MAX_TEXT_LENGTH, SUPPORTED_SCOPES, issuerFor, singleParam } from "./shared";
 
 export const authorize = new Hono<{ Bindings: Env }>();

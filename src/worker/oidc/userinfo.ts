@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { OIDC_ACCESS_AUDIENCE, verifyAccessToken } from "../jwt";
-import { errorMessage, findTenantId, validSlug } from "../webauthn-db";
+import { OIDC_ACCESS_AUDIENCE, verifyAccessToken } from "../lib/jwt";
+import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
 import { issuerFor } from "./shared";
 
 export const userinfo = new Hono<{ Bindings: Env }>();

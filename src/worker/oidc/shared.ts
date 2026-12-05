@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { expectedOrigin } from "../origin";
+import { expectedOrigin } from "../lib/origin";
 
 export const MAX_TEXT_LENGTH = 512;
 

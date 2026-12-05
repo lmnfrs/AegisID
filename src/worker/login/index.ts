@@ -4,9 +4,9 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { expectedOrigin } from "./origin";
-import { authRateLimit } from "./ratelimit";
-import { createSession, destroySession } from "./session";
+import { expectedOrigin } from "../lib/origin";
+import { authRateLimit } from "../lib/ratelimit";
+import { createSession, destroySession } from "../lib/session";
 import {
   credentialsOf,
   errorMessage,
@@ -17,11 +17,11 @@ import {
   saveChallenge,
   takeChallenge,
   validSlug,
-} from "./webauthn-db";
+} from "../lib/webauthn-db";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 
 // Passkey sign-in for the tenant portal. Mounted under /t/:slug/api/v1/login by
-// src/worker/index.ts. Successful sign-in sets a server-side session cookie (see ./session.ts);
+// src/worker/index.ts. Successful sign-in sets a server-side session cookie (see ../lib/session.ts);
 // no token is returned in the body.
 export const login = new Hono<{ Bindings: Env }>();
 
