@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import BrandLogo from "../BrandLogo";
 import ThemeToggle from "../ThemeToggle";
 import { usePortal } from "../../context/mock/PortalContext";
+import { useSessionMe } from "../../context/sessionMe";
 import { ICONS } from "../../lib/icons";
 import "../dash/portal.css";
 import { useAdmin } from "../../context/mock/AdminContext";
@@ -17,6 +18,7 @@ export default function UserPortalShell() {
   // Every tenant page lives under /t/:slug.
   const tenantPath = (path: string) => tenantPathFor(slug, path);
   const { tenants, currentTenant, switchTenant } = usePortal();
+  const me = useSessionMe();
 
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [tenantQuery, setTenantQuery] = useState("");
@@ -89,9 +91,9 @@ export default function UserPortalShell() {
             >
               <span>{currentTenant.name}</span>
               <span
-                className={`badge ${currentTenant.role === "ADMIN" ? "badge--danger" : "badge--info"}`}
+                className={`badge ${me.role === "admin" ? "badge--danger" : "badge--info"}`}
               >
-                {currentTenant.role === "ADMIN" ? "Admin" : "User"}
+                {me.role === "admin" ? "Admin" : "User"}
               </span>
               <FontAwesomeIcon
                 icon={ICONS.chevronDown}
@@ -236,7 +238,7 @@ export default function UserPortalShell() {
             </nav>
           </div>
 
-          {currentTenant.role === "ADMIN" && (
+          {me.role === "admin" && (
             <div>
               <div className="portal-nav__group-title">Management</div>
               <nav className="portal-nav__list">

@@ -1,14 +1,16 @@
 import { Link, Outlet, useParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePortal } from '../../context/mock/PortalContext';
+import { useSessionMe } from '../../context/sessionMe';
 import { ICONS } from '../../lib/icons';
 import { tenantPathFor } from '../../lib/tenantPath';
 
 export default function TenantRoleGuard() {
   const { currentTenant } = usePortal();
+  const me = useSessionMe();
   const { slug } = useParams();
 
-  if (currentTenant.role !== 'ADMIN') {
+  if (me.role !== 'admin') {
     return (
       <div className="card stack" style={{ maxWidth: '520px', margin: 'var(--space-8) auto', textAlign: 'center', alignItems: 'center' }}>
         <div

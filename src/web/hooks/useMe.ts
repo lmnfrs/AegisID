@@ -6,6 +6,7 @@ export type Me = {
   email: string | null;
   emailVerified: boolean;
   totpEnrolled: boolean;
+  role: 'user' | 'admin';
 };
 
 export type MeStatus = 'loading' | 'authed' | 'anon' | 'error';
@@ -54,6 +55,7 @@ export function useMe(slug: string | undefined): UseMeResult {
                 email: typeof body.email === 'string' ? body.email : null,
                 emailVerified: body.emailVerified === true,
                 totpEnrolled: body.totpEnrolled === true,
+                role: body.role === 'admin' ? 'admin' : 'user',
               },
             };
           } else {

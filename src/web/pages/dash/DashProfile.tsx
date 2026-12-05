@@ -66,8 +66,8 @@ export default function DashProfile() {
 
             <div className="profile-meta-item">
               <span className="profile-meta-item__label">Role:</span>
-              <span className={`badge ${currentTenant.role === 'ADMIN' ? 'badge--danger' : 'badge--info'}`}>
-                {currentTenant.role === 'ADMIN' ? 'Admin' : 'User'}
+              <span className={`badge ${me.role === 'admin' ? 'badge--danger' : 'badge--info'}`}>
+                {me.role === 'admin' ? 'Admin' : 'User'}
               </span>
             </div>
 
@@ -139,7 +139,7 @@ export default function DashProfile() {
 
               <div>
                 <div className="profile-info-field__label">Your Role</div>
-                <div className="profile-info-field__value">{currentTenant.role}</div>
+                <div className="profile-info-field__value">{me.role === 'admin' ? 'Admin' : 'User'}</div>
               </div>
             </div>
           </div>
