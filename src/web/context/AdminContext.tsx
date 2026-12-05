@@ -89,6 +89,11 @@ interface AdminContextValue {
     serviceId: string,
     patch: Partial<Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'scopes'>>
   ) => void;
+  setServicesStatusBulk: (
+    serviceIds: string[],
+    nextStatus: OidcService['status'],
+    reason?: string
+  ) => number;
   resolveRecoveryRequest: (requestId: string, decision: 'APPROVED' | 'REJECTED', note: string) => void;
 }
 
@@ -579,6 +584,57 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const setServicesStatusBulk: AdminContextValue['setServicesStatusBulk'] = (
+    serviceIds,
+    nextStatus,
+    reason
+  ) => {
+    const idSet = new Set(serviceIds);
+    const eligible = currentState.services.filter(
+      (s) => idSet.has(s.id) && s.status !== nextStatus
+    );
+    if (eligible.length === 0) return 0;
+
+    const cleanReason = reason?.trim();
+
+    updateCurrentTenant((prev) => {
+      const targets = prev.services.filter(
+        (s) => idSet.has(s.id) && s.status !== nextStatus
+      );
+      if (targets.length === 0) return prev;
+
+      const targetIds = new Set(targets.map((s) => s.id));
+      const maxNo = prev.auditLogs.reduce((max, log) => {
+        const parsed = Number.parseInt(log.no, 10);
+        return Number.isFinite(parsed) && parsed > max ? parsed : max;
+      }, 23466);
+
+      const actionName =
+        nextStatus === 'ACTIVE' ? 'Activate OIDC Service' : 'Deactivate OIDC Service';
+
+      const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
+        ...makeAuditEntry(
+          actionName,
+          target.clientId,
+          targets.length > 1
+            ? `Bulk ${nextStatus === 'ACTIVE' ? 'activate' : 'deactivate'} (${targets.length} services) for "${target.name}".${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+            : `Changed service "${target.name}" status to ${nextStatus}.${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+        ),
+        no: String(maxNo + targets.length - index),
+      }));
+
+      return {
+        ...prev,
+        services: prev.services.map((s) =>
+          targetIds.has(s.id) ? { ...s, status: nextStatus } : s
+        ),
+        auditLogs: [...newLogs, ...prev.auditLogs],
+      };
+    });
+
+    return eligible.length;
+  };
+
   const resolveRecoveryRequest: AdminContextValue['resolveRecoveryRequest'] = (requestId, decision, note) => {
     updateCurrentTenant((prev) => {
       const target = prev.recoveryRequests.find((r) => r.id === requestId);
@@ -621,6 +677,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         suspendUsersBulk,
         addService,
         updateService,
+        setServicesStatusBulk,
         resolveRecoveryRequest,
       }}
     >
