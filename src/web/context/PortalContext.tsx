@@ -20,7 +20,7 @@ export interface ActivityItem {
   device: string;
   location: string;
   timestamp: string;
-  isoDate: string; // YYYY-MM-DD 
+  isoDate: string; // YYYY-MM-DD
   category: 'SIGN_IN' | 'PASSKEY' | 'TOTP';
   status: 'SUCCESS' | 'FAIL';
 }
@@ -69,33 +69,175 @@ interface PortalContextValue {
 }
 
 const INITIAL_USER: PortalUser = {
-  id: 'usr_01J9X4K2M8N7P5Q3',
-  username: 'Nguyen Van A',
-  displayName: 'Nguyen Van A',
-  email: 'a.nguyenvan@tenant.mail',
+  id: 'usr_hust_01',
+  username: 'admin.soict',
+  displayName: 'Admin SoICT',
+  email: 'admin@soict.hust.local',
   status: 'ACTIVE',
 };
 
 const INITIAL_TENANTS: TenantData[] = [
   {
     id: 'TE01Y2026',
-    slug: 'acme-corp',
-    name: 'Tenant Company',
-    description: 'Online Information Portal & Internal Workspace',
+    slug: 'hust-soict',
+    name: 'HUST - SoICT',
+    description: 'School of Information & Communication Technology — SIS & LMS SSO Hub',
+    status: 'Active',
+    role: 'ADMIN',
+    lastSession: {
+      passkeyId: 'pk_hust_1',
+      serviceDomain: 'localhost:5174',
+      serviceName: 'HUST SIS Portal (hust-sis-web)',
+      location: 'Hanoi, Vietnam',
+      time: '4 December at 17:07',
+      passkeyName: 'Work Laptop',
+      passkeyDevice: 'Windows PC (Edge)',
+    },
+    passkeys: [
+      {
+        id: 'pk_hust_1',
+        nickname: 'Work Laptop',
+        deviceInfo: 'Windows PC (Edge)',
+        type: 'platform',
+        createdAt: '12/10/2026',
+        lastUsedAt: '17:07 04/12/2026',
+      },
+      {
+        id: 'pk_hust_2',
+        nickname: 'My iPhone',
+        deviceInfo: 'iPhone 16 Pro · Backup Passkey',
+        type: 'cross-platform',
+        createdAt: '15/10/2026',
+        lastUsedAt: '14:22 02/12/2026',
+      },
+    ],
+    totp: {
+      appName: 'Google Authenticator',
+      connectedAt: '10:05 October 12',
+    },
+    activities: [
+      {
+        id: 'act_hust_1',
+        title: 'Signed in · Passkey (HUST SIS Portal)',
+        device: 'Edge on Windows',
+        location: 'Hanoi, Vietnam',
+        timestamp: '17:07 04/12/2026',
+        isoDate: '2026-12-04',
+        category: 'SIGN_IN',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'act_hust_2',
+        title: 'Signed in · SSO (HUST LMS Hub)',
+        device: 'Edge on Windows',
+        location: 'Hanoi, Vietnam',
+        timestamp: '17:09 04/12/2026',
+        isoDate: '2026-12-04',
+        category: 'SIGN_IN',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'act_hust_3',
+        title: 'Passkey bound · My iPhone',
+        device: 'Safari on iPhone',
+        location: 'Hanoi, Vietnam',
+        timestamp: '09:30 15/10/2026',
+        isoDate: '2026-10-15',
+        category: 'PASSKEY',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'act_hust_4',
+        title: 'TOTP configured · Google Authenticator',
+        device: 'Safari on iPhone',
+        location: 'Hanoi, Vietnam',
+        timestamp: '10:05 12/10/2026',
+        isoDate: '2026-10-12',
+        category: 'TOTP',
+        status: 'SUCCESS',
+      },
+    ],
+  },
+  {
+    id: 'TE02Y2026',
+    slug: 'novacorp',
+    name: 'NovaCorp Enterprise',
+    description: 'Independent Enterprise Tenant — HR Workspace & Internal Wiki',
+    status: 'Active',
+    role: 'ADMIN',
+    lastSession: {
+      passkeyId: 'pk_nova_1',
+      serviceDomain: 'localhost:5176',
+      serviceName: 'NovaCorp HR Workspace (novacorp-hr-web)',
+      location: 'Hanoi, Vietnam',
+      time: '4 December at 16:12',
+      passkeyName: 'MacBook Pro',
+      passkeyDevice: 'macOS (Safari)',
+    },
+    passkeys: [
+      {
+        id: 'pk_nova_1',
+        nickname: 'MacBook Pro',
+        deviceInfo: 'macOS (Safari)',
+        type: 'platform',
+        createdAt: '10/10/2026',
+        lastUsedAt: '16:12 04/12/2026',
+      },
+      {
+        id: 'pk_nova_2',
+        nickname: 'YubiKey 5C',
+        deviceInfo: 'USB Security Key · Backup',
+        type: 'cross-platform',
+        createdAt: '11/10/2026',
+        lastUsedAt: '11:00 01/12/2026',
+      },
+    ],
+    totp: {
+      appName: 'Microsoft Authenticator',
+      connectedAt: '09:15 October 10',
+    },
+    activities: [
+      {
+        id: 'act_nova_1',
+        title: 'Signed in · Passkey (NovaCorp HR)',
+        device: 'Safari on macOS',
+        location: 'Hanoi, Vietnam',
+        timestamp: '16:12 04/12/2026',
+        isoDate: '2026-12-04',
+        category: 'SIGN_IN',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'act_nova_2',
+        title: 'Signed in · Passkey',
+        device: 'Chrome on Windows',
+        location: 'Approx. location',
+        timestamp: '08:40 02/12/2026',
+        isoDate: '2026-12-02',
+        category: 'SIGN_IN',
+        status: 'FAIL',
+      },
+    ],
+  },
+  {
+    id: 'TE03Y2026',
+    slug: 'soict-alumni',
+    name: 'SoICT Alumni Network',
+    description: 'Standard Member Portal (Use to test 1-Passkey warning & 403 Admin Guard)',
     status: 'Active',
     role: 'USER',
     lastSession: {
-      passkeyId: 'pk_1',
-      serviceDomain: 'ctt.tenant.company.vn',
-      serviceName: 'Online Information Portal of Tenant Company',
-      location: 'Hanoi, VietNam',
+      passkeyId: 'pk_alumni_1',
+      serviceDomain: 'alumni.soict.hust.local',
+      serviceName: 'SoICT Alumni Directory',
+      location: 'Hanoi, Vietnam',
       time: '1 November at 19:30',
       passkeyName: 'My Phone',
       passkeyDevice: 'iPhone 16 Pro Max',
     },
     passkeys: [
       {
-        id: 'pk_1',
+        id: 'pk_alumni_1',
         nickname: 'My Phone',
         deviceInfo: 'iPhone 16 Pro Max',
         type: 'platform',
@@ -109,95 +251,24 @@ const INITIAL_TENANTS: TenantData[] = [
     },
     activities: [
       {
-        id: 'act_1',
+        id: 'act_alumni_1',
         title: 'Signed in · Passkey',
         device: 'Safari on iPhone',
         location: 'Hanoi, Vietnam',
-        timestamp: '13:23 08/10/2026',
-        isoDate: '2026-10-08',
+        timestamp: '19:30 01/11/2026',
+        isoDate: '2026-11-01',
         category: 'SIGN_IN',
         status: 'SUCCESS',
       },
       {
-        id: 'act_2',
+        id: 'act_alumni_2',
         title: 'Signed in · Passkey',
         device: 'Chrome on Windows',
         location: 'Approx. location',
-        timestamp: '13:23 08/10/2026',
-        isoDate: '2026-10-08',
+        timestamp: '13:23 28/10/2026',
+        isoDate: '2026-10-28',
         category: 'SIGN_IN',
         status: 'FAIL',
-      },
-      {
-        id: 'act_3',
-        title: 'Passkey bound · My Phone',
-        device: 'Safari on iPhone',
-        location: 'Hanoi, Vietnam',
-        timestamp: '19:25 27/10/2026',
-        isoDate: '2026-10-27',
-        category: 'PASSKEY',
-        status: 'SUCCESS',
-      },
-      {
-        id: 'act_4',
-        title: 'TOTP configured · Google Authenticator',
-        device: 'Safari on iPhone',
-        location: 'Hanoi, Vietnam',
-        timestamp: '19:30 27/10/2026',
-        isoDate: '2026-10-27',
-        category: 'TOTP',
-        status: 'SUCCESS',
-      },
-    ],
-  },
-  {
-    id: 'TE02Y2026',
-    slug: 'bk-labs',
-    name: 'SoICT Research Lab',
-    description: 'Academic Identity & Lab Portal',
-    status: 'Active',
-    role: 'ADMIN',
-    lastSession: {
-      passkeyId: 'pk_101',
-      serviceDomain: 'portal.soict.edu.vn',
-      serviceName: 'SoICT Student & Research Portal',
-      location: 'Hanoi, VietNam',
-      time: '29 November at 09:15',
-      passkeyName: 'Work Laptop',
-      passkeyDevice: 'Windows PC (Edge)',
-    },
-    passkeys: [
-      {
-        id: 'pk_101',
-        nickname: 'Work Laptop',
-        deviceInfo: 'Windows PC (Edge)',
-        type: 'platform',
-        createdAt: '10/11/2026',
-        lastUsedAt: '09:15 29/11/2026',
-      },
-      {
-        id: 'pk_102',
-        nickname: 'Samsung G Fold',
-        deviceInfo: 'Android Chrome · Backup Device',
-        type: 'cross-platform',
-        createdAt: '12/11/2026',
-        lastUsedAt: '14:02 25/11/2026',
-      },
-    ],
-    totp: {
-      appName: 'Google Authenticator',
-      connectedAt: '10:05 November 10',
-    },
-    activities: [
-      {
-        id: 'act_101',
-        title: 'Signed in · Passkey',
-        device: 'Edge on Windows',
-        location: 'Hanoi, Vietnam',
-        timestamp: '09:15 29/11/2026',
-        isoDate: '2026-11-29',
-        category: 'SIGN_IN',
-        status: 'SUCCESS',
       },
     ],
   },
@@ -254,7 +325,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setTenants((prev) =>
       prev.map((t) => {
         if (t.id !== currentTenantId) return t;
-        // If there's only one passkey left, don't allow deletion.
+        // Prevent deleting the last remaining passkey
         if (t.passkeys.length <= 1) return t;
         const target = t.passkeys.find((p) => p.id === passkeyId);
         const now = new Date();

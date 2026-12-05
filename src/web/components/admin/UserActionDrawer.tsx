@@ -97,7 +97,7 @@ export default function UserActionDrawer({
               className="drawer__kv-value"
               style={{ color: isDisabled ? "var(--danger)" : "var(--success)" }}
             >
-              {isDisabled ? "Disabled (Blocked)" : "Enabled"}
+              {isDisabled ? "Disabled" : "Enabled"}
             </span>
           </div>
           <div className="drawer__kv">
@@ -106,7 +106,6 @@ export default function UserActionDrawer({
           </div>
         </div>
 
-        {/* Tóm tắt bảo mật (chỉ hiển thị thông tin tổng quát, tuyệt đối không lộ public key / TOTP secret) */}
         <div className="drawer__section">
           <div
             className="portal-card__eyebrow"
@@ -142,7 +141,6 @@ export default function UserActionDrawer({
           </p>
         </div>
 
-        {/* Các hành động quản trị */}
         <div className="stack" style={{ gap: "var(--space-3)" }}>
           <div className="portal-card__eyebrow" style={{ marginBottom: 0 }}>
             Administrative Actions
@@ -198,7 +196,7 @@ export default function UserActionDrawer({
               <span>{isDisabled ? "Enable Account" : "Disable Account"}</span>
             </button>
           )}
-          
+
           {isLastActiveAdmin && (
             <div className="alert alert--info" style={{ fontSize: "12px" }}>
               Protected: This account is the last active Administrator in the

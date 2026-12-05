@@ -62,7 +62,7 @@ export default function BulkSuspendDialog({
 
         <form onSubmit={handleSubmit} className="stack">
           <p style={{ margin: 0, fontSize: '14px' }}>
-            The following <b>{users.length}</b> active account(s) will be immediately suspended and blocked from signing in to this tenant:
+            The following <b>{users.length}</b> active account(s) will be immediately disabled and blocked from signing in to this tenant:
           </p>
 
           <ul className="bulk-recipient-list" aria-label="Users to be suspended">
@@ -96,7 +96,7 @@ export default function BulkSuspendDialog({
             <div className="alert alert--info" style={{ fontSize: '13px' }}>
               <FontAwesomeIcon icon={ICONS.warning} style={{ marginTop: '2px', flexShrink: 0 }} />
               <span>
-                <b>{skippedNonActiveCount}</b> selected user(s) are in Pending enrollment or already Suspended and will be skipped.
+                <b>{skippedNonActiveCount}</b> selected user(s) are in Pending enrollment or already Disabled and will be skipped.
               </span>
             </div>
           )}
@@ -145,7 +145,7 @@ export default function BulkSuspendDialog({
             </button>
             <button type="submit" className="btn btn--danger" disabled={!confirmedImpact}>
               <FontAwesomeIcon icon={ICONS.ban} />
-              <span>{isBulk ? `Suspend (${users.length})` : 'Suspend User'}</span>
+              <span>{isBulk ? `Disable (${users.length})` : 'Disable User'}</span>
             </button>
           </div>
         </form>
