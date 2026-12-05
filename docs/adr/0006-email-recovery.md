@@ -10,7 +10,7 @@ Sign-in is by passkey only. A user who loses every passkey has no way back into 
 ## Decision
 
 - Recovery requires both a magic link sent to the verified email and a current TOTP code. A successful recovery issues a recovery token.
-- Routes, mounted at `/t/:slug/api/v1` in `src/worker/recover.ts`:
+- Routes, mounted at `/t/:slug/api/v1` in `src/worker/recover/index.ts`:
   - Public: `POST /recover/request` (sends the link), `POST /recover` (takes the token and TOTP code) and `POST /email/verify` (the emailed link token alone authorizes it; single use, bound to one user and address).
   - Dashboard token (`aegisid-dashboard`): `POST /totp/enroll`, `POST /totp/confirm` and `POST /email` (sends the verification link).
 - Recovery token: 32 random bytes, base64url. Only the SHA-256 hash is stored, in `recovery_tokens`. It expires 15 minutes after creation and is deleted on first successful use. Each request that matches the hash counts an attempt. After 5 attempts the row is deleted, so the 6th attempt burns the token.

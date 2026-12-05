@@ -4,7 +4,7 @@
 >
 > No route verifies these tokens yet. The verify endpoint below is a development helper. No middleware or production route checks access tokens today. This page does not claim AAL2 compliance or OIDC conformance.
 
-Source: `src/worker/dev/token.ts`. Token format: `src/worker/jwt.ts`. Design record: `docs/adr/0004-access-token-signing.md`.
+Source: `src/worker/dev/token.ts`. Token format: `src/worker/lib/jwt.ts`. Design record: `docs/adr/0004-access-token-signing.md`.
 
 ## Endpoints
 
@@ -178,7 +178,7 @@ Example `200` response (values are placeholders):
 
 ## Access token
 
-Produced by `signAccessToken` and checked by `verifyAccessToken` in `src/worker/jwt.ts`.
+Produced by `signAccessToken` and checked by `verifyAccessToken` in `src/worker/lib/jwt.ts`.
 
 ### Format
 

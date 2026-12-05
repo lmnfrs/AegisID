@@ -1,6 +1,6 @@
 # Recovery API: email recovery, TOTP enrollment, email verification
 
-Source: `src/worker/recover.ts` (routes), `src/worker/auth.ts` (`requireToken`), `src/worker/turnstile.ts` (`requireTurnstile`), `src/worker/totp.ts`, `src/worker/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0007](../../adr/0007-turnstile-bot-protection.md).
+Source: `src/worker/recover/index.ts` (routes), `src/worker/lib/auth.ts` (`requireToken`), `src/worker/lib/turnstile.ts` (`requireTurnstile`), `src/worker/lib/totp.ts`, `src/worker/lib/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0007](../../adr/0007-turnstile-bot-protection.md).
 
 This page describes the implementation's behavior only. It makes no claim of AAL2 (NIST SP 800-63B) compliance or OIDC conformance.
 

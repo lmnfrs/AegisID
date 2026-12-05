@@ -73,7 +73,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 ## Access tokens
 
-`jwt.ts` signs and verifies ES256 JWTs with Web Crypto. Design and trade-offs: [ADR 0004](../../docs/adr/0004-access-token-signing.md).
+`lib/jwt.ts` signs and verifies ES256 JWTs with Web Crypto. Design and trade-offs: [ADR 0004](../../docs/adr/0004-access-token-signing.md).
 
 - Needs secret `JWT_PRIVATE_JWK` (generate with `node scripts/gen-jwt-key.mjs`). A missing or bad key makes sign and verify throw, so routes return 500.
 - `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. Claims: `iss`, `aud`, `sub` (user UUID), `preferred_username`, `iat`, `exp`, `jti`.
@@ -84,7 +84,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 ## Login and session
 
-`login.ts` (production, not dev-gated) mounts at `/t/:slug/api/v1/login`. `session.ts` holds the cookie session. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+`login/index.ts` (production, not dev-gated) mounts at `/t/:slug/api/v1/login`. `lib/session.ts` holds the cookie session. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
 - `POST /options`: body `{ username? }` (1-64 characters after trimming, optional). Runs `authRateLimit`, but not Turnstile. Returns `{ challengeId, options }`. An unknown username gets a discoverable-credential challenge.
 - `POST /verify`: body `{ challengeId, response }`. Runs `authRateLimit`, but not Turnstile. On success it creates a session and sets the cookie. Returns `{ ok: true, username }`. It returns no token.

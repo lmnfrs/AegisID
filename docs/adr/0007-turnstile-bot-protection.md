@@ -9,7 +9,7 @@ ADR 0005 limits `register/options` and `login/options` per tenant and IP, but a 
 
 ## Decision
 
-- Use Cloudflare Turnstile in managed mode. The widget runs in the browser and its site key is public. The server verifies each token with `requireTurnstile(action)` in `src/worker/turnstile.ts`.
+- Use Cloudflare Turnstile in managed mode. The widget runs in the browser and its site key is public. The server verifies each token with `requireTurnstile(action)` in `src/worker/lib/turnstile.ts`.
 - Applied after `authRateLimit` and before the handler on:
   - `POST /recover/request` (action `recover_request`)
   - `POST /recover` (action `recover`)

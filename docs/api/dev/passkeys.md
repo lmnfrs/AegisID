@@ -77,8 +77,8 @@ The trimmed value is the value stored and matched.
 The two `options` endpoints use the `authRateLimit` middleware (`webauthn.ts:223`, `301`). The middleware runs before the handler, so requests that fail slug or username validation still count against the limit.
 
 - Limit: 10 requests per 60 seconds, keyed by tenant slug and client IP (`cf-connecting-ip`, or `unknown` if the header is absent). The limit is configured in `wrangler.jsonc` for both the default and preview environments.
-- When exceeded, the response is `429` with the header `Retry-After: 60` and the body `{"ok": false, "error": "Too many requests"}` (`src/worker/ratelimit.ts:16-18`).
-- Counts are kept per Cloudflare location and are eventually consistent. This is approximate abuse control, not an exact quota (`src/worker/ratelimit.ts:4-5`, [ADR 0005](../../adr/0005-rate-limiting.md)).
+- When exceeded, the response is `429` with the header `Retry-After: 60` and the body `{"ok": false, "error": "Too many requests"}` (`src/worker/lib/ratelimit.ts:16-18`).
+- Counts are kept per Cloudflare location and are eventually consistent. This is approximate abuse control, not an exact quota (`src/worker/lib/ratelimit.ts:4-5`, [ADR 0005](../../adr/0005-rate-limiting.md)).
 - If the limiter binding throws, the request is allowed and the error is logged (`ratelimit.ts:20-27`).
 
 ### Expected origin
