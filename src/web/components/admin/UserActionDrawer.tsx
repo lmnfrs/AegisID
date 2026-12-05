@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import type { ManagedUser } from "../../context/AdminContext";
+import type { ManagedUser } from "../../context/mock/AdminContext";
 import { ICONS } from "../../lib/icons";
 
 interface UserActionDrawerProps {

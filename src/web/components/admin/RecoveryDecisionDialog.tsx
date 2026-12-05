@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { RecoveryRequestItem } from '../../context/AdminContext';
+import type { RecoveryRequestItem } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 interface RecoveryDecisionDialogProps {

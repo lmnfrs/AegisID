@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { usePortal } from "../../context/PortalContext";
+import { usePortal } from "../../context/mock/PortalContext";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
@@ -10,13 +10,13 @@ import {
   getEffectiveUserState,
   resolveSuspendTargets,
   useAdmin,
-} from "../../context/AdminContext";
+} from "../../context/mock/AdminContext";
 import type {
   BulkSuspendPreview,
   EffectiveUserState,
   ManagedUser,
   ManagedUserRole,
-} from "../../context/AdminContext";
+} from "../../context/mock/AdminContext";
 import BulkSuspendDialog from "../../components/admin/BulkSuspendDialog";
 
 type StatusFilter = "ALL" | EffectiveUserState;

@@ -1,6 +1,6 @@
 import { Link, Outlet, useParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/PortalContext';
+import { usePortal } from '../../context/mock/PortalContext';
 import { ICONS } from '../../lib/icons';
 import { tenantPathFor } from '../../lib/tenantPath';
 

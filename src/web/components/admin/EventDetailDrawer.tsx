@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { AuditLogEntry } from '../../context/AdminContext';
+import type { AuditLogEntry } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 interface EventDetailDrawerProps {

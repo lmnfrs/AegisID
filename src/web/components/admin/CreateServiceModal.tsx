@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcClientType } from '../../context/AdminContext';
+import type { OidcClientType } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 export const AVAILABLE_OIDC_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;

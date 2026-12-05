@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { usePortal } from '../../context/PortalContext';
-import type { ActivityItem } from '../../context/PortalContext';
+import { usePortal } from '../../context/mock/PortalContext';
+import type { ActivityItem } from '../../context/mock/PortalContext';
 
 type CategoryFilter = 'ALL' | ActivityItem['category'];
 type StatusFilter = 'ALL' | ActivityItem['status'];

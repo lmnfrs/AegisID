@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/PortalContext';
+import { usePortal } from '../../context/mock/PortalContext';
 import ReconfigureTotpModal from '../../components/dash/ReconfigureTotpModal';
 import { ICONS } from '../../lib/icons';
 

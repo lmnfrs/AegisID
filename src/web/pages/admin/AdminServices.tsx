@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { usePortal } from "../../context/PortalContext";
-import { useAdmin } from "../../context/AdminContext";
-import type { OidcClientType, OidcService } from "../../context/AdminContext";
+import { usePortal } from "../../context/mock/PortalContext";
+import { useAdmin } from "../../context/mock/AdminContext";
+import type { OidcClientType, OidcService } from "../../context/mock/AdminContext";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal, {
   AVAILABLE_OIDC_SCOPES,

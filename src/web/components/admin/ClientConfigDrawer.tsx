@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcService } from '../../context/AdminContext';
+import type { OidcService } from '../../context/mock/AdminContext';
 import { AVAILABLE_OIDC_SCOPES } from './CreateServiceModal';
 import { ICONS } from '../../lib/icons';
 

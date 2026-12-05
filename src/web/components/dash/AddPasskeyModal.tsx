@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import { ICONS } from '../../lib/icons';
-import { usePortal } from '../../context/PortalContext';
+import { usePortal } from '../../context/mock/PortalContext';
 
 interface AddPasskeyModalProps {
   isOpen: boolean;

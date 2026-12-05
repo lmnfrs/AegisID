@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/PortalContext';
+import { usePortal } from '../../context/mock/PortalContext';
 import { ICONS } from '../../lib/icons';
 
 function getInitials(name: string): string {

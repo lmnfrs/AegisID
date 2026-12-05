@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcService } from '../../context/AdminContext';
+import type { OidcService } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 interface SecretOneTimeModalProps {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { ManagedUserRole } from '../../context/AdminContext';
+import type { ManagedUserRole } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 interface CreateUserModalProps {

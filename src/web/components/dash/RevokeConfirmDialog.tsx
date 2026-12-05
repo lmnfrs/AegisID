@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { PasskeyItem } from '../../context/PortalContext';
+import type { PasskeyItem } from '../../context/mock/PortalContext';
 import { ICONS } from '../../lib/icons';
 
 interface RevokeConfirmDialogProps {

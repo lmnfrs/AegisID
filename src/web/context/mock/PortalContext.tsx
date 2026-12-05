@@ -1,3 +1,5 @@
+// MOCK DATA: this store is seeded with fake tenants, users and activity, and its roles are not
+// checked by the server. Do not use it as an authorization source. Replace it with API-backed state.
 import { createContext, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 

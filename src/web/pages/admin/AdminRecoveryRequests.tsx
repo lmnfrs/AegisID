@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/PortalContext';
-import { useAdmin } from '../../context/AdminContext';
-import type { RecoveryRequestItem } from '../../context/AdminContext';
+import { usePortal } from '../../context/mock/PortalContext';
+import { useAdmin } from '../../context/mock/AdminContext';
+import type { RecoveryRequestItem } from '../../context/mock/AdminContext';
 import AdminPagination from '../../components/admin/AdminPagination';
 import RecoveryDecisionDialog from '../../components/admin/RecoveryDecisionDialog';
 import { ICONS } from '../../lib/icons';
