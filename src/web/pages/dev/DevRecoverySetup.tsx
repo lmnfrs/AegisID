@@ -8,19 +8,6 @@ import Turnstile from '../../components/Turnstile';
 import type { TurnstileHandle } from '../../components/Turnstile';
 import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
-type UserRow = { id: string; username: string };
-type UsersBody = { ok?: boolean; error?: string; users?: UserRow[] };
-
-type IssuedToken = { token: string; expiresAt: number; username: string };
-type IssueBody = {
-  ok?: boolean;
-  error?: string;
-  token?: string;
-  expiresAt?: number;
-  username?: string;
-  userId?: string;
-};
-
 type EnrollBody = { ok?: boolean; error?: string; otpauth?: string; secret?: string };
 type OkBody = { ok?: boolean; error?: string };
 
@@ -28,28 +15,32 @@ type TotpEnrollment = { otpauth: string; secret: string };
 type StepResult = { kind: 'success' | 'error'; message: string };
 type Outcome<T> = { ok: true; body: T } | { ok: false; status: number; message: string };
 // Which request is in flight. Every action button is disabled while any request runs.
-type Busy = 'users' | 'issue' | 'totp-enroll' | 'totp-confirm' | 'email-send' | 'email-verify' | null;
+type Busy = 'totp-enroll' | 'totp-confirm' | 'email-send' | 'email-verify' | null;
 
-const TOKEN_EXPIRED_MESSAGE = 'Token missing or expired: issue a new token';
+const NOT_SIGNED_IN_MESSAGE = 'Not signed in to this tenant: sign in at /t/{slug}/login, then retry.';
 const ALREADY_ENROLLED_MESSAGE = 'TOTP is already enrolled for this user.';
 
 // POST JSON and never throws: network failures and 401s come back as a failed Outcome.
+// The session cookie is sent with the request; a 401 means there is no session for this tenant.
 async function postJson<T extends OkBody>(
   url: string,
   payload: unknown,
-  bearer?: string,
   extraHeaders?: Record<string, string>,
 ): Promise<Outcome<T>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extraHeaders };
-  if (bearer) headers.Authorization = `Bearer ${bearer}`;
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      credentials: 'same-origin',
+    });
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'request did not complete';
     return { ok: false, status: 0, message: `Network error: ${detail}` };
   }
-  if (res.status === 401) return { ok: false, status: 401, message: TOKEN_EXPIRED_MESSAGE };
+  if (res.status === 401) return { ok: false, status: 401, message: NOT_SIGNED_IN_MESSAGE };
   const body = (await res.json().catch(() => ({}))) as T;
   if (!res.ok || !body.ok) {
     return { ok: false, status: res.status, message: body.error ?? `HTTP ${res.status}` };
@@ -62,12 +53,6 @@ export function DevRecoverySetup() {
   const [tenants, setTenants] = useState<Tenant[] | null>(null);
   const [tenantsLoading, setTenantsLoading] = useState(false);
   const [tenantsError, setTenantsError] = useState<string | null>(null);
-  // null means the user list is hidden until the user asks for it.
-  const [users, setUsers] = useState<UserRow[] | null>(null);
-  const [usersError, setUsersError] = useState<string | null>(null);
-  const [userId, setUserId] = useState('');
-  const [issued, setIssued] = useState<IssuedToken | null>(null);
-  const [issueError, setIssueError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
 
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null);
@@ -83,7 +68,7 @@ export function DevRecoverySetup() {
   const verifyWidget = useRef<TurnstileHandle>(null);
 
   const mounted = useRef(false);
-  // Incremented whenever the tenant or user changes, so responses for a previous selection are ignored.
+  // Incremented whenever the tenant changes, so responses for a previous selection are ignored.
   const requestSeq = useRef(0);
 
   useEffect(() => {
@@ -126,84 +111,20 @@ export function DevRecoverySetup() {
     setVerifyResult(null);
   }
 
-  function clearIssued() {
-    setIssued(null);
-    setIssueError(null);
-    resetSteps();
-  }
-
   function changeTenant(next: string) {
     invalidate();
     setSlug(next);
-    setUsers(null);
-    setUsersError(null);
-    setUserId('');
-    clearIssued();
-  }
-
-  function changeUser(next: string) {
-    invalidate();
-    setUserId(next);
-    clearIssued();
-  }
-
-  async function loadUsers() {
-    invalidate();
-    const seq = requestSeq.current;
-    setBusy('users');
-    setUsersError(null);
-    setUsers(null);
-    setUserId('');
-    clearIssued();
-    try {
-      const res = await fetch(`/api/v1/dev/tenants/${encodeURIComponent(slug)}/users`);
-      const body = (await res.json().catch(() => ({}))) as UsersBody;
-      if (!res.ok || !Array.isArray(body.users)) {
-        throw new Error(body.error ?? `HTTP ${res.status}`);
-      }
-      if (mounted.current && seq === requestSeq.current) setUsers(body.users);
-    } catch (err) {
-      if (mounted.current && seq === requestSeq.current) {
-        setUsersError(err instanceof Error ? err.message : 'Request failed');
-      }
-    } finally {
-      if (mounted.current && seq === requestSeq.current) setBusy(null);
-    }
-  }
-
-  async function issueToken() {
-    const seq = requestSeq.current;
-    setBusy('issue');
-    setIssueError(null);
-    clearIssued();
-    const out = await postJson<IssueBody>('/api/v1/dev/token', { slug, userId });
-    if (!mounted.current || seq !== requestSeq.current) return;
-    setBusy(null);
-    if (!out.ok) {
-      setIssueError(out.message);
-      return;
-    }
-    const { body } = out;
-    if (
-      typeof body.token !== 'string' ||
-      typeof body.expiresAt !== 'number' ||
-      typeof body.username !== 'string'
-    ) {
-      setIssueError('Unexpected response from token issuer');
-      return;
-    }
-    setIssued({ token: body.token, expiresAt: body.expiresAt, username: body.username });
+    resetSteps();
   }
 
   async function startEnrollment() {
-    if (!issued) return;
+    if (!slug.trim()) return;
     const seq = requestSeq.current;
-    const { token } = issued;
     setBusy('totp-enroll');
     setTotpResult(null);
     setEnrollment(null);
     setTotpCode('');
-    const out = await postJson<EnrollBody>(`/t/${encodeURIComponent(slug)}/api/v1/totp/enroll`, {}, token);
+    const out = await postJson<EnrollBody>(`/t/${encodeURIComponent(slug)}/api/v1/dash/totp/enroll`, {});
     if (!mounted.current || seq !== requestSeq.current) return;
     setBusy(null);
     if (!out.ok) {
@@ -222,16 +143,13 @@ export function DevRecoverySetup() {
   }
 
   async function confirmTotp() {
-    if (!issued) return;
+    if (!slug.trim()) return;
     const seq = requestSeq.current;
-    const { token } = issued;
     setBusy('totp-confirm');
     setTotpResult(null);
-    const out = await postJson<OkBody>(
-      `/t/${encodeURIComponent(slug)}/api/v1/totp/confirm`,
-      { code: totpCode },
-      token,
-    );
+    const out = await postJson<OkBody>(`/t/${encodeURIComponent(slug)}/api/v1/dash/totp/confirm`, {
+      code: totpCode,
+    });
     if (!mounted.current || seq !== requestSeq.current) return;
     setBusy(null);
     if (!out.ok) {
@@ -247,17 +165,12 @@ export function DevRecoverySetup() {
   }
 
   async function sendEmailLink() {
-    if (!issued) return;
+    if (!slug.trim()) return;
     const seq = requestSeq.current;
-    const { token } = issued;
     const address = email.trim();
     setBusy('email-send');
     setEmailResult(null);
-    const out = await postJson<OkBody>(
-      `/t/${encodeURIComponent(slug)}/api/v1/email`,
-      { email: address },
-      token,
-    );
+    const out = await postJson<OkBody>(`/t/${encodeURIComponent(slug)}/api/v1/dash/email`, { email: address });
     if (!mounted.current || seq !== requestSeq.current) return;
     setBusy(null);
     if (!out.ok) {
@@ -275,16 +188,14 @@ export function DevRecoverySetup() {
   }
 
   async function verifyEmail() {
-    if (!issued || !verifyToken) return;
+    if (!slug.trim() || !verifyToken) return;
     const seq = requestSeq.current;
-    const { token } = issued;
     const turnstileToken = verifyToken;
     setBusy('email-verify');
     setVerifyResult(null);
     const out = await postJson<OkBody>(
       `/t/${encodeURIComponent(slug)}/api/v1/email/verify`,
       { token: emailToken.trim() },
-      token,
       { 'cf-turnstile-response': turnstileToken },
     );
     // Tokens are single use: reset the widget and forget the token once the request completes.
@@ -307,20 +218,28 @@ export function DevRecoverySetup() {
   const emailValid = email.trim().length > 0;
   const tokenValid = emailToken.trim().length > 0;
   const idle = busy === null;
-  const canAct = issued !== null && idle;
+  const slugValid = slug.trim().length > 0;
+  const canAct = slugValid && idle;
   const tenantPath = slug ? `/t/${slug}` : '/t/{slug}';
 
   return (
     <div>
       <Alert variant="warning" title="Dev only">
-        This page issues dashboard tokens without authentication (<code>/api/v1/dev/token</code>) and calls the
-        recovery routes with them. Never use it on a public origin.
+        This page calls the recovery routes as the user you are signed in to in the selected tenant, using your
+        session cookie. Never use it on a public origin.
       </Alert>
 
-      <Card
-        title="Dashboard token"
-        desc="Issues a token for a user via /api/v1/dev/token. The token is kept in this page only and is not stored."
-      >
+      <Card title="Tenant" desc="The steps below act on the signed-in user of the selected tenant.">
+        <Alert variant="info" title="Sign in first">
+          {slugValid ? (
+            <>
+              Sign in at <Link to={`${tenantPath}/login`}>{`${tenantPath}/login`}</Link> with a passkey, then use the
+              steps below.
+            </>
+          ) : (
+            <>Choose a tenant, then sign in at /t/{'{slug}'}/login with a passkey before using the steps below.</>
+          )}
+        </Alert>
         <FormField label="Tenant slug">
           {(fieldProps) => (
             <Select
@@ -351,56 +270,11 @@ export function DevRecoverySetup() {
             Create one on the <Link to="/dev/tenants">tenants page</Link> first.
           </Alert>
         )}
-        <Button variant="secondary" isLoading={busy === 'users'} disabled={!slug || !idle} onClick={loadUsers}>
-          Load users
-        </Button>
-        {usersError && (
-          <Alert variant="error" title="Could not load users">
-            {usersError}
-          </Alert>
-        )}
-        {users?.length === 0 && (
-          <Alert variant="info" title="No users yet">
-            This tenant has no users. Register one on the <Link to="/dev/webauthn">passkey test</Link> page.
-          </Alert>
-        )}
-        {users !== null && users.length > 0 && (
-          <FormField label="User">
-            {(fieldProps) => (
-              <Select {...fieldProps} value={userId} onChange={(e) => changeUser(e.target.value)} disabled={!idle}>
-                <option value="">Choose user…</option>
-                {users.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {`${user.username} — ${user.id}`}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </FormField>
-        )}
-        {users !== null && users.length > 0 && (
-          <Button variant="primary" isLoading={busy === 'issue'} disabled={!userId || !idle} onClick={issueToken}>
-            Issue token
-          </Button>
-        )}
-        {issueError && (
-          <Alert variant="error" title="Could not issue token">
-            {issueError}
-          </Alert>
-        )}
-        {issued && (
-          <Alert variant="success" title="Token issued">
-            For <strong>{issued.username}</strong>, expires {new Date(issued.expiresAt).toLocaleString()}.
-          </Alert>
-        )}
-        {!issued && (
-          <p className="card__desc">Issue a token before running the TOTP and email steps below.</p>
-        )}
       </Card>
 
       <Card
         title="TOTP enrollment"
-        desc="POST /t/{slug}/api/v1/totp/enroll, then POST /t/{slug}/api/v1/totp/confirm with a code from the app."
+        desc="POST /t/{slug}/api/v1/dash/totp/enroll, then POST /t/{slug}/api/v1/dash/totp/confirm with a code from the app."
       >
         <Button variant="primary" isLoading={busy === 'totp-enroll'} disabled={!canAct} onClick={startEnrollment}>
           Start TOTP enrollment
@@ -453,7 +327,7 @@ export function DevRecoverySetup() {
 
       <Card
         title="Email verification"
-        desc="POST /t/{slug}/api/v1/email sends the link, then POST /t/{slug}/api/v1/email/verify consumes the token."
+        desc="POST /t/{slug}/api/v1/dash/email sends the link, then POST /t/{slug}/api/v1/email/verify consumes the token."
       >
         <Alert variant="info" title="A real email is sent">
           The link in the message ends in <code>{`${tenantPath}/verify-email#token=XXXX`}</code>. There is no SPA page
