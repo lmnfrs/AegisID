@@ -9,6 +9,7 @@ interface ReconfigureTotpModalProps {
   isOpen: boolean;
   userEmail: string;
   tenantName: string;
+  tenantSlug: string;
   onClose: () => void;
   onCompleted: () => void;
 }
@@ -40,10 +41,11 @@ export default function ReconfigureTotpModal({
   isOpen,
   userEmail,
   tenantName,
+  tenantSlug,
   onClose,
   onCompleted,
 }: ReconfigureTotpModalProps) {
-  const { status, errorMessage, loginWithPasskey, resetStatus } = usePasskeyAuth();
+  const { status, errorMessage, loginWithPasskey, resetStatus } = usePasskeyAuth(tenantSlug);
 
   const [step, setStep] = useState<ResetStep>(1);
   const [secretKey, setSecretKey] = useState('');
@@ -80,7 +82,7 @@ export default function ReconfigureTotpModal({
 
   // Require Passkey verification before generating a new TOTP secret
   const handleVerifyPasskey = async () => {
-    const result = await loginWithPasskey(userEmail);
+    const result = await loginWithPasskey(userEmail, { tenantSlug });
     if (result?.ok) {
       // TODO: Call POST /t/:slug/api/v1/dash/totp/reconfigure/init to get a new secret from the backend
       setSecretKey(generateMockBase32Secret(32));
@@ -95,7 +97,7 @@ export default function ReconfigureTotpModal({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // 
+      // Ignore if clipboard access is blocked
     }
   };
 
@@ -214,7 +216,7 @@ export default function ReconfigureTotpModal({
             </div>
           </div>
         )}
-        
+
         {step === 2 && (
           <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
             {!isManualMode ? (

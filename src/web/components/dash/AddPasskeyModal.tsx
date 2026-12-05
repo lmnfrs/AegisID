@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import { ICONS } from '../../lib/icons';
+import { usePortal } from '../../context/PortalContext';
 
 interface AddPasskeyModalProps {
   isOpen: boolean;
@@ -30,7 +31,8 @@ function detectDeviceInfo(): { suggestedName: string; deviceInfo: string } {
 }
 
 export default function AddPasskeyModal({ isOpen, onClose, onAdded }: AddPasskeyModalProps) {
-  const { status, errorMessage, registerNewPasskey, resetStatus } = usePasskeyAuth();
+  const { user, currentTenant } = usePortal();
+  const { status, errorMessage, registerNewPasskey, resetStatus } = usePasskeyAuth(currentTenant.slug);
   const [nickname, setNickname] = useState('');
   const [deviceInfo, setDeviceInfo] = useState('');
 
@@ -50,7 +52,11 @@ export default function AddPasskeyModal({ isOpen, onClose, onAdded }: AddPasskey
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const cleanName = nickname.trim() || 'Backup Passkey';
-    const isSuccess = await registerNewPasskey(cleanName);
+    const isSuccess = await registerNewPasskey(cleanName, {
+      tenantSlug: currentTenant.slug,
+      username: user.email,
+      displayName: user.displayName,
+    });
     if (isSuccess) {
       onAdded(cleanName, deviceInfo);
     }

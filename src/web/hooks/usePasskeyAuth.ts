@@ -10,6 +10,8 @@ export type BiometricStatus = 'idle' | 'waiting' | 'verifying_server' | 'success
 export type AuthErrorKind =
   | 'cancelled'
   | 'not_activated'
+  | 'disabled'
+  | 'tenant_mismatch'
   | 'rate_limited'
   | 'security'
   | 'generic'
@@ -18,10 +20,49 @@ export type AuthErrorKind =
 export interface LoginResult {
   ok: boolean;
   username: string;
+  tenantSlug: string;
+}
+
+export interface RegisterPasskeyOptions {
+  tenantSlug?: string;
+  username?: string;
+  displayName?: string;
+}
+
+export interface LoginPasskeyOptions {
+  tenantSlug?: string;
 }
 
 // FLAG: DEMO FOR TEST. REPLACE THIS MOCK WITH REAL BACKEND API CALLS WHEN READY.
 const USE_MOCK_WEBAUTHN = true;
+const DEFAULT_TENANT_SLUG = 'hust-soict';
+const TENANT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/i;
+
+function sanitizeTenantSlug(raw?: string | null): string | null {
+  const cleaned = raw?.trim().toLowerCase();
+  if (!cleaned || !TENANT_SLUG_PATTERN.test(cleaned)) return null;
+  return cleaned;
+}
+
+function resolveTenantSlug(explicitSlug?: string): string {
+  const fromArg = sanitizeTenantSlug(explicitSlug);
+  if (fromArg) return fromArg;
+
+  if (typeof window !== 'undefined') {
+    const fromQuery = sanitizeTenantSlug(new URLSearchParams(window.location.search).get('tenant'));
+    if (fromQuery) return fromQuery;
+
+    const pathMatch = window.location.pathname.match(/^\/t\/([^/]+)/);
+    const fromPath = sanitizeTenantSlug(pathMatch?.[1]);
+    if (fromPath) return fromPath;
+  }
+
+  return DEFAULT_TENANT_SLUG;
+}
+
+function buildTenantAuthUrl(tenantSlug: string, endpoint: string): string {
+  return `/t/${encodeURIComponent(tenantSlug)}/api/v1/auth/${endpoint}`;
+}
 
 function randomBase64Url(byteLength = 32): string {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
@@ -32,17 +73,21 @@ function randomBase64Url(byteLength = 32): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function createMockRegistrationOptions(): PublicKeyCredentialCreationOptionsJSON {
+function createMockRegistrationOptions(params: {
+  tenantSlug: string;
+  username: string;
+  displayName: string;
+}): PublicKeyCredentialCreationOptionsJSON {
   return {
     challenge: randomBase64Url(32),
     rp: {
-      name: 'AegisID (Demo)',
+      name: `AegisID (${params.tenantSlug})`,
       id: window.location.hostname,
     },
     user: {
       id: randomBase64Url(16),
-      name: 'Silverhand1234@gmail.com',
-      displayName: 'Tiana Philips',
+      name: params.username,
+      displayName: params.displayName,
     },
     pubKeyCredParams: [
       { alg: -7, type: 'public-key' },
@@ -68,7 +113,7 @@ function createMockAuthenticationOptions(): PublicKeyCredentialRequestOptionsJSO
   };
 }
 
-export function usePasskeyAuth() {
+export function usePasskeyAuth(defaultTenantSlug?: string) {
   const [status, setStatus] = useState<BiometricStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<AuthErrorKind>(null);
@@ -90,7 +135,11 @@ export function usePasskeyAuth() {
     setErrorKind(null);
   };
 
-  const registerNewPasskey = async (nickname: string) => {
+  const registerNewPasskey = async (nickname: string, opts?: RegisterPasskeyOptions) => {
+    const tenantSlug = resolveTenantSlug(opts?.tenantSlug ?? defaultTenantSlug);
+    const username = opts?.username?.trim() || 'an.nv@soict.hust.local';
+    const displayName = opts?.displayName?.trim() || username;
+
     try {
       setStatus('waiting');
       setErrorMessage(null);
@@ -101,18 +150,18 @@ export function usePasskeyAuth() {
 
       if (USE_MOCK_WEBAUTHN) {
         await new Promise((resolve) => setTimeout(resolve, 300));
-        optionsJSON = createMockRegistrationOptions();
+        optionsJSON = createMockRegistrationOptions({ tenantSlug, username, displayName });
       } else {
-        const optionsRes = await fetch('/t/demo/api/v1/auth/register/options', {
+        const optionsRes = await fetch(buildTenantAuthUrl(tenantSlug, 'register/options'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
           body: JSON.stringify({
-            username: 'Silverhand1234@gmail.com',
-            displayName: 'Tiana Philips',
+            username: opts?.username?.trim() || undefined,
+            displayName: opts?.displayName?.trim() || undefined,
           }),
         });
-        if (!optionsRes.ok) throw new Error('Failed to fetch registration options from server');
+        if (!optionsRes.ok) throw new Error('Failed to fetch registration options from server.');
         const data = (await optionsRes.json()) as {
           challengeId?: string;
           options?: PublicKeyCredentialCreationOptionsJSON;
@@ -128,7 +177,7 @@ export function usePasskeyAuth() {
       if (USE_MOCK_WEBAUTHN) {
         await new Promise((resolve) => setTimeout(resolve, 500));
       } else {
-        const verifyRes = await fetch('/t/demo/api/v1/auth/register/verify', {
+        const verifyRes = await fetch(buildTenantAuthUrl(tenantSlug, 'register/verify'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
@@ -156,7 +205,7 @@ export function usePasskeyAuth() {
           setErrorMessage('This device already has a registered Passkey.');
         } else if (err.name === 'SecurityError') {
           setErrorKind('security');
-          setErrorMessage('Security error: domain name is not valid.');
+          setErrorMessage('Security error: domain name is not valid. Use http://localhost instead of 127.0.0.1.');
         } else {
           setErrorKind('generic');
           setErrorMessage('WebAuthn error: ' + err.message);
@@ -169,8 +218,12 @@ export function usePasskeyAuth() {
     }
   };
 
-  const loginWithPasskey = async (usernameOrEmail?: string): Promise<LoginResult | null> => {
+  const loginWithPasskey = async (
+    usernameOrEmail?: string,
+    opts?: LoginPasskeyOptions
+  ): Promise<LoginResult | null> => {
     const trimmedUsername = usernameOrEmail?.trim();
+    const tenantSlug = resolveTenantSlug(opts?.tenantSlug ?? defaultTenantSlug);
 
     if (retryAfterSeconds > 0) {
       return null;
@@ -188,7 +241,7 @@ export function usePasskeyAuth() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         optionsJSON = createMockAuthenticationOptions();
       } else {
-        const optionsRes = await fetch('/t/demo/api/v1/auth/login/options', {
+        const optionsRes = await fetch(buildTenantAuthUrl(tenantSlug, 'login/options'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
@@ -213,7 +266,23 @@ export function usePasskeyAuth() {
             setStatus('error');
             setErrorKind('not_activated');
             setErrorMessage(
-              'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
+              'Your account has not been activated yet. Please check your email for the first-time enrollment link.'
+            );
+            return null;
+          }
+          if (body?.code === 'ACCOUNT_DISABLED' || body?.code === 'USER_DISABLED') {
+            setStatus('error');
+            setErrorKind('disabled');
+            setErrorMessage(
+              'This account has been disabled by your Tenant Administrator. Please contact IT support.'
+            );
+            return null;
+          }
+          if (body?.code === 'TENANT_MISMATCH') {
+            setStatus('error');
+            setErrorKind('tenant_mismatch');
+            setErrorMessage(
+              `This account does not belong to tenant "${tenantSlug}". Please sign in with an authorized tenant account.`
             );
             return null;
           }
@@ -240,11 +309,12 @@ export function usePasskeyAuth() {
         setStatus('success');
         return {
           ok: true,
-          username: trimmedUsername || 'Silverhand1234@gmail.com',
+          username: trimmedUsername || 'an.nv@soict.hust.local',
+          tenantSlug,
         };
       }
 
-      const verifyRes = await fetch('/t/demo/api/v1/auth/login/verify', {
+      const verifyRes = await fetch(buildTenantAuthUrl(tenantSlug, 'login/verify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -263,6 +333,7 @@ export function usePasskeyAuth() {
       return {
         ok: true,
         username: verified.username || trimmedUsername || 'user',
+        tenantSlug,
       };
     } catch (err: unknown) {
       setStatus('error');
@@ -270,13 +341,13 @@ export function usePasskeyAuth() {
         if (err.name === 'NotAllowedError') {
           setErrorKind('cancelled');
           setErrorMessage(
-            'Device verification was cancelled or timed out. Click Retry and complete verification on your device.',
+            'Device verification was cancelled or timed out. Click Retry and complete verification on your device.'
           );
           return null;
         }
         if (err.name === 'SecurityError') {
           setErrorKind('security');
-          setErrorMessage('Security error: Origin or RP ID mismatch.');
+          setErrorMessage('Security error: Origin or RP ID mismatch. Always access via http://localhost.');
           return null;
         }
         setErrorKind('generic');
