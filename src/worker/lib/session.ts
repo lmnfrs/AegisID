@@ -64,23 +64,26 @@ export async function createSession(
   clearLegacyCookies(c);
 }
 
+export type Role = "user" | "admin";
+
 export async function getSession(
   c: Context<{ Bindings: Env }>,
   tenantId: string,
-): Promise<{ userId: string; username: string } | null> {
+): Promise<{ userId: string; username: string; role: Role } | null> {
   const token = getCookie(c, sessionCookieName(c.req.url));
   if (!token) return null;
   const idHash = await sha256(token);
   const row = await c.env.DB
     .prepare(
-      "SELECT s.user_id, u.username FROM sessions s " +
+      "SELECT s.user_id, u.username, u.role FROM sessions s " +
         "JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id " +
         "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.expires_at > ?",
     )
     .bind(idHash, tenantId, Date.now())
-    .first<{ user_id: string; username: string }>();
+    .first<{ user_id: string; username: string; role: string }>();
   if (!row) return null;
-  return { userId: row.user_id, username: row.username };
+  const role: Role = row.role === "admin" ? "admin" : "user";
+  return { userId: row.user_id, username: row.username, role };
 }
 
 export async function destroySession(
@@ -100,7 +103,7 @@ export async function destroySession(
   clearLegacyCookies(c);
 }
 
-export type SessionInfo = { tenantId: string; userId: string; username: string };
+export type SessionInfo = { tenantId: string; userId: string; username: string; role: Role };
 
 declare module "hono" {
   interface ContextVariableMap {
@@ -132,5 +135,14 @@ export const requireSession: MiddlewareHandler<{ Bindings: Env }, any> = async (
   if (!session) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
 
   c.set("session", { tenantId, ...session });
+  await next();
+};
+
+// Requires an admin role. Must run after requireSession (it reads c.var.session).
+// oxlint-disable-next-line typescript/no-explicit-any
+export const requireAdmin: MiddlewareHandler<{ Bindings: Env }, any> = async (c, next) => {
+  if (c.get("session").role !== "admin") {
+    return c.json({ ok: false, error: "Forbidden" }, 403, NO_STORE);
+  }
   await next();
 };

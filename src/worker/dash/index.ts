@@ -35,7 +35,7 @@ dash.get("/me", async (c) => {
   try {
     const user = await c.env.DB
       .prepare(
-        "SELECT username, email, email_verified_at, totp_enrolled_at FROM users " +
+        "SELECT username, email, email_verified_at, totp_enrolled_at, role FROM users " +
           "WHERE tenant_id = ? AND id = ?",
       )
       .bind(tenantId, userId)
@@ -44,6 +44,7 @@ dash.get("/me", async (c) => {
         email: string | null;
         email_verified_at: number | null;
         totp_enrolled_at: number | null;
+        role: string;
       }>();
     if (!user) return c.json({ ok: false, error: "Unauthorized" }, 401, { "Cache-Control": "no-store" });
     return c.json(
@@ -53,6 +54,7 @@ dash.get("/me", async (c) => {
         email: user.email,
         emailVerified: user.email_verified_at !== null,
         totpEnrolled: user.totp_enrolled_at !== null,
+        role: user.role === "admin" ? "admin" : "user",
       },
       200,
       { "Cache-Control": "no-store", Pragma: "no-cache" },
