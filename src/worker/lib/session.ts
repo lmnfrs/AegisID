@@ -1,9 +1,14 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { randomToken, sha256 } from "./crypto";
+import { findTenantId, validSlug } from "./webauthn-db";
 
 // Server-side browser sessions. The raw token lives only in the cookie; the
 // `sessions` table stores SHA-256(token) as id_hash (see migrations/0003_oidc.sql).
+//
+// Tenants are isolated: each session cookie is scoped to Path=/t/<slug>, so the browser keeps one
+// session per tenant side by side and sends only that tenant's cookie to that tenant's routes.
+// The server never chooses between tenants' sessions; it still checks the row's tenant_id.
 
 export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
@@ -12,10 +17,23 @@ function isHttps(requestUrl: string): boolean {
   return new URL(requestUrl).protocol === "https:";
 }
 
-// __Host- prefix requires Secure, so it is used only over https. Plain http local dev uses
-// the unprefixed name because browsers do not store Secure cookies over http.
+// __Secure- requires only the Secure flag, so it is used over https. (__Host- would force
+// Path=/ and defeat the per-tenant scoping.) Plain http local dev uses the unprefixed name
+// because browsers do not store Secure cookies over http.
 export function sessionCookieName(requestUrl: string): string {
-  return isHttps(requestUrl) ? "__Host-aegis_session" : "aegis_session";
+  return isHttps(requestUrl) ? "__Secure-aegis_session" : "aegis_session";
+}
+
+// Every session route is mounted under /t/:slug and validates the slug before reaching here.
+function cookiePath(c: Context<{ Bindings: Env }>): string {
+  return `/t/${c.req.param("slug") ?? ""}`;
+}
+
+// Sessions before per-tenant scoping used Path=/ (and __Host- on https). Clear them so a stale
+// origin-wide cookie cannot shadow the scoped one.
+function clearLegacyCookies(c: Context<{ Bindings: Env }>): void {
+  const secure = isHttps(c.req.url);
+  deleteCookie(c, secure ? "__Host-aegis_session" : "aegis_session", { path: "/", secure });
 }
 
 export async function createSession(
@@ -40,9 +58,10 @@ export async function createSession(
     httpOnly: true,
     secure: isHttps(c.req.url),
     sameSite: "Lax",
-    path: "/",
+    path: cookiePath(c),
     maxAge: SESSION_TTL_SECONDS,
   });
+  clearLegacyCookies(c);
 }
 
 export async function getSession(
@@ -77,5 +96,41 @@ export async function destroySession(
       .bind(idHash, tenantId)
       .run();
   }
-  deleteCookie(c, name, { path: "/", secure: isHttps(c.req.url) });
+  deleteCookie(c, name, { path: cookiePath(c), secure: isHttps(c.req.url) });
+  clearLegacyCookies(c);
 }
+
+export type SessionInfo = { tenantId: string; userId: string; username: string };
+
+declare module "hono" {
+  interface ContextVariableMap {
+    session: SessionInfo;
+  }
+}
+
+const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
+
+// Requires a valid cookie session for the tenant in :slug. Sets c.var.session.
+// Non-GET requests must send Content-Type: application/json. A cross-site form cannot set that
+// without a CORS preflight, which is the CSRF guard on top of SameSite=Lax.
+// Path generic is `any` so the middleware fits any route literal; the slug is read at runtime.
+// oxlint-disable-next-line typescript/no-explicit-any
+export const requireSession: MiddlewareHandler<{ Bindings: Env }, any> = async (c, next) => {
+  const slug = c.req.param("slug") ?? "";
+  if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400, NO_STORE);
+
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const type = (c.req.header("Content-Type") ?? "").toLowerCase();
+    if (!type.startsWith("application/json")) {
+      return c.json({ ok: false, error: "Content-Type must be application/json" }, 415, NO_STORE);
+    }
+  }
+
+  const tenantId = await findTenantId(c.env.DB, slug);
+  if (!tenantId) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
+  const session = await getSession(c, tenantId);
+  if (!session) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
+
+  c.set("session", { tenantId, ...session });
+  await next();
+};
