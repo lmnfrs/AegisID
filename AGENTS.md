@@ -44,7 +44,7 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 - UI: shared components live in `src/web/components/ui.tsx`; import them in one statement from `'../components/ui'`.
 - `DataTable` lives in its own module `src/web/components/DataTable.tsx`. Keep it out of `ui.tsx`, and import it only from lazy-loaded pages so DataTables never lands in the main bundle.
 - WebAuthn config: `RP_NAME`/`RP_ID`/`RP_ORIGIN` in `wrangler.jsonc` `"vars"` (production) and `"previews.vars"`. Previews run on `<branch>.aegis.lmnfrs.org`; their `RP_ORIGIN` is `https://*.aegis.lmnfrs.org`, which `expectedOrigin()` in `webauthn.ts` resolves per request to exactly one DNS label. Locally, `.dev.vars` overrides `vars`.
-- Database: Cloudflare D1 is bound as `DB`; migrations live in `migrations/`. Schema is in `migrations/0001_init.sql` (tenants, users, credentials, webauthn_challenges).
+- Database: Cloudflare D1 is bound as `DB`; migrations live in `migrations/`. Schema starts in `migrations/0001_init.sql` (tenants, users, credentials, webauthn_challenges); later files add recovery, OIDC and `users.role` (`user` or `admin`, default `user`, read on the server only).
   - tenants, users and webauthn_challenges use UUID TEXT ids. credentials are keyed by `(tenant_id, id)`, where `id` is the WebAuthn credential ID.
   - `tenants.slug` and `users.username` (unique per tenant) are unique columns, not keys. Tenant-scoped child rows carry `tenant_id`.
   - Challenges are single-use via `DELETE ... RETURNING`. SQL only through `prepare().bind()`.
