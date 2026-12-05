@@ -15,7 +15,7 @@ This directory holds the project's design records: Architecture Decision Records
 
 ## API reference
 
-Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. OIDC routes are documented in api/v1/oidc.md, and the login routes have no reference page yet (see `src/worker/README.md`). Discovery, JWKS and end-session are not implemented.
+Reference pages for the routes the Worker serves today. Health and the recovery routes (ADR 0006) are not dev-only; every other route is dev-only and has no authentication. OIDC routes are documented in api/v1/oidc.md and one page per endpoint (oidc-authorize.md, oidc-token.md, oidc-userinfo.md), and the login routes have no reference page yet (see `src/worker/README.md`). Discovery, JWKS and end-session are not implemented.
 
 | Page | Covers |
 | --- | --- |
@@ -24,7 +24,10 @@ Reference pages for the routes the Worker serves today. Health and the recovery 
 | [api/dev/token.md](api/dev/token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
 | [api/v1/health.md](api/v1/health.md) | `/healthz` and tenant health |
 | [api/v1/recovery.md](api/v1/recovery.md) | Email recovery, TOTP enrollment and email verification under `/t/:slug/api/v1` |
-| [api/v1/oidc.md](api/v1/oidc.md) | Authorization code flow with PKCE and the userinfo endpoint under `/t/:slug/api/v1/oidc` |
+| [api/v1/oidc.md](api/v1/oidc.md) | OIDC overview: flow, client registration, tokens and gaps under `/t/:slug/api/v1/oidc` |
+| [api/v1/oidc-authorize.md](api/v1/oidc-authorize.md) | `GET authorize` |
+| [api/v1/oidc-token.md](api/v1/oidc-token.md) | `POST token` |
+| [api/v1/oidc-userinfo.md](api/v1/oidc-userinfo.md) | `GET\|POST userinfo` |
 | [api/dev/email.md](api/dev/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
 
 ## Adding an ADR
