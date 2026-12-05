@@ -1,10 +1,11 @@
-import { createContext, useContext, useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import { usePortal } from "./PortalContext";
+import { createContext, useContext, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { usePortal } from './PortalContext';
 
-export type ManagedUserRole = "ADMIN" | "USER";
-export type ManagedUserStatus = "ACTIVE" | "PENDING_ENROLLMENT" | "SUSPENDED";
-export type OidcClientType = "PUBLIC" | "CONFIDENTIAL";
+export type ManagedUserRole = 'ADMIN' | 'USER';
+export type ManagedUserStatus = 'ACTIVE' | 'PENDING_ENROLLMENT';
+export type EffectiveUserState = 'ACTIVE' | 'PENDING_ENROLLMENT' | 'DISABLED';
+export type OidcClientType = 'PUBLIC' | 'CONFIDENTIAL';
 
 export interface ManagedUser {
   id: string;
@@ -16,6 +17,7 @@ export interface ManagedUser {
   lastLogin: string;
   createdAt: string; // YYYY-MM-DD
   status: ManagedUserStatus;
+  disabled: boolean;
 }
 
 export interface OidcService {
@@ -23,7 +25,7 @@ export interface OidcService {
   clientId: string;
   clientType: OidcClientType;
   name: string;
-  status: "ACTIVE" | "INACTIVE";
+  status: 'ACTIVE' | 'INACTIVE';
   url: string;
   redirectUris: string[];
   postLogoutRedirectUris: string[];
@@ -34,7 +36,7 @@ export interface OidcService {
 export interface AuditLogEntry {
   no: string;
   action: string;
-  status: "SUCCESS" | "FAILED";
+  status: 'SUCCESS' | 'FAILED';
   actor: string;
   actorId: string;
   target: string;
@@ -53,7 +55,7 @@ export interface RecoveryRequestItem {
   email: string;
   time: string;
   isoDate: string; // YYYY-MM-DD
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reason?: string;
 }
 
@@ -76,11 +78,7 @@ interface AdminContextValue {
   auditLogs: AuditLogEntry[];
   recoveryRequests: RecoveryRequestItem[];
   pendingRecoveryCount: number;
-  addUser: (payload: {
-    name: string;
-    email: string;
-    role: ManagedUserRole;
-  }) => void;
+  addUser: (payload: { name: string; email: string; role: ManagedUserRole }) => void;
   approveEnrollment: (userId: string) => void;
   approveEnrollmentsBulk: (userIds: string[]) => number;
   toggleUserRole: (userId: string) => void;
@@ -98,27 +96,15 @@ interface AdminContextValue {
   updateService: (
     serviceId: string,
     patch: Partial<
-      Pick<
-        OidcService,
-        | "name"
-        | "url"
-        | "status"
-        | "redirectUris"
-        | "postLogoutRedirectUris"
-        | "scopes"
-      >
-    >,
+      Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>
+    >
   ) => void;
   setServicesStatusBulk: (
     serviceIds: string[],
-    nextStatus: OidcService["status"],
-    reason?: string,
+    nextStatus: OidcService['status'],
+    reason?: string
   ) => number;
-  resolveRecoveryRequest: (
-    requestId: string,
-    decision: "APPROVED" | "REJECTED",
-    note?: string,
-  ) => void;
+  resolveRecoveryRequest: (requestId: string, decision: 'APPROVED' | 'REJECTED', note?: string) => void;
 }
 
 const EMPTY_ADMIN_STATE: TenantAdminState = {
@@ -128,258 +114,287 @@ const EMPTY_ADMIN_STATE: TenantAdminState = {
   recoveryRequests: [],
 };
 
-// Mock initial data for demonstration
 const INITIAL_ADMIN_DATA: Record<string, TenantAdminState> = {
-  TE02Y2026: {
+  'hust-soict': {
     users: [
       {
-        id: "usr_1001",
-        name: "Nguyen Van A",
-        email: "a.nguyenvan@soict.edu.vn",
-        role: "ADMIN",
+        id: 'usr_hust_01',
+        name: 'Admin SoICT',
+        email: 'admin@soict.hust.local',
+        role: 'ADMIN',
         passkeyCount: 2,
         totpEnabled: true,
-        lastLogin: "17:07 24/11/2026",
-        createdAt: "2026-10-12",
-        status: "ACTIVE",
+        lastLogin: '17:07 04/12/2026',
+        createdAt: '2026-10-12',
+        status: 'ACTIVE',
+        disabled: false,
       },
       {
-        id: "usr_1002",
-        name: "Natali Craig",
-        email: "natali@soict.edu.vn",
-        role: "USER",
+        id: 'usr_hust_02',
+        name: 'Nguyễn Văn An',
+        email: 'an.nv@soict.hust.local',
+        role: 'USER',
+        passkeyCount: 2,
+        totpEnabled: true,
+        lastLogin: '14:22 04/12/2026',
+        createdAt: '2026-10-15',
+        status: 'ACTIVE',
+        disabled: false,
+      },
+      {
+        id: 'usr_hust_03',
+        name: 'Trần Minh Bình',
+        email: 'binh.tm@soict.hust.local',
+        role: 'USER',
+        passkeyCount: 0,
+        totpEnabled: false,
+        lastLogin: '-',
+        createdAt: '2026-12-01',
+        status: 'PENDING_ENROLLMENT',
+        disabled: false,
+      },
+      {
+        id: 'usr_hust_04',
+        name: 'Lê Quốc Cường',
+        email: 'cuong.lq@soict.hust.local',
+        role: 'USER',
         passkeyCount: 1,
         totpEnabled: true,
-        lastLogin: "14:22 28/11/2026",
-        createdAt: "2026-10-15",
-        status: "ACTIVE",
-      },
-      {
-        id: "usr_1003",
-        name: "Tran Minh Duc",
-        email: "duc.tm@soict.edu.vn",
-        role: "USER",
-        passkeyCount: 3,
-        totpEnabled: true,
-        lastLogin: "09:40 01/12/2026",
-        createdAt: "2026-10-20",
-        status: "ACTIVE",
-      },
-      {
-        id: "usr_1004",
-        name: "Le Thu Ha",
-        email: "ha.lt@soict.edu.vn",
-        role: "USER",
-        passkeyCount: 0,
-        totpEnabled: false,
-        lastLogin: "-",
-        createdAt: "2026-12-01",
-        status: "PENDING_ENROLLMENT",
-      },
-      {
-        id: "usr_1005",
-        name: "Pham Quoc Bao",
-        email: "bao.pq@soict.edu.vn",
-        role: "USER",
-        passkeyCount: 0,
-        totpEnabled: false,
-        lastLogin: "-",
-        createdAt: "2026-12-02",
-        status: "PENDING_ENROLLMENT",
+        lastLogin: '09:15 28/11/2026',
+        createdAt: '2026-10-20',
+        status: 'ACTIVE',
+        disabled: true,
       },
     ],
     services: [
       {
-        id: "#23456",
-        clientId: "aegis_ctt_prod",
-        clientType: "CONFIDENTIAL",
-        name: "CTT",
-        status: "ACTIVE",
-        url: "https://ctt.soict.edu.vn",
-        redirectUris: ["https://ctt.soict.edu.vn/auth/callback"],
-        postLogoutRedirectUris: ["https://ctt.soict.edu.vn/"],
-        scopes: ["openid", "profile", "email"],
-        createdAt: "2026-10-01",
+        id: '#23456',
+        clientId: 'hust-sis-web',
+        clientType: 'PUBLIC',
+        name: 'HUST SIS Portal',
+        status: 'ACTIVE',
+        url: 'http://localhost:5174',
+        redirectUris: ['http://localhost:5174/callback'],
+        postLogoutRedirectUris: ['http://localhost:5174/'],
+        scopes: ['openid', 'profile', 'email'],
+        createdAt: '2026-10-01',
       },
       {
-        id: "#23457",
-        clientId: "aegis_qldt_legacy",
-        clientType: "CONFIDENTIAL",
-        name: "QLDT",
-        status: "INACTIVE",
-        url: "https://qldt.soict.edu.vn",
-        redirectUris: ["https://qldt.soict.edu.vn/oidc/cb"],
-        postLogoutRedirectUris: ["https://qldt.soict.edu.vn/"],
-        scopes: ["openid", "email"],
-        createdAt: "2026-10-05",
-      },
-      {
-        id: "#23458",
-        clientId: "aegis_sis_portal",
-        clientType: "PUBLIC",
-        name: "SIS",
-        status: "ACTIVE",
-        url: "https://sis.soict.edu.vn",
-        redirectUris: ["https://sis.soict.edu.vn/api/auth/callback"],
-        postLogoutRedirectUris: ["https://sis.soict.edu.vn/"],
-        scopes: ["openid", "profile", "email"],
-        createdAt: "2026-10-12",
-      },
-      {
-        id: "#23459",
-        clientId: "aegis_exam_hub",
-        clientType: "PUBLIC",
-        name: "EXAM",
-        status: "ACTIVE",
-        url: "https://exam.soict.edu.vn",
-        redirectUris: ["https://exam.soict.edu.vn/callback"],
-        postLogoutRedirectUris: ["https://exam.soict.edu.vn/"],
-        scopes: ["openid", "profile"],
-        createdAt: "2026-11-18",
+        id: '#23457',
+        clientId: 'hust-lms-web',
+        clientType: 'PUBLIC',
+        name: 'HUST LMS Hub',
+        status: 'ACTIVE',
+        url: 'http://localhost:5175',
+        redirectUris: ['http://localhost:5175/callback'],
+        postLogoutRedirectUris: ['http://localhost:5175/'],
+        scopes: ['openid', 'profile', 'email'],
+        createdAt: '2026-10-05',
       },
     ],
     auditLogs: [
       {
-        no: "23466",
-        action: "Recover Passkey",
-        status: "FAILED",
-        actor: "Natali Craig",
-        actorId: "usr_1002",
-        target: "Passkey Recovery Session",
-        time: "12:44 02/12/2026",
-        isoDate: "2026-12-02",
-        ip: "118.70.129.44",
-        userAgent: "Chrome 131 on Windows 11",
-        detail: "TOTP verification failed (attempt 2/5).",
+        no: '23466',
+        action: 'User Login',
+        status: 'FAILED',
+        actor: 'Lê Quốc Cường',
+        actorId: 'usr_hust_04',
+        target: 'hust-sis-web',
+        time: '12:44 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '118.70.129.44',
+        userAgent: 'Chrome 131 on Windows 11',
+        detail: 'Rejected authorization request: account is disabled by Tenant Administrator.',
       },
       {
-        no: "23465",
-        action: "Add User",
-        status: "SUCCESS",
-        actor: "Nguyen Van A",
-        actorId: "usr_1001",
-        target: "bao.pq@soict.edu.vn",
-        time: "12:43 02/12/2026",
-        isoDate: "2026-12-02",
-        ip: "14.232.164.12",
-        userAgent: "Edge 131 on Windows 11",
-        detail: "Created user in PENDING_ENROLLMENT status.",
+        no: '23465',
+        action: 'Add User',
+        status: 'SUCCESS',
+        actor: 'Admin SoICT',
+        actorId: 'usr_hust_01',
+        target: 'binh.tm@soict.hust.local',
+        time: '12:10 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '14.232.164.12',
+        userAgent: 'Edge 131 on Windows 11',
+        detail: 'Created user Trần Minh Bình (USER) in PENDING_ENROLLMENT status.',
       },
       {
-        no: "23464",
-        action: "Send Verification Email",
-        status: "SUCCESS",
-        actor: "Nguyen Van A",
-        actorId: "usr_1001",
-        target: "ha.lt@soict.edu.vn",
-        time: "10:15 01/12/2026",
-        isoDate: "2026-12-01",
-        ip: "14.232.164.12",
-        userAgent: "Edge 131 on Windows 11",
-        detail: "Approved enrollment and issued 10-minute Magic Link.",
+        no: '23464',
+        action: 'User Login',
+        status: 'SUCCESS',
+        actor: 'Nguyễn Văn An',
+        actorId: 'usr_hust_02',
+        target: 'hust-lms-web',
+        time: '10:25 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '171.244.18.90',
+        userAgent: 'Chrome 131 on Windows 11',
+        detail: 'SSO authorization code issued seamlessly via existing hust-soict session.',
       },
       {
-        no: "23463",
-        action: "Add Passkey",
-        status: "SUCCESS",
-        actor: "Tran Minh Duc",
-        actorId: "usr_1003",
-        target: "MacBook Pro Touch ID",
-        time: "09:42 01/12/2026",
-        isoDate: "2026-12-01",
-        ip: "171.244.18.90",
-        userAgent: "Safari 18 on macOS",
-        detail: "Bound platform authenticator with UV=required.",
-      },
-      {
-        no: "23462",
-        action: "User Login",
-        status: "FAILED",
-        actor: "Natali Craig",
-        actorId: "usr_1002",
-        target: "aegis_ctt_prod",
-        time: "08:11 30/11/2026",
-        isoDate: "2026-11-30",
-        ip: "118.70.129.44",
-        userAgent: "Chrome 131 on Windows 11",
-        detail: "WebAuthn assertion cancelled by user (NotAllowedError).",
-      },
-      {
-        no: "23461",
-        action: "User Login",
-        status: "SUCCESS",
-        actor: "Nguyen Van A",
-        actorId: "usr_1001",
-        target: "aegis_sis_portal",
-        time: "09:15 29/11/2026",
-        isoDate: "2026-11-29",
-        ip: "14.232.164.12",
-        userAgent: "Edge 131 on Windows 11",
-        detail: "SSO session established via Passkey (AAL2).",
+        no: '23463',
+        action: 'User Login',
+        status: 'SUCCESS',
+        actor: 'Nguyễn Văn An',
+        actorId: 'usr_hust_02',
+        target: 'hust-sis-web',
+        time: '10:20 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '171.244.18.90',
+        userAgent: 'Chrome 131 on Windows 11',
+        detail: 'Authenticated with Passkey (UV=required, AAL2) and PKCE S256.',
       },
     ],
     recoveryRequests: [
       {
-        id: "rec_1",
-        no: "23456",
-        userName: "Natali Craig",
-        uid: "usr_1002",
-        email: "natali@soict.edu.vn",
-        time: "11:20 03/12/2026",
-        isoDate: "2026-12-03",
-        status: "PENDING",
-        reason:
-          "Lost phone containing both primary Passkey and Google Authenticator app.",
+        id: 'rec_hust_1',
+        no: '23456',
+        userName: 'Nguyễn Văn An',
+        uid: 'usr_hust_02',
+        email: 'an.nv@soict.hust.local',
+        time: '11:20 04/12/2026',
+        isoDate: '2026-12-04',
+        status: 'PENDING',
+        reason: 'Lost phone containing both primary Passkey and Google Authenticator app.',
       },
       {
-        id: "rec_2",
-        no: "23457",
-        userName: "Tran Minh Duc",
-        uid: "usr_1003",
-        email: "duc.tm@soict.edu.vn",
-        time: "15:05 03/12/2026",
-        isoDate: "2026-12-03",
-        status: "PENDING",
-        reason: "Replaced laptop and factory-reset authenticator device.",
+        id: 'rec_hust_2',
+        no: '23457',
+        userName: 'Lê Quốc Cường',
+        uid: 'usr_hust_04',
+        email: 'cuong.lq@soict.hust.local',
+        time: '09:05 04/12/2026',
+        isoDate: '2026-12-04',
+        status: 'PENDING',
+        reason: 'Replaced laptop and factory-reset authenticator device.',
+      },
+    ],
+  },
+  novacorp: {
+    users: [
+      {
+        id: 'usr_nova_01',
+        name: 'Admin NovaCorp',
+        email: 'admin@novacorp.local',
+        role: 'ADMIN',
+        passkeyCount: 2,
+        totpEnabled: true,
+        lastLogin: '16:12 04/12/2026',
+        createdAt: '2026-10-10',
+        status: 'ACTIVE',
+        disabled: false,
       },
       {
-        id: "rec_3",
-        no: "23458",
-        userName: "Hoang Minh Quan",
-        uid: "usr_1009",
-        email: "quan.hm@soict.edu.vn",
-        time: "08:45 04/12/2026",
-        isoDate: "2026-12-04",
-        status: "PENDING",
-        reason: "Locked out after 5 failed TOTP attempts.",
+        id: 'usr_nova_02',
+        name: 'Phạm Thu Hà',
+        email: 'ha.pt@novacorp.local',
+        role: 'USER',
+        passkeyCount: 2,
+        totpEnabled: true,
+        lastLogin: '15:30 04/12/2026',
+        createdAt: '2026-10-14',
+        status: 'ACTIVE',
+        disabled: false,
+      },
+    ],
+    services: [
+      {
+        id: '#31001',
+        clientId: 'novacorp-hr-web',
+        clientType: 'PUBLIC',
+        name: 'NovaCorp HR',
+        status: 'ACTIVE',
+        url: 'http://localhost:5176',
+        redirectUris: ['http://localhost:5176/callback'],
+        postLogoutRedirectUris: ['http://localhost:5176/'],
+        scopes: ['openid', 'profile', 'email'],
+        createdAt: '2026-10-10',
+      },
+      {
+        id: '#31002',
+        clientId: 'novacorp-wiki-web',
+        clientType: 'CONFIDENTIAL',
+        name: 'NovaCorp Wiki',
+        status: 'ACTIVE',
+        url: 'http://localhost:5177',
+        redirectUris: ['http://localhost:5177/callback'],
+        postLogoutRedirectUris: ['http://localhost:5177/'],
+        scopes: ['openid', 'profile', 'email'],
+        createdAt: '2026-10-18',
+      },
+    ],
+    auditLogs: [
+      {
+        no: '31012',
+        action: 'Cross-Tenant Blocked',
+        status: 'FAILED',
+        actor: 'an.nv@soict.hust.local',
+        actorId: 'usr_hust_02',
+        target: 'novacorp-hr-web',
+        time: '15:45 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '171.244.18.90',
+        userAgent: 'Chrome 131 on Windows 11',
+        detail: 'Blocked cross-tenant SSO attempt from tenant "hust-soict" into "novacorp".',
+      },
+      {
+        no: '31011',
+        action: 'User Login',
+        status: 'SUCCESS',
+        actor: 'Phạm Thu Hà',
+        actorId: 'usr_nova_02',
+        target: 'novacorp-hr-web',
+        time: '15:30 04/12/2026',
+        isoDate: '2026-12-04',
+        ip: '203.113.152.19',
+        userAgent: 'Safari 18 on macOS',
+        detail: 'Issued id_token with aud="novacorp-hr-web" and tenant="novacorp".',
+      },
+    ],
+    recoveryRequests: [
+      {
+        id: 'rec_nova_1',
+        no: '31005',
+        userName: 'Phạm Thu Hà',
+        uid: 'usr_nova_02',
+        email: 'ha.pt@novacorp.local',
+        time: '13:15 04/12/2026',
+        isoDate: '2026-12-04',
+        status: 'PENDING',
+        reason: 'Switched work phone and need to re-bind Passkey and TOTP.',
       },
     ],
   },
 };
 
+export function getEffectiveUserState(user: ManagedUser): EffectiveUserState {
+  if (user.disabled) return 'DISABLED';
+  return user.status;
+}
+
 function formatNow(): { time: string; isoDate: string } {
   const now = new Date();
-  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} ${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
   return { time, isoDate: now.toISOString().slice(0, 10) };
 }
 
 export function resolveSuspendTargets(
   allUsers: ManagedUser[],
-  requestedIds: string[],
+  requestedIds: string[]
 ): BulkSuspendPreview {
   const idSet = new Set(requestedIds);
   const selected = allUsers.filter((u) => idSet.has(u.id));
   const allActiveAdmins = allUsers.filter(
-    (u) => u.role === "ADMIN" && u.status === "ACTIVE",
+    (u) => u.role === 'ADMIN' && u.status === 'ACTIVE' && !u.disabled
   );
 
-  const activeSelected = selected.filter((u) => u.status === "ACTIVE");
-  const skippedNonActive = selected.filter((u) => u.status !== "ACTIVE");
+  const activeSelected = selected.filter((u) => u.status === 'ACTIVE' && !u.disabled);
+  const skippedNonActive = selected.filter((u) => u.status !== 'ACTIVE' || u.disabled);
 
-  const selectedActiveAdmins = activeSelected.filter((u) => u.role === "ADMIN");
+  const selectedActiveAdmins = activeSelected.filter((u) => u.role === 'ADMIN');
   const remainingAdmins = allActiveAdmins.length - selectedActiveAdmins.length;
 
-  // Always preserve at least one active Administrator in the tenant
   const protectedAdminIds = new Set<string>();
   if (remainingAdmins <= 0 && selectedActiveAdmins.length > 0) {
     protectedAdminIds.add(selectedActiveAdmins[0].id);
@@ -396,45 +411,39 @@ const AdminContext = createContext<AdminContextValue | null>(null);
 
 export function AdminProvider({ children }: { children: ReactNode }) {
   const { user, currentTenant } = usePortal();
-  const [dataByTenant, setDataByTenant] =
-    useState<Record<string, TenantAdminState>>(INITIAL_ADMIN_DATA);
+  const [dataByTenant, setDataByTenant] = useState<Record<string, TenantAdminState>>(INITIAL_ADMIN_DATA);
 
-  const currentState = dataByTenant[currentTenant.id] ?? EMPTY_ADMIN_STATE;
+  const tenantKey = currentTenant.slug;
+  const currentState = dataByTenant[tenantKey] ?? EMPTY_ADMIN_STATE;
 
-  const updateCurrentTenant = (
-    updater: (prev: TenantAdminState) => TenantAdminState,
-  ) => {
+  const updateCurrentTenant = (updater: (prev: TenantAdminState) => TenantAdminState) => {
     setDataByTenant((prev) => {
-      const existing = prev[currentTenant.id] ?? EMPTY_ADMIN_STATE;
+      const existing = prev[tenantKey] ?? EMPTY_ADMIN_STATE;
       return {
         ...prev,
-        [currentTenant.id]: updater(existing),
+        [tenantKey]: updater(existing),
       };
     });
   };
 
-  const makeAuditEntry = (
-    action: string,
-    target: string,
-    detail: string,
-  ): AuditLogEntry => {
+  const makeAuditEntry = (action: string, target: string, detail: string): AuditLogEntry => {
     const { time, isoDate } = formatNow();
     return {
       no: String(Math.floor(24000 + (Date.now() % 60000))),
       action,
-      status: "SUCCESS",
+      status: 'SUCCESS',
       actor: user.displayName,
       actorId: user.id,
       target,
       time,
       isoDate,
-      ip: "14.232.164.12",
-      userAgent: "Current Browser",
+      ip: '14.232.164.12',
+      userAgent: 'Current Browser',
       detail,
     };
   };
 
-  const addUser: AdminContextValue["addUser"] = ({ name, email, role }) => {
+  const addUser: AdminContextValue['addUser'] = ({ name, email, role }) => {
     const { isoDate } = formatNow();
     const newUser: ManagedUser = {
       id: `usr_${Date.now().toString().slice(-4)}`,
@@ -443,20 +452,17 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       role,
       passkeyCount: 0,
       totpEnabled: false,
-      lastLogin: "-",
+      lastLogin: '-',
       createdAt: isoDate,
-      status: "PENDING_ENROLLMENT",
+      status: 'PENDING_ENROLLMENT',
+      disabled: false,
     };
 
     updateCurrentTenant((prev) => ({
       ...prev,
       users: [newUser, ...prev.users],
       auditLogs: [
-        makeAuditEntry(
-          "Add User",
-          newUser.email,
-          `Created user ${newUser.name} (${role}) in PENDING_ENROLLMENT.`,
-        ),
+        makeAuditEntry('Add User', newUser.email, `Created user ${newUser.name} (${role}) in PENDING_ENROLLMENT.`),
         ...prev.auditLogs,
       ],
     }));
@@ -465,14 +471,14 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const approveEnrollmentsBulk = (userIds: string[]): number => {
     const idSet = new Set(userIds);
     const eligibleUsers = currentState.users.filter(
-      (u) => idSet.has(u.id) && u.status === "PENDING_ENROLLMENT",
+      (u) => idSet.has(u.id) && u.status === 'PENDING_ENROLLMENT' && !u.disabled
     );
 
     if (eligibleUsers.length === 0) return 0;
 
     updateCurrentTenant((prev) => {
       const targets = prev.users.filter(
-        (u) => idSet.has(u.id) && u.status === "PENDING_ENROLLMENT",
+        (u) => idSet.has(u.id) && u.status === 'PENDING_ENROLLMENT' && !u.disabled
       );
       if (targets.length === 0) return prev;
 
@@ -483,11 +489,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
       const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
         ...makeAuditEntry(
-          "Send Verification Email",
+          'Send Verification Email',
           target.email,
           targets.length > 1
             ? `Bulk enrollment approval (${targets.length} users): confirmed identity proofing and issued single-use Magic Link.`
-            : "Admin confirmed identity proofing and issued single-use Enrollment Magic Link.",
+            : 'Admin confirmed identity proofing and issued single-use Enrollment Magic Link.'
         ),
         no: String(maxNo + targets.length - index),
       }));
@@ -509,19 +515,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     updateCurrentTenant((prev) => {
       const target = prev.users.find((u) => u.id === userId);
       if (!target) return prev;
-      const nextRole: ManagedUserRole =
-        target.role === "ADMIN" ? "USER" : "ADMIN";
+      const nextRole: ManagedUserRole = target.role === 'ADMIN' ? 'USER' : 'ADMIN';
       return {
         ...prev,
-        users: prev.users.map((u) =>
-          u.id === userId ? { ...u, role: nextRole } : u,
-        ),
+        users: prev.users.map((u) => (u.id === userId ? { ...u, role: nextRole } : u)),
         auditLogs: [
-          makeAuditEntry(
-            "Role Changed",
-            target.email,
-            `Updated tenant role from ${target.role} to ${nextRole}.`,
-          ),
+          makeAuditEntry('Role Changed', target.email, `Updated tenant role from ${target.role} to ${nextRole}.`),
           ...prev.auditLogs,
         ],
       };
@@ -532,18 +531,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     updateCurrentTenant((prev) => {
       const target = prev.users.find((u) => u.id === userId);
       if (!target) return prev;
-      const nextStatus: ManagedUserStatus =
-        target.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+      const nextDisabled = !target.disabled;
       return {
         ...prev,
-        users: prev.users.map((u) =>
-          u.id === userId ? { ...u, status: nextStatus } : u,
-        ),
+        users: prev.users.map((u) => (u.id === userId ? { ...u, disabled: nextDisabled } : u)),
         auditLogs: [
           makeAuditEntry(
-            nextStatus === "SUSPENDED" ? "Suspend User" : "Reactivate User",
+            nextDisabled ? 'Disable User' : 'Enable User',
             target.email,
-            `Changed user status to ${nextStatus}.`,
+            `Set account disabled=${String(nextDisabled)} (status remains ${target.status}).`
           ),
           ...prev.auditLogs,
         ],
@@ -552,19 +548,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const suspendUsersBulk = (userIds: string[], reason?: string): number => {
-    const { eligibleUsers } = resolveSuspendTargets(
-      currentState.users,
-      userIds,
-    );
+    const { eligibleUsers } = resolveSuspendTargets(currentState.users, userIds);
     if (eligibleUsers.length === 0) return 0;
 
     const cleanReason = reason?.trim();
 
     updateCurrentTenant((prev) => {
-      const { eligibleUsers: targets } = resolveSuspendTargets(
-        prev.users,
-        userIds,
-      );
+      const { eligibleUsers: targets } = resolveSuspendTargets(prev.users, userIds);
       if (targets.length === 0) return prev;
 
       const targetIds = new Set(targets.map((u) => u.id));
@@ -575,20 +565,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
       const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
         ...makeAuditEntry(
-          "Suspend User",
+          'Disable User',
           target.email,
           targets.length > 1
-            ? `Bulk suspend (${targets.length} users).${cleanReason ? ` Reason: ${cleanReason}` : ""}`
-            : `Changed user status to SUSPENDED.${cleanReason ? ` Reason: ${cleanReason}` : ""}`,
+            ? `Bulk disable (${targets.length} users).${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+            : `Set account disabled=true.${cleanReason ? ` Reason: ${cleanReason}` : ''}`
         ),
         no: String(maxNo + targets.length - index),
       }));
 
       return {
         ...prev,
-        users: prev.users.map((u) =>
-          targetIds.has(u.id) ? { ...u, status: "SUSPENDED" } : u,
-        ),
+        users: prev.users.map((u) => (targetIds.has(u.id) ? { ...u, disabled: true } : u)),
         auditLogs: [...newLogs, ...prev.auditLogs],
       };
     });
@@ -596,7 +584,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     return eligibleUsers.length;
   };
 
-  const addService: AdminContextValue["addService"] = ({
+  const addService: AdminContextValue['addService'] = ({
     name,
     clientId,
     clientType,
@@ -610,19 +598,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     const fallbackSlug = name
       .trim()
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
 
     const resolvedClientId =
-      clientId?.trim() ||
-      `aegis-${fallbackSlug || "app"}-${numericId.slice(-3)}`;
+      clientId?.trim() || `aegis-${fallbackSlug || 'app'}-${numericId.slice(-3)}`;
 
     const service: OidcService = {
       id: `#${numericId}`,
       clientId: resolvedClientId,
       clientType,
       name: name.trim(),
-      status: "ACTIVE",
+      status: 'ACTIVE',
       url: url.trim(),
       redirectUris,
       postLogoutRedirectUris,
@@ -630,20 +617,17 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       createdAt: isoDate,
     };
 
-    // Public Client (SPA + PKCE S256)
     const oneTimeSecret =
-      clientType === "CONFIDENTIAL"
-        ? `aegis_sec_demo_${numericId}_9f4k2m8x7p3q`
-        : null;
+      clientType === 'CONFIDENTIAL' ? `aegis_sec_demo_${numericId}_9f4k2m8x7p3q` : null;
 
     updateCurrentTenant((prev) => ({
       ...prev,
       services: [service, ...prev.services],
       auditLogs: [
         makeAuditEntry(
-          "Create OIDC Service",
+          'Create OIDC Service',
           service.clientId,
-          `Registered ${clientType} client "${service.name}" (${service.url}).`,
+          `Registered ${clientType} client "${service.name}" (${service.url}).`
         ),
         ...prev.auditLogs,
       ],
@@ -652,38 +636,29 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     return { service, oneTimeSecret };
   };
 
-  const updateService: AdminContextValue["updateService"] = (
-    serviceId,
-    patch,
-  ) => {
+  const updateService: AdminContextValue['updateService'] = (serviceId, patch) => {
     updateCurrentTenant((prev) => {
       const target = prev.services.find((s) => s.id === serviceId);
       if (!target) return prev;
       return {
         ...prev,
-        services: prev.services.map((s) =>
-          s.id === serviceId ? { ...s, ...patch } : s,
-        ),
+        services: prev.services.map((s) => (s.id === serviceId ? { ...s, ...patch } : s)),
         auditLogs: [
-          makeAuditEntry(
-            "Update OIDC Service",
-            target.clientId,
-            `Updated configuration for "${patch.name ?? target.name}".`,
-          ),
+          makeAuditEntry('Update OIDC Service', target.clientId, `Updated configuration for "${patch.name ?? target.name}".`),
           ...prev.auditLogs,
         ],
       };
     });
   };
 
-  const setServicesStatusBulk: AdminContextValue["setServicesStatusBulk"] = (
+  const setServicesStatusBulk: AdminContextValue['setServicesStatusBulk'] = (
     serviceIds,
     nextStatus,
-    reason,
+    reason
   ) => {
     const idSet = new Set(serviceIds);
     const eligible = currentState.services.filter(
-      (s) => idSet.has(s.id) && s.status !== nextStatus,
+      (s) => idSet.has(s.id) && s.status !== nextStatus
     );
     if (eligible.length === 0) return 0;
 
@@ -691,7 +666,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
     updateCurrentTenant((prev) => {
       const targets = prev.services.filter(
-        (s) => idSet.has(s.id) && s.status !== nextStatus,
+        (s) => idSet.has(s.id) && s.status !== nextStatus
       );
       if (targets.length === 0) return prev;
 
@@ -702,17 +677,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }, 23466);
 
       const actionName =
-        nextStatus === "ACTIVE"
-          ? "Activate OIDC Service"
-          : "Deactivate OIDC Service";
+        nextStatus === 'ACTIVE' ? 'Activate OIDC Service' : 'Deactivate OIDC Service';
 
       const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
         ...makeAuditEntry(
           actionName,
           target.clientId,
           targets.length > 1
-            ? `Bulk ${nextStatus === "ACTIVE" ? "activate" : "deactivate"} (${targets.length} services) for "${target.name}".${cleanReason ? ` Reason: ${cleanReason}` : ""}`
-            : `Changed service "${target.name}" status to ${nextStatus}.${cleanReason ? ` Reason: ${cleanReason}` : ""}`,
+            ? `Bulk ${nextStatus === 'ACTIVE' ? 'activate' : 'deactivate'} (${targets.length} services) for "${target.name}".${cleanReason ? ` Reason: ${cleanReason}` : ''}`
+            : `Changed service "${target.name}" status to ${nextStatus}.${cleanReason ? ` Reason: ${cleanReason}` : ''}`
         ),
         no: String(maxNo + targets.length - index),
       }));
@@ -720,7 +693,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       return {
         ...prev,
         services: prev.services.map((s) =>
-          targetIds.has(s.id) ? { ...s, status: nextStatus } : s,
+          targetIds.has(s.id) ? { ...s, status: nextStatus } : s
         ),
         auditLogs: [...newLogs, ...prev.auditLogs],
       };
@@ -729,32 +702,30 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     return eligible.length;
   };
 
-  const resolveRecoveryRequest: AdminContextValue["resolveRecoveryRequest"] = (
+  const resolveRecoveryRequest: AdminContextValue['resolveRecoveryRequest'] = (
     requestId,
     decision,
-    note,
+    note
   ) => {
     updateCurrentTenant((prev) => {
       const target = prev.recoveryRequests.find((r) => r.id === requestId);
       if (!target) return prev;
 
       const detail =
-        decision === "APPROVED"
+        decision === 'APPROVED'
           ? `Approved recovery #${target.no} after identity re-proofing. Issued single-use recovery link.`
-          : `Rejected recovery #${target.no}. Reason emailed to user: ${note?.trim() || "No reason provided."}`;
+          : `Rejected recovery #${target.no}. Reason emailed to user: ${note?.trim() || 'No reason provided.'}`;
 
       return {
         ...prev,
         recoveryRequests: prev.recoveryRequests.map((r) =>
-          r.id === requestId ? { ...r, status: decision } : r,
+          r.id === requestId ? { ...r, status: decision } : r
         ),
         auditLogs: [
           makeAuditEntry(
-            decision === "APPROVED"
-              ? "Approve Assisted Recovery"
-              : "Reject Assisted Recovery",
+            decision === 'APPROVED' ? 'Approve Assisted Recovery' : 'Reject Assisted Recovery',
             target.email,
-            detail,
+            detail
           ),
           ...prev.auditLogs,
         ],
@@ -763,10 +734,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const pendingRecoveryCount = useMemo(
-    () =>
-      currentState.recoveryRequests.filter((r) => r.status === "PENDING")
-        .length,
-    [currentState.recoveryRequests],
+    () => currentState.recoveryRequests.filter((r) => r.status === 'PENDING').length,
+    [currentState.recoveryRequests]
   );
 
   return (
@@ -797,7 +766,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 export function useAdmin(): AdminContextValue {
   const ctx = useContext(AdminContext);
   if (!ctx) {
-    throw new Error("useAdmin must be used within an <AdminProvider>");
+    throw new Error('useAdmin must be used within an <AdminProvider>');
   }
   return ctx;
 }

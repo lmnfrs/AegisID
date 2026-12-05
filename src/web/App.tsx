@@ -21,6 +21,9 @@ import AdminUsers from './pages/admin/AdminUsers';
 import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
+import SessionScopeGuard from './components/SessionScopeGuard';
+import LogoutPage from './pages/Logout';
+import NotFoundPage from './pages/NotFoundPage';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
 
@@ -32,6 +35,7 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/logout" element={<LogoutPage />} />
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/authorize" element={<Authorize />} />
@@ -39,49 +43,52 @@ export default function App() {
           <Route path="/t/:slug/authorize" element={<Authorize />} />
           <Route path="/enroll" element={<Enrollment />} />
           <Route path="/recovery" element={<Recovery />} />
-          <Route
-            element={
-              <PortalProvider>
-                <AdminProvider>
-                  <UserPortalShell />
-                </AdminProvider>
-              </PortalProvider>
-            }
-          >
-            {/* User Portal */}
-            <Route path="/dash" element={<Navigate to="/dash/profile" replace />} />
-            <Route path="/dash/profile" element={<AccountProfile />} />
-            <Route path="/dash/passkey" element={<AccountPasskeys />} />
-            <Route path="/dash/recovery" element={<AccountTotp />} />
-            <Route path="/dash/activity" element={<AccountActivity />} />
+          <Route element={<SessionScopeGuard />}>
             <Route
-              path="/account/settings"
               element={
-                <div className="card">
-                  <h3 className="card__title">Settings</h3>
-                  <p className="card__desc">Customize display preferences for your AegisID portal.</p>
-                </div>
+                <PortalProvider>
+                  <AdminProvider>
+                    <UserPortalShell />
+                  </AdminProvider>
+                </PortalProvider>
               }
-            />
-            <Route
-              path="/account/contact"
-              element={
-                <div className="card">
-                  <h3 className="card__title">Contact Us</h3>
-                  <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
-                </div>
-              }
-            />
+            >
+              {/* User Portal */}
+              <Route path="/dash" element={<Navigate to="/dash/profile" replace />} />
+              <Route path="/dash/profile" element={<AccountProfile />} />
+              <Route path="/dash/passkey" element={<AccountPasskeys />} />
+              <Route path="/dash/recovery" element={<AccountTotp />} />
+              <Route path="/dash/activity" element={<AccountActivity />} />
+              <Route
+                path="/account/settings"
+                element={
+                  <div className="card">
+                    <h3 className="card__title">Settings</h3>
+                    <p className="card__desc">Customize display preferences for your AegisID portal.</p>
+                  </div>
+                }
+              />
+              <Route
+                path="/account/contact"
+                element={
+                  <div className="card">
+                    <h3 className="card__title">Contact Us</h3>
+                    <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
+                  </div>
+                }
+              />
 
-            {/* Admin Portal */}
-            <Route element={<TenantRoleGuard />}>
-              <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
-              <Route path="/admin/users" element={<AdminUsers />} />
-              <Route path="/admin/services" element={<AdminServices />} />
-              <Route path="/admin/audit-log" element={<AdminAuditLog />} />
-              <Route path="/admin/recovery-request" element={<AdminRecoveryRequests />} />
+              {/* Admin Portal */}
+              <Route element={<TenantRoleGuard />}>
+                <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+                <Route path="/admin/users" element={<AdminUsers />} />
+                <Route path="/admin/services" element={<AdminServices />} />
+                <Route path="/admin/audit-log" element={<AdminAuditLog />} />
+                <Route path="/admin/recovery-request" element={<AdminRecoveryRequests />} />
+              </Route>
             </Route>
           </Route>
+
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
             <Route path="/dev" element={<DevLayout />}>
@@ -91,6 +98,8 @@ export default function App() {
               ))}
             </Route>
           )}
+
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>

@@ -1,50 +1,62 @@
-import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import BrandLogo from './BrandLogo';
-import ThemeToggle from './ThemeToggle';
-import { usePortal } from '../context/PortalContext';
-import { ICONS } from '../lib/icons';
-import './dash/portal.css';
-import { useAdmin } from '../context/AdminContext';
-import './admin/admin.css';
+import { useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import BrandLogo from "./BrandLogo";
+import ThemeToggle from "./ThemeToggle";
+import { usePortal } from "../context/PortalContext";
+import { ICONS } from "../lib/icons";
+import "./dash/portal.css";
+import { useAdmin } from "../context/AdminContext";
+import "./admin/admin.css";
+import { performGlobalSsoLogout } from "../lib/logout";
 
 export default function UserPortalShell() {
   const navigate = useNavigate();
   const { tenants, currentTenant, switchTenant } = usePortal();
 
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
-  const [tenantQuery, setTenantQuery] = useState('');
+  const [tenantQuery, setTenantQuery] = useState("");
   const [showHelpModal, setShowHelpModal] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
+
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const { pendingRecoveryCount } = useAdmin();
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
-      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
+      if (
+        switcherRef.current &&
+        !switcherRef.current.contains(event.target as Node)
+      ) {
         setIsTenantMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
   const filteredTenants = tenants.filter(
     (t) =>
       t.name.toLowerCase().includes(tenantQuery.toLowerCase()) ||
-      t.slug.toLowerCase().includes(tenantQuery.toLowerCase())
+      t.slug.toLowerCase().includes(tenantQuery.toLowerCase()),
   );
 
   const handleSelectTenant = (tenantId: string) => {
     switchTenant(tenantId);
     setIsTenantMenuOpen(false);
-    setTenantQuery('');
+    setTenantQuery("");
   };
 
-  const handleLogout = () => {
-    // TODO: Call POST /t/:slug/api/v1/auth/logout to revoke the SSO session cookie
-    navigate('/', { replace: true });
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await performGlobalSsoLogout(currentTenant.slug);
+    } finally {
+      setIsLoggingOut(false);
+      navigate("/");
+    }
   };
 
   return (
@@ -65,29 +77,35 @@ export default function UserPortalShell() {
               onClick={() => setIsTenantMenuOpen((prev) => !prev)}
             >
               <span>{currentTenant.name}</span>
-              <span className={`badge ${currentTenant.role === 'ADMIN' ? 'badge--danger' : 'badge--info'}`}>
-                {currentTenant.role === 'ADMIN' ? 'Admin' : 'User'}
+              <span
+                className={`badge ${currentTenant.role === "ADMIN" ? "badge--danger" : "badge--info"}`}
+              >
+                {currentTenant.role === "ADMIN" ? "Admin" : "User"}
               </span>
               <FontAwesomeIcon
                 icon={ICONS.chevronDown}
-                style={{ fontSize: '12px', color: 'var(--fg-muted)' }}
+                style={{ fontSize: "12px", color: "var(--fg-muted)" }}
               />
             </button>
 
             {isTenantMenuOpen && (
-              <div className="tenant-switcher__menu" role="dialog" aria-label="Switch tenant">
+              <div
+                className="tenant-switcher__menu"
+                role="dialog"
+                aria-label="Switch tenant"
+              >
                 <div className="tenant-switcher__header">Switch tenant</div>
-                <div style={{ position: 'relative' }}>
+                <div style={{ position: "relative" }}>
                   <FontAwesomeIcon
                     icon={ICONS.search}
                     style={{
-                      position: 'absolute',
-                      left: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      fontSize: '13px',
-                      color: 'var(--fg-muted)',
-                      pointerEvents: 'none',
+                      position: "absolute",
+                      left: "10px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: "13px",
+                      color: "var(--fg-muted)",
+                      pointerEvents: "none",
                     }}
                   />
                   <input
@@ -96,7 +114,11 @@ export default function UserPortalShell() {
                     placeholder="Find tenant"
                     value={tenantQuery}
                     onChange={(e) => setTenantQuery(e.target.value)}
-                    style={{ minHeight: '34px', fontSize: '13px', paddingLeft: '32px' }}
+                    style={{
+                      minHeight: "34px",
+                      fontSize: "13px",
+                      paddingLeft: "32px",
+                    }}
                   />
                 </div>
 
@@ -114,17 +136,33 @@ export default function UserPortalShell() {
                         >
                           <span>
                             {tenant.name}
-                            <span style={{ display: 'block', fontSize: '11px', color: 'var(--fg-muted)' }}>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: "11px",
+                                color: "var(--fg-muted)",
+                              }}
+                            >
                               {tenant.slug}
                             </span>
                           </span>
-                          {isCurrent && <span className="badge badge--outline">Current</span>}
+                          {isCurrent && (
+                            <span className="badge badge--outline">
+                              Current
+                            </span>
+                          )}
                         </button>
                       </li>
                     );
                   })}
                   {filteredTenants.length === 0 && (
-                    <li style={{ padding: '8px 10px', fontSize: '13px', color: 'var(--fg-muted)' }}>
+                    <li
+                      style={{
+                        padding: "8px 10px",
+                        fontSize: "13px",
+                        color: "var(--fg-muted)",
+                      }}
+                    >
                       No matching tenant
                     </li>
                   )}
@@ -136,13 +174,22 @@ export default function UserPortalShell() {
 
         <div className="portal-topbar__right">
           <ThemeToggle />
-          <button type="button" className="portal-icon-btn" onClick={() => setShowHelpModal((prev) => !prev)}>
+          <button
+            type="button"
+            className="portal-icon-btn"
+            onClick={() => setShowHelpModal((prev) => !prev)}
+          >
             <FontAwesomeIcon icon={ICONS.help} />
             <span>Help</span>
           </button>
-          <button type="button" className="portal-icon-btn portal-icon-btn--danger" onClick={handleLogout}>
+          <button
+            type="button"
+            className="portal-icon-btn portal-icon-btn--danger"
+            disabled={isLoggingOut}
+            onClick={handleLogout}
+          >
             <FontAwesomeIcon icon={ICONS.logout} />
-            <span>Log out</span>
+            <span>{isLoggingOut ? 'Signing out...' : 'Log out'}</span>
           </button>
         </div>
       </header>
@@ -178,7 +225,7 @@ export default function UserPortalShell() {
             </nav>
           </div>
 
-          {currentTenant.role === 'ADMIN' && (
+          {currentTenant.role === "ADMIN" && (
             <div>
               <div className="portal-nav__group-title">Management</div>
               <nav className="portal-nav__list">
@@ -194,11 +241,17 @@ export default function UserPortalShell() {
                   <FontAwesomeIcon icon={ICONS.auditLog} fixedWidth />
                   <span>Audit Log</span>
                 </NavLink>
-                <NavLink to="/admin/recovery-request" className="portal-nav__link">
+                <NavLink
+                  to="/admin/recovery-request"
+                  className="portal-nav__link"
+                >
                   <FontAwesomeIcon icon={ICONS.recoveryRequest} fixedWidth />
                   <span>Recovery Request</span>
                   {pendingRecoveryCount > 0 && (
-                    <span className="nav-count-badge" aria-label={`${pendingRecoveryCount} pending requests`}>
+                    <span
+                      className="nav-count-badge"
+                      aria-label={`${pendingRecoveryCount} pending requests`}
+                    >
                       {pendingRecoveryCount}
                     </span>
                   )}
@@ -224,11 +277,25 @@ export default function UserPortalShell() {
 
         <main className="portal-main">
           {showHelpModal && (
-            <div className="alert alert--info" style={{ marginBottom: 'var(--space-4)', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '13px' }}>
-                <b>AegisID Support:</b> Use Passkey (Touch ID / Face ID / Windows Hello) for passwordless login. If you lose your primary device, use a backup Passkey or the TOTP Recovery flow.          
+            <div
+              className="alert alert--info"
+              style={{
+                marginBottom: "var(--space-4)",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div style={{ fontSize: "13px" }}>
+                <b>AegisID Support:</b> Use Passkey (Touch ID / Face ID /
+                Windows Hello) for passwordless login. If you lose your primary
+                device, use a backup Passkey or the TOTP Recovery flow.
               </div>
-              <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setShowHelpModal(false)}>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: "32px" }}
+                onClick={() => setShowHelpModal(false)}
+              >
                 Close
               </button>
             </div>
