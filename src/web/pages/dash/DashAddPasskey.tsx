@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
-import { confirmWithPasskey, registerPasskey } from '../../lib/passkeys';
+import { registerPasskey } from '../../lib/passkeys';
+import { getStepUpExpiry, stepUpPath } from '../../lib/stepup';
 import { tenantPathFor } from '../../lib/tenantPath';
 import { ICONS } from '../../lib/icons';
 
@@ -16,16 +17,18 @@ function suggestName(): string {
   return 'My Device';
 }
 
-type Step = 'confirm' | 'create' | 'done';
+type Step = 'checking' | 'create' | 'done';
 
-// Two steps on one page. The server holds the step-up window (5 minutes, on the session); the page
-// only mirrors it, and any 403 from the register routes sends the user back to step 1.
+// Creating a passkey needs an open step-up window (see /t/:slug/stepup). The server enforces it;
+// this page only sends the user to the confirm screen when the window is closed or runs out.
 export default function DashAddPasskey() {
   const me = useSessionMe();
   const navigate = useNavigate();
+  const location = useLocation();
   const listPath = tenantPathFor(me.tenantSlug, '/dash/passkey');
+  const confirmPath = stepUpPath(me.tenantSlug, location.pathname);
 
-  const [step, setStep] = useState<Step>('confirm');
+  const [step, setStep] = useState<Step>('checking');
   const [expiresAt, setExpiresAt] = useState(0);
   const [nickname, setNickname] = useState(suggestName);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,27 +36,29 @@ export default function DashAddPasskey() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (step !== 'create') return;
-    const timer = setTimeout(() => {
-      setStep('confirm');
-      setError('Confirmation expired. Confirm with an existing passkey again.');
-    }, Math.max(0, expiresAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [step, expiresAt]);
+    let active = true;
+    getStepUpExpiry(me.tenantSlug)
+      .then((expiry) => {
+        if (!active) return;
+        if (expiry === null) {
+          navigate(confirmPath, { replace: true });
+        } else {
+          setExpiresAt(expiry);
+          setStep('create');
+        }
+      })
+      .catch(() => { if (active) setError('Could not check your confirmation. Try again.'); });
+    return () => { active = false; };
+  }, [me.tenantSlug, confirmPath, navigate]);
 
-  const handleConfirm = async () => {
-    if (busy) return;
-    setBusy('Confirm it is you with one of your existing passkeys...');
-    setError(null);
-    try {
-      setExpiresAt(await confirmWithPasskey(me.tenantSlug));
-      setStep('create');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not confirm.');
-    } finally {
-      setBusy(null);
-    }
-  };
+  useEffect(() => {
+    if (step !== 'create') return;
+    const timer = setTimeout(
+      () => navigate(confirmPath, { replace: true }),
+      Math.max(0, expiresAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [step, expiresAt, confirmPath, navigate]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -69,11 +74,10 @@ export default function DashAddPasskey() {
       setStep('done');
     } catch (err) {
       if (err instanceof Error && 'status' in err && err.status === 403) {
-        setStep('confirm');
-        setError('Confirmation expired. Confirm with an existing passkey again.');
-      } else {
-        setError(err instanceof Error ? err.message : 'Could not add the passkey.');
+        navigate(confirmPath, { replace: true });
+        return;
       }
+      setError(err instanceof Error ? err.message : 'Could not add the passkey.');
     } finally {
       setBusy(null);
     }
@@ -82,12 +86,8 @@ export default function DashAddPasskey() {
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
-        <h1>{step === 'confirm' ? 'Confirm it is you' : 'Create a passkey'}</h1>
-        <p>
-          {step === 'confirm'
-            ? 'To add a passkey, first confirm with one you already have.'
-            : 'Name this device, then verify with Touch ID, Face ID, or Windows Hello.'}
-        </p>
+        <h1>Create a passkey</h1>
+        <p>Name this device, then verify with Touch ID, Face ID, or Windows Hello.</p>
       </div>
 
       <div className="card stack" style={{ maxWidth: '520px' }}>
@@ -100,14 +100,8 @@ export default function DashAddPasskey() {
           </div>
         )}
 
-        {step === 'confirm' && (
-          <div className="modal__footer">
-            <Link to={listPath} className="btn" aria-disabled={!!busy}>Cancel</Link>
-            <button type="button" className="btn btn--primary" disabled={!!busy} onClick={() => void handleConfirm()}>
-              <FontAwesomeIcon icon={ICONS.passkey} />
-              <span>Confirm with passkey</span>
-            </button>
-          </div>
+        {step === 'checking' && !error && (
+          <div role="status" style={{ fontSize: '14px', color: 'var(--fg-muted)' }}>Checking your confirmation...</div>
         )}
 
         {step === 'create' && (

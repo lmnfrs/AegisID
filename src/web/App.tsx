@@ -26,6 +26,7 @@ import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
 import SessionScopeGuard from './components/portal/SessionScopeGuard';
 import LogoutPage from './pages/Logout';
+import StepUp from './pages/StepUp';
 import NotFoundPage from './pages/NotFoundPage';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
@@ -48,6 +49,7 @@ export default function App() {
           <Route element={<SessionScopeGuard />}>
             {/* RequireSession sits on the /t/:slug route so useParams() yields the slug for the session check. */}
             <Route path="/t/:slug" element={<RequireSession />}>
+              <Route path="stepup" element={<StepUp />} />
               <Route
                 element={
                   <PortalProvider>

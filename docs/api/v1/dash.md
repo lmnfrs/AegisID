@@ -12,6 +12,7 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.m
 | GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
 | DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one) |
+| GET | `/t/:slug/api/v1/dash/stepup` | Session cookie | `requireSession` | Read whether the step-up window is open |
 | POST | `/t/:slug/api/v1/dash/stepup/options` | Session cookie | `requireSession`, `authRateLimit` | Start a step-up |
 | POST | `/t/:slug/api/v1/dash/stepup/verify` | Session cookie | `requireSession`, `authRateLimit` | Verify the step-up, open a 5 minute window |
 | POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options (needs an open window) |
@@ -151,6 +152,8 @@ One window can cover several adds. Challenges expire after 5 minutes and are sin
 ## Step-up
 
 Sensitive routes need a recent proof that the user holds one of their own passkeys. The proof is a 5 minute window stored on the session (`sessions.stepup_until`), not a token the browser holds. Logout or session expiry closes it, and the client cannot set or extend it. Routes that need it return `403` `{"ok": false, "error": "Confirm with an existing passkey first"}` while it is closed. Today only passkey registration needs it. See [ADR 0009](../../adr/0009-passkey-management.md).
+
+**GET /stepup** returns `{"ok": true, "open": true, "expiresAt"}` while the window is open, otherwise `{"ok": true, "open": false}`. It lets a page choose between acting and sending the user to the confirm screen. The sensitive routes enforce the window themselves.
 
 **POST /stepup/options** (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: WebAuthn authentication options limited to the user's credentials.
 

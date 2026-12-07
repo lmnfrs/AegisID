@@ -30,6 +30,21 @@ function serverError(c: { json: (b: unknown, s: 500, h: typeof NO_STORE) => Resp
   return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
 }
 
+// Whether the window is open, so a page can decide between acting and sending the user to /stepup.
+stepup.get("/", async (c) => {
+  const { tenantId, idHash } = c.get("session");
+  try {
+    const row = await c.env.DB
+      .prepare("SELECT stepup_until FROM sessions WHERE id_hash = ? AND tenant_id = ?")
+      .bind(idHash, tenantId)
+      .first<{ stepup_until: number | null }>();
+    const until = row?.stepup_until ?? 0;
+    return c.json(until > Date.now() ? { ok: true, open: true, expiresAt: until } : { ok: true, open: false }, 200, NO_STORE);
+  } catch (error) {
+    return serverError(c, "dash stepup status failed", error);
+  }
+});
+
 // Challenge restricted to the user's own credentials.
 stepup.post("/options", authRateLimit, async (c) => {
   const { tenantId, userId } = c.get("session");

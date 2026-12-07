@@ -1,8 +1,5 @@
-import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import type {
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/browser';
+import { startRegistration } from '@simplewebauthn/browser';
+import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { tenantPathFor } from './tenantPath';
 
 export interface ServerPasskey {
@@ -70,7 +67,7 @@ function parsePasskey(value: unknown): ServerPasskey {
   };
 }
 
-async function call(slug: string, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
+export async function call(slug: string, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(tenantPathFor(slug, `/api/v1/dash${path}`), {
     method,
     credentials: 'same-origin',
@@ -113,7 +110,7 @@ export async function revokePasskey(slug: string, id: string): Promise<void> {
   await call(slug, 'DELETE', `/passkeys/${encodeURIComponent(id)}`);
 }
 
-function describeBrowserError(error: unknown): string {
+export function describeBrowserError(error: unknown): string {
   if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError')) {
     return 'The request was cancelled or timed out.';
   }
@@ -123,27 +120,7 @@ function describeBrowserError(error: unknown): string {
   return 'Could not complete the passkey prompt.';
 }
 
-// Step 1: prove possession of an existing passkey. Opens a 5 minute server-side window on the
-// session. Returns its expiry as Unix milliseconds.
-export async function confirmWithPasskey(slug: string): Promise<number> {
-  const options = await call(slug, 'POST', '/stepup/options', {});
-  let assertion;
-  try {
-    assertion = await startAuthentication({
-      optionsJSON: options.options as PublicKeyCredentialRequestOptionsJSON,
-    });
-  } catch (error) {
-    throw new PasskeyApiError(describeBrowserError(error), 0);
-  }
-  const verified = await call(slug, 'POST', '/stepup/verify', {
-    challengeId: options.challengeId,
-    response: assertion,
-  });
-  if (typeof verified.expiresAt !== 'number') throw new Error('Invalid response');
-  return verified.expiresAt;
-}
-
-// Step 2: create and save the new passkey. Fails with 403 when the window has closed.
+// Create and save the new passkey. Fails with 403 when the step-up window is closed.
 export async function registerPasskey(
   slug: string,
   nickname: string,
