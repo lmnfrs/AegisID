@@ -1,20 +1,20 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
 import { usePasskeys } from '../../hooks/usePasskeys';
 import type { PasskeyItem } from '../../lib/passkeys';
-import AddPasskeyModal from '../../components/dash/AddPasskeyModal';
 import RevokeConfirmDialog from '../../components/dash/RevokeConfirmDialog';
 import { ICONS } from '../../lib/icons';
+import { tenantPathFor } from '../../lib/tenantPath';
 
 export default function DashPasskeys() {
   const me = useSessionMe();
-  const { items: passkeys, status, reload, rename, revoke, added } = usePasskeys(me.tenantSlug, me.tenantId, me.userId);
+  const { items: passkeys, status, reload, rename, revoke } = usePasskeys(me.tenantSlug, me.tenantId, me.userId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [isAddOpen, setIsAddOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<PasskeyItem | null>(null);
   const [showGuide, setShowGuide] = useState(false);
 
@@ -185,10 +185,10 @@ export default function DashPasskeys() {
       </div>
 
       <div className="passkey-footer-actions">
-        <button type="button" className="link-btn" disabled={status !== 'ready'} onClick={() => setIsAddOpen(true)}>
+        <Link to={tenantPathFor(me.tenantSlug, '/dash/passkey/add')} className="link-btn">
           <FontAwesomeIcon icon={ICONS.add} />
           <span>Add a new Passkey</span>
-        </button>
+        </Link>
 
         <button type="button" className="link-btn" onClick={() => setShowGuide((prev) => !prev)}>
           <FontAwesomeIcon icon={ICONS.help} />
@@ -201,8 +201,8 @@ export default function DashPasskeys() {
           <div>
             <div className="alert__title">How to create a passkey</div>
             <ol style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
-              <li>Press <b>+ Add a new Passkey</b> and give the device a memorable name.</li>
-              <li>Confirm the biometric prompt (Touch ID, Face ID, Windows Hello or device PIN).</li>
+              <li>Press <b>+ Add a new Passkey</b> and confirm with a passkey you already have.</li>
+              <li>Name the device, then confirm the biometric prompt (Touch ID, Face ID, Windows Hello or device PIN).</li>
               <li>It is recommended to register at least 2 different devices (e.g., phone and laptop) to avoid losing access.</li>
             </ol>
           </div>
@@ -211,13 +211,6 @@ export default function DashPasskeys() {
           </button>
         </div>
       )}
-
-      <AddPasskeyModal
-        isOpen={isAddOpen}
-        onClose={() => setIsAddOpen(false)}
-        slug={me.tenantSlug}
-        onAdded={added}
-      />
 
       <RevokeConfirmDialog
         passkey={revokeTarget}

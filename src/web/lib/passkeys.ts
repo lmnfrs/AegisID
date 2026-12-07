@@ -123,42 +123,45 @@ function describeBrowserError(error: unknown): string {
   return 'Could not complete the passkey prompt.';
 }
 
-export type RegisterPhase = 'reauth' | 'create' | 'saving';
-
-// Step-up flow: prove possession of an existing passkey, then create and save the new one.
-export async function registerPasskey(
-  slug: string,
-  nickname: string,
-  onPhase?: (phase: RegisterPhase) => void,
-): Promise<ServerPasskey> {
-  onPhase?.('reauth');
-  const reauthOptions = await call(slug, 'POST', '/passkeys/reauth/options', {});
+// Step 1: prove possession of an existing passkey. Opens a 5 minute server-side window on the
+// session. Returns its expiry as Unix milliseconds.
+export async function confirmWithPasskey(slug: string): Promise<number> {
+  const options = await call(slug, 'POST', '/passkeys/reauth/options', {});
   let assertion;
   try {
     assertion = await startAuthentication({
-      optionsJSON: reauthOptions.options as PublicKeyCredentialRequestOptionsJSON,
+      optionsJSON: options.options as PublicKeyCredentialRequestOptionsJSON,
     });
   } catch (error) {
     throw new PasskeyApiError(describeBrowserError(error), 0);
   }
-
-  const registerOptions = await call(slug, 'POST', '/passkeys/register/options', {
-    reauth: { challengeId: reauthOptions.challengeId, response: assertion },
+  const verified = await call(slug, 'POST', '/passkeys/reauth/verify', {
+    challengeId: options.challengeId,
+    response: assertion,
   });
+  if (typeof verified.expiresAt !== 'number') throw new Error('Invalid response');
+  return verified.expiresAt;
+}
 
+// Step 2: create and save the new passkey. Fails with 403 when the window has closed.
+export async function registerPasskey(
+  slug: string,
+  nickname: string,
+  onPhase?: (phase: 'create' | 'saving') => void,
+): Promise<ServerPasskey> {
   onPhase?.('create');
+  const options = await call(slug, 'POST', '/passkeys/register/options', {});
   let attestation;
   try {
     attestation = await startRegistration({
-      optionsJSON: registerOptions.options as PublicKeyCredentialCreationOptionsJSON,
+      optionsJSON: options.options as PublicKeyCredentialCreationOptionsJSON,
     });
   } catch (error) {
     throw new PasskeyApiError(describeBrowserError(error), 0);
   }
-
   onPhase?.('saving');
   const saved = await call(slug, 'POST', '/passkeys/register/verify', {
-    challengeId: registerOptions.challengeId,
+    challengeId: options.challengeId,
     nickname,
     response: attestation,
   });

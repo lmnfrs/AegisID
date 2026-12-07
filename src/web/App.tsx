@@ -15,6 +15,7 @@ import UserPortalShell from './components/portal/UserPortalShell';
 import RequireSession from './components/portal/RequireSession';
 import DashProfile from './pages/dash/DashProfile';
 import DashPasskeys from './pages/dash/DashPasskeys';
+import DashAddPasskey from './pages/dash/DashAddPasskey';
 import DashTotp from './pages/dash/DashTotp';
 import DashActivity from './pages/dash/DashActivity';
 import { AdminProvider } from './context/mock/AdminContext';
@@ -60,6 +61,7 @@ export default function App() {
                 <Route path="dash" element={<Navigate to="profile" replace />} />
                 <Route path="dash/profile" element={<DashProfile />} />
                 <Route path="dash/passkey" element={<DashPasskeys />} />
+                <Route path="dash/passkey/add" element={<DashAddPasskey />} />
                 <Route path="dash/recovery" element={<DashTotp />} />
                 <Route path="dash/activity" element={<DashActivity />} />
                 <Route

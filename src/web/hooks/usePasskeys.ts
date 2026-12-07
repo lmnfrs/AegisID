@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPasskeys, renamePasskey, revokePasskey, toPasskeyItem } from '../lib/passkeys';
-import type { PasskeyItem, ServerPasskey } from '../lib/passkeys';
+import type { PasskeyItem } from '../lib/passkeys';
 
 export type PasskeysStatus = 'loading' | 'ready' | 'error';
 
@@ -35,9 +35,5 @@ export function usePasskeys(slug: string, tenantId: string, userId: string) {
     setItems((prev) => prev.filter((p) => p.id !== id));
   };
 
-  const added = (item: ServerPasskey) => {
-    setItems((prev) => [toPasskeyItem(item), ...prev.filter((p) => p.id !== item.id)]);
-  };
-
-  return { items, status, reload, rename, revoke, added };
+  return { items, status, reload, rename, revoke };
 }

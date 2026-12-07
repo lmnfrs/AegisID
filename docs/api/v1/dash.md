@@ -13,7 +13,8 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.m
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
 | DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one) |
 | POST | `/t/:slug/api/v1/dash/passkeys/reauth/options` | Session cookie | `requireSession`, `authRateLimit` | Start step-up before adding a passkey |
-| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Verify step-up, get registration options |
+| POST | `/t/:slug/api/v1/dash/passkeys/reauth/verify` | Session cookie | `requireSession`, `authRateLimit` | Verify step-up, open a 5 minute window |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options (needs an open window) |
 | POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit` | Save the new passkey |
 | POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment |
 | POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment |
@@ -137,13 +138,14 @@ Design and trade-offs: [ADR 0009](../../adr/0009-passkey-management.md). All res
 
 **DELETE /passkeys/:id** returns `{"ok": true}`. `404` when the id is not this user's. `409` `Cannot remove your only passkey` when it is the last one.
 
-**Adding a passkey** takes three calls and needs one of the user's existing passkeys:
+**Adding a passkey** takes four calls and needs one of the user's existing passkeys:
 
 1. `POST /passkeys/reauth/options` (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: WebAuthn authentication options limited to the user's credentials.
-2. `POST /passkeys/register/options` takes `{"reauth": {"challengeId", "response"}}`, where `response` is the authentication response from step 1. It returns `{"ok": true, "challengeId", "options"}`: registration options. `400` for a missing, unknown, expired or used challenge. `403` when the assertion does not verify or its credential is not the user's.
-3. `POST /passkeys/register/verify` takes `{"challengeId", "nickname", "response"}` with the registration response. It returns `{"ok": true, "passkey": {...}}` in the list item shape. `400` for a bad nickname, challenge or attestation. `409` `Passkey already registered` for a duplicate credential.
+2. `POST /passkeys/reauth/verify` takes `{"challengeId", "response"}` with the authentication response from step 1. It returns `{"ok": true, "expiresAt"}` and opens a 5 minute step-up window on the session (`expiresAt` is Unix milliseconds). `400` for a missing, unknown, expired or used challenge. `403` when the assertion does not verify or its credential is not the user's.
+3. `POST /passkeys/register/options` (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: registration options. `403` `Confirm with an existing passkey first` when the window is closed.
+4. `POST /passkeys/register/verify` takes `{"challengeId", "nickname", "response"}` with the registration response. It returns `{"ok": true, "passkey": {...}}` in the list item shape. `403` when the window is closed. `400` for a bad nickname, challenge or attestation. `409` `Passkey already registered` for a duplicate credential.
 
-Challenges expire after 5 minutes and are single use. Any route can return `429` `Too many requests` and `500` `Server error`.
+The window is stored on the session, so logout or session expiry closes it. One window can cover several adds. Challenges expire after 5 minutes and are single use. Any route can return `429` `Too many requests` and `500` `Server error`.
 
 ---
 

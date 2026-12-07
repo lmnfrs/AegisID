@@ -17,12 +17,15 @@ Routes, all under the `dash` router (`src/worker/dash/passkeys.ts`), so `require
 | PATCH | `/passkeys/:id` | Rename. Nickname is trimmed, 1 to 64 characters. |
 | DELETE | `/passkeys/:id` | Revoke. |
 | POST | `/passkeys/reauth/options` | Authentication options restricted to the user's own credentials. |
-| POST | `/passkeys/register/options` | Verify the reauth assertion, then return registration options. |
-| POST | `/passkeys/register/verify` | Verify the attestation and store the new credential with its nickname. |
+| POST | `/passkeys/reauth/verify` | Verify the assertion and open a 5 minute step-up window on the session. |
+| POST | `/passkeys/register/options` | Return registration options. Needs an open step-up window. |
+| POST | `/passkeys/register/verify` | Verify the attestation and store the new credential with its nickname. Needs an open step-up window. |
 
 Adding a passkey needs step-up:
 
-- `register/options` requires a fresh assertion from one of the user's existing passkeys, with user verification. The assertion's challenge is single use (`takeChallenge`), bound to the session user, and consumed in that request. The credential used must belong to the session user.
+- `reauth/verify` checks an assertion from one of the user's existing passkeys, with user verification. Its challenge is single use (`takeChallenge`), bound to the session user, and the credential must belong to the session user. On success it sets `sessions.stepup_until` to now plus 5 minutes (migration 0006).
+- The window lives on the session row, so logout or session expiry closes it, and the client cannot set or extend it. Only a new assertion reopens it.
+- `register/options` and `register/verify` return `403` unless the window is open. The window is not consumed by one add, so a cancelled prompt or a second device does not need a new confirmation within 5 minutes.
 - The registration challenge is bound to the session user and is single use. `excludeCredentials` lists the user's existing credentials.
 - Registration options use the user's stored `user_handle` and username. The body carries no username, so a user cannot register a credential for someone else.
 - A duplicate credential id returns `409`.
@@ -35,10 +38,10 @@ Responses are `Cache-Control: no-store`. Server errors return a generic message 
 
 ## Consequences
 
-- A stolen cookie cannot add a passkey. It can still rename a passkey or revoke one while another remains.
+- A stolen cookie cannot add a passkey unless the real user confirmed within the last 5 minutes. An attacker who holds the cookie at that moment could still add one. It can still rename a passkey or revoke one while another remains.
 - Revoking a passkey does not end sessions that were created with it. Sessions do not store the credential id, so this would need a migration. Not built.
 - A user who has lost all their passkeys cannot add one here. They use recovery (ADR 0006).
-- Adding needs two authenticator prompts, one to confirm and one to create.
+- Adding needs two authenticator prompts, one to confirm and one to create. The SPA does this on a dedicated page, `/t/:slug/dash/passkey/add`: step 1 "Confirm it is you", then step 2 "Create a passkey".
 - The client no longer derives device names. The UI shows platform or cross-platform from stored `transports`, and "unknown" when there are none.
 - No audit trail of add, rename or revoke. Activity and audit events are not persisted yet.
 - Not built: revoke confirmation by reauth, a cap on passkeys per user, and a settings list of active sessions.
