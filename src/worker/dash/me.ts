@@ -30,6 +30,8 @@ me.get("/me", async (c) => {
         role: string;
       }>();
     if (!user) return c.json({ ok: false, error: "Unauthorized" }, 401, { "Cache-Control": "no-store" });
+    // TODO: Persist successful sign-ins in tenant-scoped history that survives logout and session expiry.
+    // Read Last Session from that history once it exists.
     const lastSession = await c.env.DB.prepare(
       "SELECT s.created_at, s.country, s.authenticator_attachment, s.credential_id IS NOT NULL AS has_credential, s.last_client_id IS NOT NULL AS has_client, " +
         "c.nickname AS passkey_name, client.name AS service_name " +
