@@ -1,0 +1,373 @@
+:root {
+  --rp-bg: #f4f6f9;
+  --rp-surface: #ffffff;
+  --rp-fg: #111827;
+  --rp-muted: #5b6475;
+  --rp-border: #d6dae2;
+  --rp-brand: #b91c1c;
+  --rp-brand-soft: #fef2f2;
+  --rp-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --rp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--rp-bg);
+  color: var(--rp-fg);
+  font: 15px/1.5 var(--rp-font);
+}
+
+code {
+  font-family: var(--rp-mono);
+  font-size: 12px;
+}
+
+.rp-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.rp-navbar {
+  background: var(--rp-surface);
+  border-bottom: 3px solid var(--rp-brand);
+}
+
+.rp-navbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.rp-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rp-brand-pill {
+  background: var(--rp-brand);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 8px 11px;
+  border-radius: 8px;
+}
+
+.rp-brand-title {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.rp-brand-sub {
+  font-size: 12px;
+  color: var(--rp-muted);
+}
+
+.rp-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rp-user-chip {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--rp-brand-soft);
+  color: var(--rp-brand);
+}
+
+.rp-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+.rp-dashboard {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .rp-dashboard {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rp-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.rp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rp-muted {
+  color: var(--rp-muted);
+}
+
+.rp-badge-tenant {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--rp-brand-soft);
+  color: var(--rp-brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rp-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rp-muted);
+}
+
+.rp-meta-box {
+  background: var(--rp-bg);
+  border: 1px solid var(--rp-border);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  word-break: break-all;
+}
+
+.rp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  font: 600 14px var(--rp-font);
+  border-radius: 8px;
+  border: 1px solid var(--rp-border);
+  background: var(--rp-surface);
+  color: var(--rp-fg);
+  cursor: pointer;
+}
+
+.rp-btn:hover {
+  border-color: var(--rp-muted);
+}
+
+.rp-btn-primary {
+  background: var(--rp-brand);
+  border-color: var(--rp-brand);
+  color: #ffffff;
+}
+
+.rp-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.rp-btn-danger {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.rp-btn-sm {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.rp-btn-block {
+  width: 100%;
+}
+
+.rp-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rp-widget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-widget-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--rp-bg);
+  border-radius: 8px;
+}
+
+.rp-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--rp-brand-soft);
+  color: var(--rp-brand);
+}
+
+.rp-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.rp-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rp-check-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #059669;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.rp-claims {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rp-claim-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--rp-bg);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.rp-claim-row span {
+  font-weight: 700;
+  color: var(--rp-muted);
+  flex-shrink: 0;
+}
+
+.rp-claim-highlight {
+  background: var(--rp-brand-soft);
+  border: 1px solid var(--rp-brand);
+}
+
+.rp-claim-highlight code {
+  color: var(--rp-brand);
+  font-weight: 700;
+}
+
+.rp-cross-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rp-cross-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rp-border);
+  text-decoration: none;
+  color: var(--rp-fg);
+  font-size: 13px;
+}
+
+.rp-cross-link span {
+  font-size: 12px;
+  color: var(--rp-muted);
+}
+
+.rp-cross-link--same {
+  border-color: #059669;
+  background: #f0fdf4;
+}
+
+.rp-cross-link--diff {
+  border-color: #d97706;
+  background: #fffbeb;
+}
+
+.rp-alert-error {
+  padding: 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border-left: 4px solid #dc2626;
+  color: #991b1b;
+  font-size: 13px;
+  word-break: break-word;
+}
+
+.rp-mono-box {
+  padding: 10px;
+  border-radius: 6px;
+  background: #111827;
+  color: #f9fafb;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.rp-spinner {
+  width: 30px;
+  height: 30px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3px solid var(--rp-border);
+  border-top-color: var(--rp-brand);
+  animation: rp-spin 0.7s linear infinite;
+}
+
+@keyframes rp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

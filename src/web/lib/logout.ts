@@ -1,3 +1,4 @@
+import { clearMockSsoSession } from './mockSession';
 import { clearSessionScope } from './sessionScope';
 
 // FLAG: DEMO FOR TEST. Change to false to enable real logout flow with backend.
@@ -26,7 +27,7 @@ export function resolveSafePostLogoutUri(rawUri: string | null): string | null {
   try {
     const parsed = new URL(rawUri);
     const matchedOrigin = ALLOWED_LOCAL_ORIGINS.find((origin) => origin === parsed.origin);
-    if (!matchedOrigin) return null;    
+    if (!matchedOrigin) return null;
     if (!parsed.pathname.startsWith('/')) return null;
     return `${matchedOrigin}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
@@ -36,6 +37,7 @@ export function resolveSafePostLogoutUri(rawUri: string | null): string | null {
 
 export async function performGlobalSsoLogout(tenantSlug?: string | null): Promise<void> {
   const safeSlug = sanitizeTenantSlug(tenantSlug);
+  clearMockSsoSession();
   clearSessionScope();
 
   if (USE_MOCK_LOGOUT) {

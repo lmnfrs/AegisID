@@ -1,26 +1,43 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button } from '../ui';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import type { AuthErrorKind } from '../../hooks/usePasskeyAuth';
+import {
+  findMockTenant,
+  getDefaultActiveUser,
+  getMockUsersByTenant,
+} from '../../lib/mockOidcData';
+import type { MockUser } from '../../lib/mockOidcData';
+import {
+  isRecoverySessionActive,
+  saveMockSsoSession,
+  setRecoverySessionLock,
+  takePendingAuthorizeUrl,
+} from '../../lib/mockSession';
 import BiometricWaitingBox from './BiometricWaitingBox';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
-
-const SSO_SESSION_KEY = 'aegis_demo_sso_user';
-const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
 const DEFAULT_POST_LOGIN_ROUTE = '/dash/profile';
 
 interface LoginLocationState {
   enrollmentSuccess?: boolean;
   recoverySuccess?: boolean;
   returnToAuthorize?: boolean;
+  tenantMismatchMessage?: string;
 }
 
 export default function PasskeyLoginCard() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { slug } = useParams();
+  const [searchParams] = useSearchParams();
   const locationState = (location.state as LoginLocationState | null) ?? null;
+
+  const effectiveSlug = slug || searchParams.get('tenant') || undefined;
+  const tenant = findMockTenant(effectiveSlug);
+  const tenantUsers = getMockUsersByTenant(effectiveSlug);
+  const defaultUser = getDefaultActiveUser(effectiveSlug);
 
   const {
     status,
@@ -28,13 +45,15 @@ export default function PasskeyLoginCard() {
     errorKind,
     retryAfterSeconds,
     loginWithPasskey,
-  } = usePasskeyAuth();
+  } = usePasskeyAuth(effectiveSlug);
 
+  const [selectedUserId, setSelectedUserId] = useState<string>(defaultUser.id);
   const [devErrorOverride, setDevErrorOverride] = useState<{
     kind: AuthErrorKind;
     message: string;
   } | null>(null);
   const [devCooldown, setDevCooldown] = useState(0);
+  const [recoveryLockOn, setRecoveryLockOn] = useState<boolean>(() => isRecoverySessionActive());
 
   useEffect(() => {
     if (devCooldown <= 0) return;
@@ -44,21 +63,45 @@ export default function PasskeyLoginCard() {
     return () => window.clearInterval(timerId);
   }, [devCooldown]);
 
+  const activeUser: MockUser =
+    tenantUsers.find((u) => u.id === selectedUserId) ?? defaultUser;
+
   const activeCooldown = Math.max(retryAfterSeconds, devCooldown);
   const activeErrorKind = devErrorOverride?.kind ?? errorKind;
   const activeErrorMessage = devErrorOverride?.message ?? errorMessage;
   const isWaiting = status === 'waiting' || status === 'verifying_server';
 
-  const completeLoginRedirect = (signedInUser: string) => {
-    sessionStorage.setItem(SSO_SESSION_KEY, signedInUser);
-
-    const pendingAuthorizeQuery = sessionStorage.getItem(PENDING_AUTHORIZE_KEY);
-    if (pendingAuthorizeQuery) {
-      sessionStorage.removeItem(PENDING_AUTHORIZE_KEY);
-      navigate(`/authorize${pendingAuthorizeQuery}`, { replace: true });
+  const attemptUserSignIn = (user: MockUser) => {
+    if (effectiveSlug && user.tenantSlug !== effectiveSlug) {
+      setDevErrorOverride({
+        kind: 'tenant_mismatch',
+        message: `Account ${user.email} belongs to "${user.tenantSlug}", not "${effectiveSlug}".`,
+      });
+      return;
+    }
+    if (user.status === 'PENDING_ENROLLMENT') {
+      setDevErrorOverride({
+        kind: 'not_activated',
+        message: `Account ${user.email} is PENDING_ENROLLMENT. Complete first-time enrollment via your email magic link before signing in.`,
+      });
+      return;
+    }
+    if (user.disabled) {
+      setDevErrorOverride({
+        kind: 'disabled',
+        message: `Account ${user.email} has been disabled by your Tenant Administrator.`,
+      });
       return;
     }
 
+    saveMockSsoSession(user);
+    setRecoveryLockOn(false);
+
+    const pendingAuthorizeUrl = takePendingAuthorizeUrl();
+    if (pendingAuthorizeUrl) {
+      navigate(pendingAuthorizeUrl, { replace: true });
+      return;
+    }
     navigate(DEFAULT_POST_LOGIN_ROUTE, { replace: true });
   };
 
@@ -66,10 +109,16 @@ export default function PasskeyLoginCard() {
     if (activeCooldown > 0) return;
     setDevErrorOverride(null);
 
-    const result = await loginWithPasskey();
+    const result = await loginWithPasskey(undefined, { tenantSlug: effectiveSlug });
     if (result?.ok) {
-      completeLoginRedirect(result.username);
+      attemptUserSignIn(activeUser);
     }
+  };
+
+  const handleToggleRecoveryFlag = () => {
+    const next = !recoveryLockOn;
+    setRecoverySessionLock(next);
+    setRecoveryLockOn(next);
   };
 
   const isWebAuthnSupported =
@@ -77,6 +126,24 @@ export default function PasskeyLoginCard() {
 
   return (
     <div className="stack">
+      {tenant && (
+        <div
+          style={{
+            padding: 'var(--space-2) var(--space-3)',
+            borderRadius: 'var(--radius)',
+            border: '1px solid var(--border)',
+            background: 'var(--bg)',
+            fontSize: '13px',
+            textAlign: 'center',
+          }}
+        >
+          Organization: <strong>{tenant.name}</strong>{' '}
+          <code style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--fg-muted)' }}>
+            ({tenant.slug})
+          </code>
+        </div>
+      )}
+
       {!isWebAuthnSupported && (
         <Alert variant="error" title="Browser not supported">
           This browser does not support WebAuthn Passkeys, or the page is not served over HTTPS / localhost.
@@ -95,7 +162,13 @@ export default function PasskeyLoginCard() {
         </Alert>
       )}
 
-      {locationState?.returnToAuthorize && (
+      {locationState?.tenantMismatchMessage && (
+        <Alert variant="warning" title="Organization switch required">
+          {locationState.tenantMismatchMessage}
+        </Alert>
+      )}
+
+      {locationState?.returnToAuthorize && !locationState?.tenantMismatchMessage && (
         <Alert variant="info" title="Sign-in required">
           Authenticate with your Passkey to continue authorizing the requesting application.
         </Alert>
@@ -113,6 +186,18 @@ export default function PasskeyLoginCard() {
         </Alert>
       )}
 
+      {activeErrorMessage && activeErrorKind === 'disabled' && (
+        <Alert variant="error" title="Account disabled">
+          {activeErrorMessage}
+        </Alert>
+      )}
+
+      {activeErrorMessage && activeErrorKind === 'tenant_mismatch' && (
+        <Alert variant="error" title="Organization mismatch">
+          {activeErrorMessage}
+        </Alert>
+      )}
+
       {activeErrorMessage && activeErrorKind === 'rate_limited' && (
         <Alert variant="error" title="Too many requests">
           {activeCooldown > 0
@@ -124,6 +209,8 @@ export default function PasskeyLoginCard() {
       {activeErrorMessage &&
         activeErrorKind !== 'cancelled' &&
         activeErrorKind !== 'not_activated' &&
+        activeErrorKind !== 'disabled' &&
+        activeErrorKind !== 'tenant_mismatch' &&
         activeErrorKind !== 'rate_limited' && (
           <Alert variant="error" title="Sign-in failed">
             {activeErrorMessage}
@@ -148,7 +235,6 @@ export default function PasskeyLoginCard() {
         </Button>
       )}
 
-      {/* RecoveryLinkFooter */}
       <div
         style={{
           borderTop: '1px solid var(--border)',
@@ -164,7 +250,6 @@ export default function PasskeyLoginCard() {
         </Link>
       </div>
 
-      {/* Dev-only state tester */}
       {showDev && (
         <div
           style={{
@@ -177,15 +262,41 @@ export default function PasskeyLoginCard() {
             color: 'var(--fg-muted)',
           }}
         >
-          <span style={{ fontWeight: 600 }}>[Dev Only] Simulate states:</span>
+          <span style={{ fontWeight: 600 }}>
+            [Dev Only] Temp test user ({effectiveSlug ?? 'all tenants'}):
+          </span>
+
+          <select
+            className="input"
+            style={{ minHeight: '34px', fontSize: '12px' }}
+            value={activeUser.id}
+            onChange={(e) => {
+              setSelectedUserId(e.target.value);
+              setDevErrorOverride(null);
+            }}
+          >
+            {tenantUsers.map((u) => {
+              const tag = u.disabled
+                ? 'DISABLED'
+                : u.status === 'PENDING_ENROLLMENT'
+                  ? 'PENDING'
+                  : u.role;
+              return (
+                <option key={u.id} value={u.id}>
+                  {u.email} [{tag}] ({u.tenantSlug})
+                </option>
+              );
+            })}
+          </select>
+
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             <button
               type="button"
               className="btn"
               style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
-              onClick={() => completeLoginRedirect('Silverhand1234@gmail.com')}
+              onClick={() => attemptUserSignIn(activeUser)}
             >
-              Simulate SSO Login
+              Simulate Passkey Login
             </button>
             <button
               type="button"
@@ -205,20 +316,6 @@ export default function PasskeyLoginCard() {
               type="button"
               className="btn"
               style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
-              onClick={() =>
-                setDevErrorOverride({
-                  kind: 'not_activated',
-                  message:
-                    'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
-                })
-              }
-            >
-              Not Activated
-            </button>
-            <button
-              type="button"
-              className="btn"
-              style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
               onClick={() => {
                 setDevCooldown(15);
                 setDevErrorOverride({
@@ -228,6 +325,19 @@ export default function PasskeyLoginCard() {
               }}
             >
               429 Limit
+            </button>
+            <button
+              type="button"
+              className="btn"
+              style={{
+                minHeight: '28px',
+                padding: '0 8px',
+                fontSize: '12px',
+                borderColor: recoveryLockOn ? 'var(--warning)' : undefined,
+              }}
+              onClick={handleToggleRecoveryFlag}
+            >
+              Recovery Lock: {recoveryLockOn ? 'ON' : 'OFF'}
             </button>
           </div>
         </div>

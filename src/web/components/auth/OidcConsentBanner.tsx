@@ -1,13 +1,30 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Spinner } from '../ui';
+import {
+  findMockClient,
+  findMockClientById,
+  findMockTenant,
+} from '../../lib/mockOidcData';
+import {
+  clearMockSsoSession,
+  isRecoverySessionActive,
+  readMockSsoSession,
+  recordClientConsent,
+  savePendingAuthorizeUrl,
+  setRecoverySessionLock,
+} from '../../lib/mockSession';
+import type { MockSsoSession } from '../../lib/mockSession';
 
-const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
-
-const SSO_SESSION_KEY = 'aegis_demo_sso_user';
-const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
-
-type AuthorizeState = 'checking_session' | 'consent' | 'approving' | 'approved' | 'denied';
+type AuthorizeViewState =
+  | 'checking_session'
+  | 'recovery_blocked'
+  | 'invalid_request'
+  | 'tenant_mismatch'
+  | 'consent'
+  | 'approving'
+  | 'approved_preview'
+  | 'denied';
 
 interface ScopeDescriptor {
   id: string;
@@ -38,9 +55,7 @@ function parseScopes(rawScope: string): ScopeDescriptor[] {
     .split(/\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
-
   const unique = Array.from(new Set(tokens.length > 0 ? tokens : ['openid', 'profile', 'email']));
-
   return unique.map(
     (scope) =>
       SCOPE_MAP[scope] ?? {
@@ -51,92 +66,233 @@ function parseScopes(rawScope: string): ScopeDescriptor[] {
   );
 }
 
-function generateMockAuthCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(18));
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 export default function OidcConsentBanner() {
   const navigate = useNavigate();
+  const { slug } = useParams();
   const [searchParams] = useSearchParams();
 
   const hasExplicitOidcQuery = searchParams.has('client_id');
-  const clientId = searchParams.get('client_id') || 'sample-rp-web';
-  const appName = searchParams.get('app_name') || (clientId === 'sample-rp-web' ? 'Sample App RP' : clientId);
-  const redirectUri = searchParams.get('redirect_uri') || 'http://localhost:5174/callback';
-  const stateParam = searchParams.get('state') || 'demo_state_token';
-  const codeChallenge = searchParams.get('code_challenge');
+  const rawClientId = searchParams.get('client_id') || 'hust-sis-web';
+  const fallbackClient = findMockClientById(rawClientId);
+  const effectiveTenantSlug =
+    slug || searchParams.get('tenant') || fallbackClient?.tenantSlug || 'hust-soict';
+
+  const tenant = findMockTenant(effectiveTenantSlug);
+  const client = findMockClient(effectiveTenantSlug, rawClientId);
+
+  const appName = client?.name ?? rawClientId;
+  const redirectUri = searchParams.get('redirect_uri') || client?.redirectUris[0] || '';
+  const stateParam = searchParams.get('state') || '';
+  const nonceParam = searchParams.get('nonce') || '';
+  const scopeRaw = searchParams.get('scope') || 'openid profile email';
+  const codeChallenge = searchParams.get('code_challenge') || '';
   const codeChallengeMethod = searchParams.get('code_challenge_method') || 'S256';
-  const requestedScopes = parseScopes(searchParams.get('scope') || 'openid profile email');
+  const promptParam = searchParams.get('prompt') || '';
+  const requestedScopes = parseScopes(scopeRaw);
 
-  const [viewState, setViewState] = useState<AuthorizeState>('checking_session');
-  const [signedInUser, setSignedInUser] = useState<string>('Silverhand1234@gmail.com');
-  const [redirectPreviewUrl, setRedirectPreviewUrl] = useState<string | null>(null);
+  const [viewState, setViewState] = useState<AuthorizeViewState>('checking_session');
+  const [session, setSession] = useState<MockSsoSession | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [issueError, setIssueError] = useState<string | null>(null);
+  const [previewRedirectUrl, setPreviewRedirectUrl] = useState<string | null>(null);
+  const [enableSilentSso, setEnableSilentSso] = useState(true);
 
-  useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      const existingUser = sessionStorage.getItem(SSO_SESSION_KEY);
+  const issueCodeAndRedirect = useCallback(
+    async (activeSession: MockSsoSession, silentPreference: boolean) => {
+      setViewState('approving');
+      setIssueError(null);
 
-      // If an RP sent real OIDC params and the user has no SSO session, save query & redirect to /login
-      if (!existingUser && hasExplicitOidcQuery) {
-        const queryString = searchParams.toString();
-        sessionStorage.setItem(PENDING_AUTHORIZE_KEY, queryString ? `?${queryString}` : '');
-        navigate('/login', { replace: true, state: { returnToAuthorize: true } });
+      try {
+        recordClientConsent(rawClientId, silentPreference);
+
+        const res = await fetch(`/t/${effectiveTenantSlug}/api/v1/mock-oidc/code`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientId: rawClientId,
+            redirectUri,
+            scope: scopeRaw,
+            codeChallenge: codeChallenge || 'standalone-demo-challenge',
+            codeChallengeMethod: 'S256',
+            nonce: nonceParam || 'standalone-demo-nonce',
+            user: {
+              sub: activeSession.userId,
+              name: activeSession.name,
+              email: activeSession.email,
+              role: activeSession.role,
+              tenant: activeSession.tenantSlug,
+            },
+          }),
+        });
+
+        const data = (await res.json().catch(() => null)) as {
+          code?: string;
+          error_description?: string;
+          error?: string;
+        } | null;
+
+        if (!res.ok || !data?.code) {
+          throw new Error(
+            data?.error_description || data?.error || 'Could not issue authorization code.',
+          );
+        }
+
+        const target = new URL(redirectUri);
+        target.searchParams.set('code', data.code);
+        if (stateParam) target.searchParams.set('state', stateParam);
+
+        if (hasExplicitOidcQuery) {
+          window.location.assign(target.toString());
+          return;
+        }
+
+        setPreviewRedirectUrl(target.toString());
+        setViewState('approved_preview');
+      } catch (err: unknown) {
+        setIssueError(err instanceof Error ? err.message : 'Authorization failed.');
+        setViewState('consent');
+      }
+    },
+    [
+      codeChallenge,
+      effectiveTenantSlug,
+      hasExplicitOidcQuery,
+      nonceParam,
+      rawClientId,
+      redirectUri,
+      scopeRaw,
+      stateParam,
+    ],
+  );
+
+  const evaluateSession = useCallback(() => {
+    if (isRecoverySessionActive()) {
+      setViewState('recovery_blocked');
+      return;
+    }
+
+    if (!tenant) {
+      setValidationError(`Unknown tenant "${effectiveTenantSlug}".`);
+      setViewState('invalid_request');
+      return;
+    }
+
+    if (!client) {
+      setValidationError(
+        `Client "${rawClientId}" is not registered under organization "${tenant.slug}".`,
+      );
+      setViewState('invalid_request');
+      return;
+    }
+
+    if (hasExplicitOidcQuery) {
+      if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
+        setValidationError(
+          `redirect_uri "${redirectUri || '(empty)'}" does not match the registered exact callback URI for "${client.clientId}".`,
+        );
+        setViewState('invalid_request');
         return;
       }
-
-      if (existingUser) {
-        setSignedInUser(existingUser);
+      if (!codeChallenge || codeChallengeMethod !== 'S256') {
+        setValidationError('PKCE with code_challenge_method=S256 is required.');
+        setViewState('invalid_request');
+        return;
       }
-      setViewState('consent');
-    }, 650);
+    }
 
+    const currentSession = readMockSsoSession();
+    if (!currentSession) {
+      const queryString = searchParams.toString();
+      const targetAuthorizeUrl = `/t/${effectiveTenantSlug}/authorize${queryString ? `?${queryString}` : ''}`;
+      savePendingAuthorizeUrl(targetAuthorizeUrl);
+      navigate(`/t/${effectiveTenantSlug}/login`, {
+        replace: true,
+        state: { returnToAuthorize: true },
+      });
+      return;
+    }
+
+    setSession(currentSession);
+
+    if (currentSession.tenantSlug !== effectiveTenantSlug) {
+      setViewState('tenant_mismatch');
+      return;
+    }
+
+    const hasPriorSameTenantConsent =
+      currentSession.consentedClients.length > 0 && currentSession.silentSsoEnabled;
+    if (hasExplicitOidcQuery && hasPriorSameTenantConsent && promptParam !== 'consent') {
+      void issueCodeAndRedirect(currentSession, true);
+      return;
+    }
+
+    setViewState('consent');
+  }, [
+    client,
+    codeChallenge,
+    codeChallengeMethod,
+    effectiveTenantSlug,
+    hasExplicitOidcQuery,
+    issueCodeAndRedirect,
+    navigate,
+    promptParam,
+    rawClientId,
+    redirectUri,
+    searchParams,
+    tenant,
+  ]);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(evaluateSession, 350);
     return () => window.clearTimeout(timerId);
-  }, [hasExplicitOidcQuery, navigate, searchParams]);
+  }, [evaluateSession]);
 
-  const handleApprove = () => {
-    setViewState('approving');
-
-    window.setTimeout(() => {
-      const code = generateMockAuthCode();
-      try {
-        const target = new URL(redirectUri);
-        target.searchParams.set('code', code);
-        if (stateParam) target.searchParams.set('state', stateParam);
-        setRedirectPreviewUrl(target.toString());
-      } catch {
-        setRedirectPreviewUrl(`${redirectUri}?code=${code}&state=${encodeURIComponent(stateParam)}`);
-      }
-      setViewState('approved');
-    }, 500);
+  const handleSwitchAccount = () => {
+    const previousTenant = session?.tenantSlug;
+    clearMockSsoSession();
+    const queryString = searchParams.toString();
+    const targetAuthorizeUrl = `/t/${effectiveTenantSlug}/authorize${queryString ? `?${queryString}` : ''}`;
+    savePendingAuthorizeUrl(targetAuthorizeUrl);
+    navigate(`/t/${effectiveTenantSlug}/login`, {
+      replace: true,
+      state: {
+        returnToAuthorize: true,
+        tenantMismatchMessage:
+          previousTenant && previousTenant !== effectiveTenantSlug
+            ? `Signed out of "${previousTenant}". Sign in with a "${effectiveTenantSlug}" account to continue.`
+            : undefined,
+      },
+    });
   };
 
   const handleDeny = () => {
-    try {
+    if (hasExplicitOidcQuery && client && client.redirectUris.includes(redirectUri)) {
       const target = new URL(redirectUri);
       target.searchParams.set('error', 'access_denied');
+      target.searchParams.set('error_description', 'User denied the authorization request');
       if (stateParam) target.searchParams.set('state', stateParam);
-      setRedirectPreviewUrl(target.toString());
-    } catch {
-      setRedirectPreviewUrl(`${redirectUri}?error=access_denied`);
+      window.location.assign(target.toString());
+      return;
     }
     setViewState('denied');
   };
 
-  const handleSwitchAccount = () => {
-    sessionStorage.removeItem(SSO_SESSION_KEY);
-    const queryString = searchParams.toString();
-    if (queryString) {
-      sessionStorage.setItem(PENDING_AUTHORIZE_KEY, `?${queryString}`);
+  const handleDenyTenantMismatch = () => {
+    if (hasExplicitOidcQuery && client && client.redirectUris.includes(redirectUri)) {
+      const target = new URL(redirectUri);
+      target.searchParams.set('error', 'tenant_mismatch');
+      target.searchParams.set(
+        'error_description',
+        `Active session belongs to "${session?.tenantSlug}", not "${effectiveTenantSlug}"`,
+      );
+      if (stateParam) target.searchParams.set('state', stateParam);
+      window.location.assign(target.toString());
+      return;
     }
-    navigate('/login', { replace: true, state: { returnToAuthorize: true } });
+    navigate(`/t/${effectiveTenantSlug}/login`, { replace: true });
   };
 
-  if (viewState === 'checking_session') {
+  if (viewState === 'checking_session' || viewState === 'approving') {
     return (
       <div
         role="status"
@@ -146,20 +302,97 @@ export default function OidcConsentBanner() {
       >
         <Spinner size="lg" />
         <div>
-          <div style={{ fontWeight: 600 }}>Checking active SSO session...</div>
+          <div style={{ fontWeight: 600 }}>
+            {viewState === 'approving'
+              ? `Authorizing ${appName} via SSO...`
+              : 'Checking active SSO session...'}
+          </div>
           <div style={{ fontSize: '13px', color: 'var(--fg-muted)', marginTop: 'var(--space-1)' }}>
-            Verifying your identity before redirecting to {appName}.
+            {viewState === 'approving'
+              ? 'Issuing single-use authorization code and redirecting back.'
+              : `Verifying organization scope (${effectiveTenantSlug}).`}
           </div>
         </div>
       </div>
     );
   }
 
-  if (viewState === 'approved') {
+  if (viewState === 'recovery_blocked') {
+    return (
+      <div className="stack">
+        <Alert variant="warning" title="Recovery session isolation enforced">
+          Your current session is restricted to account recovery. OIDC authorization and SSO access to{' '}
+          <b>{appName}</b> are blocked until you register a new Passkey and sign in again.
+        </Alert>
+
+        <Button
+          type="button"
+          variant="primary"
+          isBlock
+          onClick={() => navigate('/recovery', { replace: true })}
+        >
+          Return to Account Recovery
+        </Button>
+
+        <Button
+          type="button"
+          variant="secondary"
+          isBlock
+          onClick={() => {
+            setRecoverySessionLock(false);
+            setViewState('checking_session');
+            window.setTimeout(evaluateSession, 200);
+          }}
+        >
+          [Dev] Clear Mock Recovery Lock
+        </Button>
+      </div>
+    );
+  }
+
+  if (viewState === 'invalid_request') {
+    return (
+      <div className="stack">
+        <Alert variant="error" title="Invalid OIDC authorization request">
+          {validationError}
+        </Alert>
+        <p style={{ fontSize: '13px', color: 'var(--fg-muted)', margin: 0, textAlign: 'center' }}>
+          For security, AegisID refuses to redirect to an unregistered or mismatched callback URI.
+        </p>
+        <div style={{ textAlign: 'center', fontSize: '14px' }}>
+          <Link to="/" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+            Back to AegisID Home
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (viewState === 'tenant_mismatch' && session) {
+    return (
+      <div className="stack">
+        <Alert variant="error" title="Cross-tenant access blocked">
+          You are currently signed in as <b>{session.email}</b> under organization{' '}
+          <code>{session.tenantSlug}</code>. That session cannot authorize <b>{appName}</b> belonging to{' '}
+          <code>{effectiveTenantSlug}</code>.
+        </Alert>
+
+        <Button type="button" variant="primary" isBlock onClick={handleSwitchAccount}>
+          Sign in with a {effectiveTenantSlug} account
+        </Button>
+
+        <Button type="button" variant="secondary" isBlock onClick={handleDenyTenantMismatch}>
+          Cancel &amp; return to {appName}
+        </Button>
+      </div>
+    );
+  }
+
+  if (viewState === 'approved_preview') {
     return (
       <div className="stack">
         <Alert variant="success" title="Authorization approved">
-          Authorization code issued for <b>{appName}</b>.
+          Single-use authorization code issued for <b>{appName}</b>.
         </Alert>
 
         <div
@@ -174,24 +407,8 @@ export default function OidcConsentBanner() {
             color: 'var(--fg-muted)',
           }}
         >
-          <div style={{ fontWeight: 600, color: 'var(--fg)', marginBottom: 'var(--space-1)' }}>
-            Redirect target:
-          </div>
-          {redirectPreviewUrl}
+          {previewRedirectUrl}
         </div>
-
-        <Button
-          type="button"
-          variant="primary"
-          isBlock
-          onClick={() => {
-            if (redirectPreviewUrl) {
-              window.location.assign(redirectPreviewUrl);
-            }
-          }}
-        >
-          Continue to {appName}
-        </Button>
 
         <Button type="button" variant="secondary" isBlock onClick={() => setViewState('consent')}>
           Back to consent screen
@@ -206,25 +423,21 @@ export default function OidcConsentBanner() {
         <Alert variant="warning" title="Authorization cancelled">
           You chose not to share your account information with <b>{appName}</b>. No authorization code was issued.
         </Alert>
-
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <Button type="button" variant="secondary" isBlock onClick={() => setViewState('consent')}>
-            Review request again
-          </Button>
-        </div>
-
-        <div style={{ textAlign: 'center', fontSize: '14px' }}>
-          <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600 }}>
-            Return to sign in
-          </Link>
-        </div>
+        <Button type="button" variant="secondary" isBlock onClick={() => setViewState('consent')}>
+          Review request again
+        </Button>
       </div>
     );
   }
 
   return (
     <div className="stack">
-      {/* RpAppIdentityHeader */}
+      {issueError && (
+        <Alert variant="error" title="Authorization failed">
+          {issueError}
+        </Alert>
+      )}
+
       <div
         style={{
           display: 'flex',
@@ -256,8 +469,8 @@ export default function OidcConsentBanner() {
           style={{
             padding: '6px 10px',
             borderRadius: 'var(--radius)',
-            background: 'var(--accent)',
-            color: 'var(--btn-f)',
+            background: client?.brandColor ?? 'var(--accent)',
+            color: '#ffffff',
             fontSize: '13px',
             fontWeight: 700,
           }}
@@ -268,12 +481,14 @@ export default function OidcConsentBanner() {
 
       <div style={{ textAlign: 'center' }}>
         <h3 style={{ fontSize: '17px' }}>{appName} wants to access your account</h3>
-        <p style={{ color: 'var(--fg-muted)', fontSize: '13px', margin: 'var(--space-1) 0 0' }}>
-          Signed in as <strong style={{ color: 'var(--fg)' }}>{signedInUser}</strong>
-        </p>
+        {session && (
+          <p style={{ color: 'var(--fg-muted)', fontSize: '13px', margin: 'var(--space-1) 0 0' }}>
+            Signed in as <strong style={{ color: 'var(--fg)' }}>{session.email}</strong> (
+            <code style={{ fontFamily: 'var(--mono)' }}>{session.tenantSlug}</code>)
+          </p>
+        )}
       </div>
 
-      {/* RequestedScopeList */}
       <div
         style={{
           border: '1px solid var(--border)',
@@ -343,6 +558,24 @@ export default function OidcConsentBanner() {
         </ul>
       </div>
 
+      <label
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--space-2)',
+          fontSize: '13px',
+          color: 'var(--fg-muted)',
+          cursor: 'pointer',
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={enableSilentSso}
+          onChange={(e) => setEnableSilentSso(e.target.checked)}
+        />
+        <span>Auto-approve other trusted apps in {effectiveTenantSlug} during this SSO session</span>
+      </label>
+
       <div
         style={{
           fontSize: '12px',
@@ -351,29 +584,25 @@ export default function OidcConsentBanner() {
           wordBreak: 'break-all',
         }}
       >
-        You will be redirected to <code style={{ fontFamily: 'var(--mono)' }}>{redirectUri}</code>
-        {codeChallenge ? ` (PKCE ${codeChallengeMethod})` : ''}.
+        Redirect target: <code style={{ fontFamily: 'var(--mono)' }}>{redirectUri}</code>
+        {codeChallenge ? ` (PKCE ${codeChallengeMethod})` : ''}
       </div>
 
-      {/* ApproveRedirectBtn */}
       <div className="stack" style={{ gap: 'var(--space-2)' }}>
         <Button
           type="button"
           variant="primary"
           isBlock
-          isLoading={viewState === 'approving'}
-          onClick={handleApprove}
+          onClick={() => {
+            if (session) {
+              void issueCodeAndRedirect(session, enableSilentSso);
+            }
+          }}
         >
-          {viewState === 'approving' ? 'Redirecting...' : 'Allow'}
+          Allow
         </Button>
 
-        <Button
-          type="button"
-          variant="secondary"
-          isBlock
-          disabled={viewState === 'approving'}
-          onClick={handleDeny}
-        >
+        <Button type="button" variant="secondary" isBlock onClick={handleDeny}>
           Cancel
         </Button>
       </div>
@@ -395,27 +624,6 @@ export default function OidcConsentBanner() {
           Use a different account
         </button>
       </div>
-
-      {showDev && (
-        <div
-          style={{
-            borderTop: '1px dashed var(--border)',
-            paddingTop: 'var(--space-3)',
-            display: 'flex',
-            justifyContent: 'center',
-            gap: 'var(--space-2)',
-          }}
-        >
-          <button
-            type="button"
-            className="btn"
-            style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
-            onClick={() => setViewState('checking_session')}
-          >
-            [Dev] Replay Silent Check
-          </button>
-        </div>
-      )}
     </div>
   );
 }

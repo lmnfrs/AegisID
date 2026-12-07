@@ -3,6 +3,7 @@ import { devEmail } from "./dev/email";
 import { auth } from "./dev/webauthn";
 import { devTenants } from "./dev/tenants";
 import { devToken } from "./dev/token";
+import { devMockOidcApi, devMockOidcWellKnown } from "./dev/mockOidc";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -24,6 +25,8 @@ const showDev =
 
 if (showDev) t.route("/api/v1/email", devEmail);
 if (showDev) t.route("/api/v1/auth", auth);
+if (showDev) t.route("/.well-known", devMockOidcWellKnown);
+if (showDev) t.route("/api/v1/mock-oidc", devMockOidcApi);
 
 if (showDev) app.route("/api/v1/dev/tenants", devTenants);
 if (showDev) app.route("/api/v1/dev/token", devToken);

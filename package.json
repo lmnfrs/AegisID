@@ -6,6 +6,11 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "vite",
+    "dev:sis": "vite --config mock-rp/vite.config.ts --mode hust-sis --port 5174 --strictPort",
+    "dev:lms": "vite --config mock-rp/vite.config.ts --mode hust-lms --port 5175 --strictPort",
+    "dev:hr": "vite --config mock-rp/vite.config.ts --mode novacorp-hr --port 5176 --strictPort",
+    "dev:rps": "node scripts/dev-all.mjs --rps-only",
+    "dev:all": "node scripts/dev-all.mjs",
     "build": "tsc -b && vite build",
     "cf-typegen": "wrangler types",
     "lint": "oxlint",
