@@ -108,7 +108,13 @@ export async function destroySession(
   clearLegacyCookies(c);
 }
 
-export type SessionInfo = { tenantId: string; userId: string; username: string; role: Role };
+export type SessionInfo = {
+  tenantId: string;
+  userId: string;
+  username: string;
+  role: Role;
+  idHash: Uint8Array<ArrayBuffer>;
+};
 
 declare module "hono" {
   interface ContextVariableMap {
@@ -139,8 +145,8 @@ export const requireSession: MiddlewareHandler<{ Bindings: Env }, any> = async (
   const session = await getSession(c, tenantId);
   if (!session) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
 
-  const { userId, username, role } = session;
-  c.set("session", { tenantId, userId, username, role });
+  const { userId, username, role, idHash } = session;
+  c.set("session", { tenantId, userId, username, role, idHash });
   await next();
 };
 

@@ -26,8 +26,9 @@ import type {
 // Signed-in passkey management. Mounted under the `dash` router, so requireSession has already
 // run: every query below is scoped to c.get("session") tenant and user, never to request input.
 //
-// Adding a passkey needs a fresh assertion from an existing passkey of the same user (step-up),
-// so a stolen session cookie alone cannot plant a persistent credential. Revoking never removes
+// Adding a passkey needs a step-up: an assertion from an existing passkey of the same user opens a
+// 5 minute window on the session (reauth/verify), so a stolen session cookie alone cannot plant a
+// persistent credential. Revoking never removes
 // the user's last passkey.
 export const passkeys = new Hono<{ Bindings: Env }>();
 
@@ -133,6 +134,19 @@ passkeys.delete("/passkeys/:id", authRateLimit, async (c) => {
   }
 });
 
+const STEPUP_TTL_MS = 5 * 60 * 1000;
+
+// True while the session's step-up window is open (set by reauth/verify, never by the client).
+async function stepUpOpen(db: D1Database, tenantId: string, idHash: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 AS open FROM sessions WHERE id_hash = ? AND tenant_id = ? AND stepup_until > ?")
+    .bind(idHash, tenantId, Date.now())
+    .first();
+  return !!row;
+}
+
+const STEPUP_REQUIRED = { ok: false, error: "Confirm with an existing passkey first" } as const;
+
 // Step 1 of adding a passkey: challenge restricted to the user's existing passkeys.
 passkeys.post("/passkeys/reauth/options", authRateLimit, async (c) => {
   const { tenantId, userId } = c.get("session");
@@ -150,19 +164,16 @@ passkeys.post("/passkeys/reauth/options", authRateLimit, async (c) => {
   }
 });
 
-// Step 2: verify the assertion, then issue registration options. The assertion is consumed here,
-// so each registration needs its own fresh user verification.
-passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
-  const { tenantId, userId, username } = c.get("session");
+// Step 2: verify the assertion and open a 5 minute step-up window on this session. The window is
+// stored on the session row, so logout or session expiry closes it. It is not consumed by one add.
+passkeys.post("/passkeys/reauth/verify", authRateLimit, async (c) => {
+  const { tenantId, userId, idHash } = c.get("session");
   const body = await readBody(c.req.raw);
-  const reauth = isObject(body.reauth) ? body.reauth : null;
-  if (!reauth || !isObject(reauth.response)) {
-    return c.json({ ok: false, error: "reauth is required" }, 400, NO_STORE);
-  }
-  const response = reauth.response as unknown as AuthenticationResponseJSON;
+  if (!isObject(body.response)) return c.json({ ok: false, error: "response is required" }, 400, NO_STORE);
+  const response = body.response as unknown as AuthenticationResponseJSON;
 
   try {
-    const stored = await takeChallenge(c.env.DB, reauth.challengeId, tenantId, "login");
+    const stored = await takeChallenge(c.env.DB, body.challengeId, tenantId, "login");
     if (!stored || stored.userId !== userId) {
       return c.json({ ok: false, error: "Unknown, expired or already used challenge" }, 400, NO_STORE);
     }
@@ -183,10 +194,28 @@ passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
     if (!verified?.verified) {
       return c.json({ ok: false, error: "Reauthentication failed" }, 403, NO_STORE);
     }
-    await c.env.DB
-      .prepare("UPDATE credentials SET counter = ?, last_used_at = ? WHERE tenant_id = ? AND id = ?")
-      .bind(verified.authenticationInfo.newCounter, Date.now(), tenantId, known.credential.id)
-      .run();
+
+    const now = Date.now();
+    const expiresAt = now + STEPUP_TTL_MS;
+    await c.env.DB.batch([
+      c.env.DB
+        .prepare("UPDATE credentials SET counter = ?, last_used_at = ? WHERE tenant_id = ? AND id = ?")
+        .bind(verified.authenticationInfo.newCounter, now, tenantId, known.credential.id),
+      c.env.DB
+        .prepare("UPDATE sessions SET stepup_until = ? WHERE id_hash = ? AND tenant_id = ?")
+        .bind(expiresAt, idHash, tenantId),
+    ]);
+    return c.json({ ok: true, expiresAt }, 200, NO_STORE);
+  } catch (error) {
+    return serverError(c, "dash passkey reauth verify failed", error);
+  }
+});
+
+// Step 3: registration options, only while the step-up window is open.
+passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
+  const { tenantId, userId, username, idHash } = c.get("session");
+  try {
+    if (!(await stepUpOpen(c.env.DB, tenantId, idHash))) return c.json(STEPUP_REQUIRED, 403, NO_STORE);
 
     const handle = await c.env.DB
       .prepare("SELECT user_handle FROM users WHERE tenant_id = ? AND id = ?")
@@ -212,7 +241,7 @@ passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
 });
 
 passkeys.post("/passkeys/register/verify", authRateLimit, async (c) => {
-  const { tenantId, userId } = c.get("session");
+  const { tenantId, userId, idHash } = c.get("session");
   const body = await readBody(c.req.raw);
   const nickname = parseNickname(body.nickname);
   if (!nickname) {
@@ -222,6 +251,7 @@ passkeys.post("/passkeys/register/verify", authRateLimit, async (c) => {
   const response = body.response as unknown as RegistrationResponseJSON;
 
   try {
+    if (!(await stepUpOpen(c.env.DB, tenantId, idHash))) return c.json(STEPUP_REQUIRED, 403, NO_STORE);
     const stored = await takeChallenge(c.env.DB, body.challengeId, tenantId, "register");
     if (!stored || stored.userId !== userId) {
       return c.json({ ok: false, error: "Unknown, expired or already used challenge" }, 400, NO_STORE);
