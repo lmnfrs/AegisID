@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { PasskeyItem } from '../../context/mock/PortalContext';
+import type { PasskeyItem } from '../../lib/passkeys';
 import { ICONS } from '../../lib/icons';
 
 interface RevokeConfirmDialogProps {
@@ -37,7 +37,7 @@ export default function RevokeConfirmDialog({
 
         <div className="stack">
           <p style={{ margin: 0, fontSize: '14px' }}>
-            Are you sure you want to revoke the passkey <b>{passkey.nickname}</b> ({passkey.deviceInfo})?
+            Are you sure you want to revoke the passkey <b>{passkey.nickname}</b>?
           </p>
 
           <div className="alert alert--error" style={{ fontSize: '13px' }}>

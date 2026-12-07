@@ -1,64 +1,65 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import { ICONS } from '../../lib/icons';
-import { usePortal } from '../../context/mock/PortalContext';
+import { registerPasskey } from '../../lib/passkeys';
+import type { RegisterPhase, ServerPasskey } from '../../lib/passkeys';
 
 interface AddPasskeyModalProps {
   isOpen: boolean;
+  slug: string;
   onClose: () => void;
-  onAdded: (nickname: string, deviceInfo: string) => void;
+  onAdded: (passkey: ServerPasskey) => void;
 }
 
-function detectDeviceInfo(): { suggestedName: string; deviceInfo: string } {
+function suggestName(): string {
   const ua = navigator.userAgent;
-  const browser = ua.includes('Edg')
-    ? 'Edge'
-    : ua.includes('Chrome')
-      ? 'Chrome'
-      : ua.includes('Safari')
-        ? 'Safari'
-        : ua.includes('Firefox')
-          ? 'Firefox'
-          : 'Browser';
-
-  if (ua.includes('iPhone')) return { suggestedName: 'My iPhone', deviceInfo: `iPhone (${browser})` };
-  if (ua.includes('Android')) return { suggestedName: 'My Android Phone', deviceInfo: `Android (${browser})` };
-  if (ua.includes('Mac OS')) return { suggestedName: 'MacBook', deviceInfo: `macOS (${browser})` };
-  if (ua.includes('Windows')) return { suggestedName: 'Windows PC', deviceInfo: `Windows PC (${browser})` };
-  return { suggestedName: 'My Device', deviceInfo: `Web Browser (${browser})` };
+  if (ua.includes('iPhone')) return 'My iPhone';
+  if (ua.includes('Android')) return 'My Android Phone';
+  if (ua.includes('Mac OS')) return 'MacBook';
+  if (ua.includes('Windows')) return 'Windows PC';
+  return 'My Device';
 }
 
-export default function AddPasskeyModal({ isOpen, onClose, onAdded }: AddPasskeyModalProps) {
-  const { user, currentTenant } = usePortal();
-  const { status, errorMessage, registerNewPasskey, resetStatus } = usePasskeyAuth(currentTenant.slug);
+const PHASE_TEXT: Record<RegisterPhase, string> = {
+  reauth: 'Confirm it is you with one of your existing passkeys...',
+  create: 'Waiting for fingerprint / face or PIN verification on this device...',
+  saving: 'Saving passkey...',
+};
+
+export default function AddPasskeyModal({ isOpen, slug, onClose, onAdded }: AddPasskeyModalProps) {
   const [nickname, setNickname] = useState('');
-  const [deviceInfo, setDeviceInfo] = useState('');
+  const [phase, setPhase] = useState<RegisterPhase | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      const detected = detectDeviceInfo();
-      setNickname(detected.suggestedName);
-      setDeviceInfo(detected.deviceInfo);
-      resetStatus();
+      setNickname(suggestName());
+      setPhase(null);
+      setDone(null);
+      setErrorMessage(null);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const isBusy = status === 'waiting' || status === 'verifying_server';
+  const isBusy = phase !== null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const cleanName = nickname.trim() || 'Backup Passkey';
-    const isSuccess = await registerNewPasskey(cleanName, {
-      tenantSlug: currentTenant.slug,
-      username: user.email,
-      displayName: user.displayName,
-    });
-    if (isSuccess) {
-      onAdded(cleanName, deviceInfo);
+    if (isBusy) return;
+    const cleanName = nickname.trim();
+    if (!cleanName) return;
+    setErrorMessage(null);
+    try {
+      const saved = await registerPasskey(slug, cleanName, setPhase);
+      onAdded(saved);
+      setDone(saved.nickname?.trim() || cleanName);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add the passkey.');
+    } finally {
+      setPhase(null);
     }
   };
 
@@ -88,14 +89,14 @@ export default function AddPasskeyModal({ isOpen, onClose, onAdded }: AddPasskey
           </button>
         </div>
 
-        {status === 'success' ? (
+        {done !== null ? (
           <div className="stack">
             <div className="alert alert--success" style={{ fontSize: '14px' }}>
               <FontAwesomeIcon icon={ICONS.check} style={{ marginTop: '3px' }} />
               <div>
                 <div className="alert__title">Passkey added successfully</div>
                 <div>
-                  The device <b>{nickname.trim() || 'Backup Passkey'}</b> has been added to your account.
+                  The device <b>{done}</b> has been added to your account.
                 </div>
               </div>
             </div>
@@ -126,16 +127,14 @@ export default function AddPasskeyModal({ isOpen, onClose, onAdded }: AddPasskey
                 disabled={isBusy}
                 required
               />
-              <span className="field__hint">Detected device: {deviceInfo}</span>
+              <span className="field__hint">You will first confirm with an existing passkey, then create the new one.</span>
             </div>
 
             {isBusy && (
               <div className="alert alert--info" style={{ fontSize: '13px', alignItems: 'center' }}>
                 <span className="spinner" />
                 <span>
-                  {status === 'waiting'
-                    ? 'Waiting for fingerprint / face or PIN verification on your device...'
-                    : 'Saving Passkey information to the system...'}
+                  {phase ? PHASE_TEXT[phase] : ''}
                 </span>
               </div>
             )}

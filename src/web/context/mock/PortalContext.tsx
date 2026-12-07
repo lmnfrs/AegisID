@@ -1,20 +1,11 @@
 // MOCK DATA: this store is seeded with fake tenants, users and activity, and its roles are not
 // checked by the server. Do not use it as an authorization source. Replace it with API-backed state.
 import { createContext, useContext, useMemo, useState } from 'react';
+import { useSessionMe } from '../sessionMe';
 import type { ReactNode } from 'react';
 
 export type AccountStatus = 'ACTIVE' | 'PENDING_ENROLLMENT';
 export type TenantRole = 'USER' | 'ADMIN';
-
-export interface PasskeyItem {
-  id: string;
-  nickname: string;
-  deviceInfo: string;
-  type: 'platform' | 'cross-platform';
-  createdAt: string;
-  lastUsedAt: string;
-  revoked?: boolean;
-}
 
 export interface ActivityItem {
   id: string;
@@ -34,16 +25,6 @@ export interface TenantData {
   description: string;
   status: 'Active' | 'Suspended';
   role: TenantRole;
-  lastSession: {
-    serviceDomain: string;
-    serviceName: string;
-    location: string;
-    time: string;
-    passkeyId?: string;
-    passkeyName: string;
-    passkeyDevice: string;
-  };
-  passkeys: PasskeyItem[];
   totp: {
     appName: string;
     connectedAt: string;
@@ -64,10 +45,7 @@ interface PortalContextValue {
   tenants: TenantData[];
   currentTenant: TenantData;
   switchTenant: (tenantId: string) => void;
-  addPasskey: (nickname: string, deviceInfo: string) => void;
-  deletePasskey: (passkeyId: string) => void;
   resetTotpTimestamp: () => void;
-  renamePasskey: (passkeyId: string, nextNickname: string) => void;
 }
 
 const INITIAL_USER: PortalUser = {
@@ -86,16 +64,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'School of Information & Communication Technology — SIS & LMS SSO Hub',
     status: 'Active',
     role: 'ADMIN',
-    lastSession: {
-      passkeyId: 'pk_hust_1',
-      serviceDomain: 'localhost:5174',
-      serviceName: 'HUST SIS Portal (hust-sis-web)',
-      location: 'Hanoi, Vietnam',
-      time: '4 December at 17:07',
-      passkeyName: 'Work Laptop',
-      passkeyDevice: 'Windows PC (Edge)',
-    },
-    passkeys: [],
     totp: {
       appName: 'Google Authenticator',
       connectedAt: '10:05 October 12',
@@ -150,16 +118,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'Independent Enterprise Tenant — HR Workspace & Internal Wiki',
     status: 'Active',
     role: 'ADMIN',
-    lastSession: {
-      passkeyId: 'pk_nova_1',
-      serviceDomain: 'localhost:5176',
-      serviceName: 'NovaCorp HR Workspace (novacorp-hr-web)',
-      location: 'Hanoi, Vietnam',
-      time: '4 December at 16:12',
-      passkeyName: 'MacBook Pro',
-      passkeyDevice: 'macOS (Safari)',
-    },
-    passkeys: [],
     totp: {
       appName: 'Microsoft Authenticator',
       connectedAt: '09:15 October 10',
@@ -194,16 +152,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'Standard Member Portal (Use to test 1-Passkey warning & 403 Admin Guard)',
     status: 'Active',
     role: 'USER',
-    lastSession: {
-      passkeyId: 'pk_alumni_1',
-      serviceDomain: 'alumni.soict.hust.local',
-      serviceName: 'SoICT Alumni Directory',
-      location: 'Hanoi, Vietnam',
-      time: '1 November at 19:30',
-      passkeyName: 'My Phone',
-      passkeyDevice: 'iPhone 16 Pro Max',
-    },
-    passkeys: [],
     totp: {
       appName: 'Google Authenticator',
       connectedAt: '19:30 October 27',
@@ -236,6 +184,11 @@ const INITIAL_TENANTS: TenantData[] = [
 const PortalContext = createContext<PortalContextValue | null>(null);
 
 export function PortalProvider({ children }: { children: ReactNode }) {
+  const me = useSessionMe();
+  return <ScopedPortalProvider key={JSON.stringify([me.tenantSlug, me.tenantId, me.userId])}>{children}</ScopedPortalProvider>;
+}
+
+function ScopedPortalProvider({ children }: { children: ReactNode }) {
   const [user] = useState<PortalUser>(INITIAL_USER);
   const [tenants, setTenants] = useState<TenantData[]>(INITIAL_TENANTS);
   const [currentTenantId, setCurrentTenantId] = useState<string>(INITIAL_TENANTS[0].id);
@@ -247,85 +200,6 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   const switchTenant = (tenantId: string) => {
     setCurrentTenantId(tenantId);
-  };
-
-  const addPasskey = (nickname: string, deviceInfo: string) => {
-    const now = new Date();
-    const formattedTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-    const newItem: PasskeyItem = {
-      id: `pk_${Date.now()}`,
-      nickname,
-      deviceInfo,
-      type: 'platform',
-      createdAt: formattedTime,
-      lastUsedAt: 'Just now',
-    };
-    const newActivity: ActivityItem = {
-      id: `act_${Date.now()}`,
-      title: `Passkey added · ${nickname}`,
-      device: deviceInfo,
-      location: 'Hanoi, Vietnam',
-      timestamp: formattedTime,
-      isoDate: now.toISOString().slice(0, 10),
-      category: 'PASSKEY',
-      status: 'SUCCESS',
-    };
-
-    setTenants((prev) =>
-      prev.map((t) =>
-        t.id === currentTenantId
-          ? { ...t, passkeys: [...t.passkeys, newItem], activities: [newActivity, ...t.activities] }
-          : t
-      )
-    );
-  };
-
-  const deletePasskey = (passkeyId: string) => {
-    setTenants((prev) =>
-      prev.map((t) => {
-        if (t.id !== currentTenantId) return t;
-        // Prevent deleting the last remaining passkey
-        if (t.passkeys.length <= 1) return t;
-        const target = t.passkeys.find((p) => p.id === passkeyId);
-        const now = new Date();
-        const formattedTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-        const revokeLog: ActivityItem = {
-          id: `act_${Date.now()}`,
-          title: `Passkey revoked · ${target?.nickname ?? 'Device'}`,
-          device: target?.deviceInfo ?? 'Browser',
-          location: 'Hanoi, Vietnam',
-          timestamp: formattedTime,
-          isoDate: now.toISOString().slice(0, 10),
-          category: 'PASSKEY',
-          status: 'SUCCESS',
-        };
-        return {
-          ...t,
-          passkeys: t.passkeys.filter((p) => p.id !== passkeyId),
-          activities: [revokeLog, ...t.activities],
-        };
-      })
-    );
-  };
-
-  const renamePasskey = (passkeyId: string, nextNickname: string) => {
-    const trimmed = nextNickname.trim();
-    if (!trimmed) return;
-    setTenants((prev) =>
-      prev.map((t) => {
-        if (t.id !== currentTenantId) return t;
-        return {
-          ...t,
-          passkeys: t.passkeys.map((p) =>
-            p.id === passkeyId ? { ...p, nickname: trimmed } : p
-          ),
-          lastSession:
-            t.lastSession.passkeyId === passkeyId
-              ? { ...t.lastSession, passkeyName: trimmed }
-              : t.lastSession,
-        };
-      })
-    );
   };
 
   const resetTotpTimestamp = () => {
@@ -363,10 +237,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         tenants,
         currentTenant,
         switchTenant,
-        addPasskey,
-        deletePasskey,
         resetTotpTimestamp,
-        renamePasskey,
       }}
     >
       {children}

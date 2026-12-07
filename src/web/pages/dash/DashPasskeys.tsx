@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/mock/PortalContext';
-import type { PasskeyItem } from '../../context/mock/PortalContext';
+import { useSessionMe } from '../../context/sessionMe';
+import { usePasskeys } from '../../hooks/usePasskeys';
+import type { PasskeyItem } from '../../lib/passkeys';
 import AddPasskeyModal from '../../components/dash/AddPasskeyModal';
 import RevokeConfirmDialog from '../../components/dash/RevokeConfirmDialog';
 import { ICONS } from '../../lib/icons';
 
 export default function DashPasskeys() {
-  const { currentTenant, addPasskey, deletePasskey, renamePasskey } = usePortal();
-  const { passkeys } = currentTenant;
+  const me = useSessionMe();
+  const { items: passkeys, status, reload, rename, revoke, added } = usePasskeys(me.tenantSlug, me.tenantId, me.userId);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<PasskeyItem | null>(null);
@@ -25,28 +28,65 @@ export default function DashPasskeys() {
     setDraftNickname(item.nickname);
   };
 
-  const handleSaveRename = (e: FormEvent, passkeyId: string) => {
+  const handleSaveRename = async (e: FormEvent, passkeyId: string) => {
     e.preventDefault();
-    if (!draftNickname.trim()) return;
-    // TODO: Call PATCH /t/:slug/api/v1/dash/passkeys/:id once the backend is ready
-    renamePasskey(passkeyId, draftNickname);
-    setEditingId(null);
+    if (!draftNickname.trim() || busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await rename(passkeyId, draftNickname.trim());
+      setEditingId(null);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not rename the passkey.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleConfirmRevoke = (passkeyId: string) => {
-    // TODO: Call DELETE /t/:slug/api/v1/dash/passkeys/:id once the backend is ready
-    deletePasskey(passkeyId);
-    setRevokeTarget(null);
+  const handleConfirmRevoke = async (passkeyId: string) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await revoke(passkeyId);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not delete the passkey.');
+    } finally {
+      setBusy(false);
+      setRevokeTarget(null);
+    }
   };
 
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Passkey Manager</h1>
-        <p>Manage the devices you use to sign in without a password in {currentTenant.name}.</p>
+        <p>Manage the devices you use to sign in without a password in {me.tenantName}.</p>
       </div>
 
-      {passkeys.length === 1 && (
+      {actionError && (
+        <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+          {actionError}
+        </div>
+      )}
+
+      {status === 'loading' && (
+        <div className="alert alert--info" role="status" style={{ fontSize: '13px', alignItems: 'center' }}>
+          <span className="spinner" />
+          <span>Loading your passkeys...</span>
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="alert alert--error" role="alert" style={{ fontSize: '13px', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Could not load your passkeys.</span>
+          <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => void reload()}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {status === 'ready' && passkeys.length === 1 && (
         <div className="passkey-banner" role="status">
           <FontAwesomeIcon icon={ICONS.warning} style={{ marginTop: '3px', flexShrink: 0 }} />
           <div>
@@ -61,14 +101,13 @@ export default function DashPasskeys() {
       {/* Passkey List */}
       <div className="stack" style={{ gap: 'var(--space-3)' }}>
         {passkeys.map((item) => {
-          const isDesktop = /pc|laptop|windows|mac/i.test(item.deviceInfo);
           const isEditing = editingId === item.id;
 
           return (
             <div key={item.id} className="passkey-card">
               <div className="passkey-card__left">
                 <div className="passkey-card__icon" aria-hidden="true">
-                  <FontAwesomeIcon icon={isDesktop ? ICONS.laptop : ICONS.mobile} />
+                  <FontAwesomeIcon icon={ICONS.passkey} />
                 </div>
 
                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -121,7 +160,7 @@ export default function DashPasskeys() {
                   )}
 
                   <div className="passkey-card__meta">
-                    {item.deviceInfo} &bull; {item.type === 'platform' ? 'Platform' : 'Cross-platform'} &bull; Last used: {item.lastUsedAt}
+                    {item.type !== 'unknown' && <>{item.type === 'platform' ? 'Platform' : 'Cross-platform'} &bull; </>}Added: {item.createdAt} &bull; Last used: {item.lastUsedAt}
                   </div>
                 </div>
               </div>
@@ -129,7 +168,7 @@ export default function DashPasskeys() {
               <button
                 type="button"
                 className="btn btn--danger"
-                disabled={isOnlyOnePasskey}
+                disabled={isOnlyOnePasskey || busy}
                 title={
                   isOnlyOnePasskey
                     ? 'Cannot delete the only passkey. Add another device first.'
@@ -146,7 +185,7 @@ export default function DashPasskeys() {
       </div>
 
       <div className="passkey-footer-actions">
-        <button type="button" className="link-btn" onClick={() => setIsAddOpen(true)}>
+        <button type="button" className="link-btn" disabled={status !== 'ready'} onClick={() => setIsAddOpen(true)}>
           <FontAwesomeIcon icon={ICONS.add} />
           <span>Add a new Passkey</span>
         </button>
@@ -176,7 +215,8 @@ export default function DashPasskeys() {
       <AddPasskeyModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onAdded={(nickname, deviceInfo) => addPasskey(nickname, deviceInfo)}
+        slug={me.tenantSlug}
+        onAdded={added}
       />
 
       <RevokeConfirmDialog
