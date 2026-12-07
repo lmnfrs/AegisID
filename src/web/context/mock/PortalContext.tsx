@@ -25,10 +25,6 @@ export interface TenantData {
   description: string;
   status: 'Active' | 'Suspended';
   role: TenantRole;
-  totp: {
-    appName: string;
-    connectedAt: string;
-  };
   activities: ActivityItem[];
 }
 
@@ -45,7 +41,6 @@ interface PortalContextValue {
   tenants: TenantData[];
   currentTenant: TenantData;
   switchTenant: (tenantId: string) => void;
-  resetTotpTimestamp: () => void;
 }
 
 const INITIAL_USER: PortalUser = {
@@ -64,10 +59,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'School of Information & Communication Technology — SIS & LMS SSO Hub',
     status: 'Active',
     role: 'ADMIN',
-    totp: {
-      appName: 'Google Authenticator',
-      connectedAt: '10:05 October 12',
-    },
     activities: [
       {
         id: 'act_hust_1',
@@ -118,10 +109,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'Independent Enterprise Tenant — HR Workspace & Internal Wiki',
     status: 'Active',
     role: 'ADMIN',
-    totp: {
-      appName: 'Microsoft Authenticator',
-      connectedAt: '09:15 October 10',
-    },
     activities: [
       {
         id: 'act_nova_1',
@@ -152,10 +139,6 @@ const INITIAL_TENANTS: TenantData[] = [
     description: 'Standard Member Portal (Use to test 1-Passkey warning & 403 Admin Guard)',
     status: 'Active',
     role: 'USER',
-    totp: {
-      appName: 'Google Authenticator',
-      connectedAt: '19:30 October 27',
-    },
     activities: [
       {
         id: 'act_alumni_1',
@@ -190,7 +173,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
 function ScopedPortalProvider({ children }: { children: ReactNode }) {
   const [user] = useState<PortalUser>(INITIAL_USER);
-  const [tenants, setTenants] = useState<TenantData[]>(INITIAL_TENANTS);
+  const [tenants] = useState<TenantData[]>(INITIAL_TENANTS);
   const [currentTenantId, setCurrentTenantId] = useState<string>(INITIAL_TENANTS[0].id);
 
   const currentTenant = useMemo(
@@ -202,34 +185,6 @@ function ScopedPortalProvider({ children }: { children: ReactNode }) {
     setCurrentTenantId(tenantId);
   };
 
-  const resetTotpTimestamp = () => {
-    const now = new Date();
-    const formatted = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
-    const logTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-    const totpLog: ActivityItem = {
-      id: `act_${Date.now()}`,
-      title: 'TOTP reconfigured · Google Authenticator',
-      device: 'Current browser',
-      location: 'Hanoi, Vietnam',
-      timestamp: logTime,
-      isoDate: now.toISOString().slice(0, 10),
-      category: 'TOTP',
-      status: 'SUCCESS',
-    };
-
-    setTenants((prev) =>
-      prev.map((t) =>
-        t.id === currentTenantId
-          ? {
-              ...t,
-              totp: { ...t.totp, connectedAt: formatted },
-              activities: [totpLog, ...t.activities],
-            }
-          : t
-      )
-    );
-  };
-
   return (
     <PortalContext.Provider
       value={{
@@ -237,7 +192,6 @@ function ScopedPortalProvider({ children }: { children: ReactNode }) {
         tenants,
         currentTenant,
         switchTenant,
-        resetTotpTimestamp,
       }}
     >
       {children}

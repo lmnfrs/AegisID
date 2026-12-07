@@ -10,6 +10,7 @@ export type Me = {
   email: string | null;
   emailVerified: boolean;
   totpEnrolled: boolean;
+  totpEnrolledAt: number | null;
   role: 'user' | 'admin';
   fullName: string | null;
   accountStatus: 'active' | 'pending_enrollment' | null;
@@ -97,6 +98,10 @@ export function useMe(slug: string | undefined): UseMeResult {
                 email: typeof body.email === 'string' ? body.email : null,
                 emailVerified: body.emailVerified === true,
                 totpEnrolled: body.totpEnrolled === true,
+                totpEnrolledAt:
+                  typeof body.totpEnrolledAt === 'number' && Number.isFinite(body.totpEnrolledAt)
+                    ? body.totpEnrolledAt
+                    : null,
                 role: body.role === 'admin' ? 'admin' : 'user',
                 fullName: typeof body.fullName === 'string' && body.fullName.trim() ? body.fullName : null,
                 accountStatus:

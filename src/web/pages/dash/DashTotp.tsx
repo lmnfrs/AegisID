@@ -1,59 +1,100 @@
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/mock/PortalContext';
-import ReconfigureTotpModal from '../../components/dash/ReconfigureTotpModal';
+import { useSessionMe } from '../../context/sessionMe';
+import SetupTotpModal from '../../components/dash/SetupTotpModal';
+import { PasskeyApiError } from '../../lib/passkeys';
+import { getStepUpExpiry, stepUpPath } from '../../lib/stepup';
+import { startTotpEnroll } from '../../lib/totp';
+import type { TotpEnrollment } from '../../lib/totp';
 import { ICONS } from '../../lib/icons';
 
 export default function DashTotp() {
-  const { user, currentTenant, resetTotpTimestamp } = usePortal();
+  const me = useSessionMe();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  // /dash/me is read once per session load, so remember a setup finished on this page.
+  const [completedAt, setCompletedAt] = useState<number | null>(null);
+  const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showWhatIsTotp, setShowWhatIsTotp] = useState(false);
-  const [justResetNotice, setJustResetNotice] = useState(false);
 
-  const handleTotpResetCompleted = () => {
-    resetTotpTimestamp();
-    setJustResetNotice(true);
+  const enrolled = me.totpEnrolled || completedAt !== null;
+  const connectedAt = completedAt ?? me.totpEnrolledAt;
+
+  const goToStepUp = () => navigate(stepUpPath(me.tenantSlug, location.pathname));
+
+  const handleSetup = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // Check first so the user is not sent to step-up after the secret was already created.
+      if ((await getStepUpExpiry(me.tenantSlug)) === null) {
+        goToStepUp();
+        return;
+      }
+      setEnrollment(await startTotpEnroll(me.tenantSlug));
+    } catch (e) {
+      if (e instanceof PasskeyApiError && e.status === 403) {
+        goToStepUp();
+        return;
+      }
+      setError(e instanceof Error ? e.message : 'Could not start TOTP setup.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>TOTP Recovery</h1>
-        <p>Manage your backup authenticator app used to verify account recovery in {currentTenant.name}.</p>
+        <p>Manage your backup authenticator app used to verify account recovery in {me.tenantName}.</p>
       </div>
 
-      {justResetNotice && (
+      {completedAt !== null && (
         <div className="alert alert--success" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="row" style={{ gap: 'var(--space-2)', fontSize: '14px' }}>
             <FontAwesomeIcon icon={ICONS.check} />
-            <span>Configuration updated successfully. The old key has been revoked.</span>
+            <span>TOTP is now active for account recovery.</span>
           </div>
-          <button
-            type="button"
-            className="btn"
-            style={{ minHeight: '32px' }}
-            onClick={() => setJustResetNotice(false)}
-          >
+          <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setCompletedAt(null)}>
             Dismiss
           </button>
         </div>
       )}
 
+      {error && <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>{error}</div>}
+
       <section className="totp-card">
         <div className="totp-card__left">
           <div>
             <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <span className="passkey-card__title">{currentTenant.totp.appName}</span>
-              <span className="badge badge--success">Active</span>
+              <span className="passkey-card__title">Authenticator app</span>
+              {enrolled
+                ? <span className="badge badge--success">Active</span>
+                : <span className="badge badge--warning">Not set up</span>}
             </div>
-            <div className="passkey-card__meta">Connected at {currentTenant.totp.connectedAt}</div>
+            <div className="passkey-card__meta">
+              {enrolled
+                ? connectedAt !== null
+                  ? `Connected ${new Date(connectedAt).toLocaleString()}`
+                  : 'Connected'
+                : 'Add an authenticator app so you can recover your account if you lose your passkeys.'}
+            </div>
           </div>
         </div>
 
-        <button type="button" className="btn btn--primary" onClick={() => setIsResetModalOpen(true)}>
-          Reset
-        </button>
+        {enrolled ? (
+          <span className="passkey-card__meta">Reset is not available yet</span>
+        ) : (
+          <button type="button" className="btn btn--primary" disabled={busy} aria-busy={busy} onClick={() => void handleSetup()}>
+            {busy ? 'Starting...' : 'Set up'}
+          </button>
+        )}
       </section>
 
       <div className="totp-footer-row">
@@ -68,7 +109,7 @@ export default function DashTotp() {
           <div>
             <div className="alert__title">What is TOTP (Time-based One-Time Password)?</div>
             <p style={{ margin: '6px 0 0' }}>
-              TOTP creates a 6-digit authentication code that changes every 30 seconds in apps like Google Authenticator or Authy. In AegisID, this code serves as a mandatory backup factor when you lose your Passkey and need to recover your account. For security reasons, the system never displays the old QR code again — if you change phones, click <b>Reset</b> to link a new code.
+              TOTP creates a 6-digit authentication code that changes every 30 seconds in apps like Google Authenticator or Authy. In AegisID, this code serves as a backup factor when you lose your Passkey and need to recover your account. For security reasons, the system never displays the QR code again after setup.
             </p>
           </div>
           <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setShowWhatIsTotp(false)}>
@@ -77,14 +118,15 @@ export default function DashTotp() {
         </div>
       )}
 
-      <ReconfigureTotpModal
-        isOpen={isResetModalOpen}
-        userEmail={user.email}
-        tenantName={currentTenant.name}
-        tenantSlug={currentTenant.slug}
-        onClose={() => setIsResetModalOpen(false)}
-        onCompleted={handleTotpResetCompleted}
-      />
+      {enrollment && (
+        <SetupTotpModal
+          slug={me.tenantSlug}
+          enrollment={enrollment}
+          onClose={() => setEnrollment(null)}
+          onCompleted={() => { setEnrollment(null); setCompletedAt(Date.now()); }}
+          onNeedStepUp={goToStepUp}
+        />
+      )}
     </div>
   );
 }

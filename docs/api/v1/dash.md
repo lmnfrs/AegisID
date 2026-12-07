@@ -82,6 +82,7 @@ Returns the signed-in user's profile. It never returns secrets.
   "email": "alice@example.com",
   "emailVerified": true,
   "totpEnrolled": true,
+  "totpEnrolledAt": 1796659200000,
   "role": "user",
   "lastSession": {
     "createdAt": 1796659200000,
@@ -105,6 +106,7 @@ Returns the signed-in user's profile. It never returns secrets.
 | `email` | string or `null` | The stored address. `null` when none is stored. |
 | `emailVerified` | boolean | `true` when `email_verified_at` is set. |
 | `totpEnrolled` | boolean | `true` when `totp_enrolled_at` is set. |
+| `totpEnrolledAt` | number or `null` | `totp_enrolled_at` as Unix milliseconds, `null` when not enrolled. |
 | `role` | `"user"` or `"admin"` | The user's role in this tenant, from `users.role`. Any value other than `admin` is returned as `user`. |
 | `lastSession` | object or `null` | Most recent recorded session for this user in this tenant. `createdAt` is Unix time in milliseconds. Service name, approximate country code, passkey name, and authenticator attachment may be `null`. |
 

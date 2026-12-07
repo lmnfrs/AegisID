@@ -70,6 +70,7 @@ me.get("/me", async (c) => {
         email: user.email,
         emailVerified: user.email_verified_at !== null,
         totpEnrolled: user.totp_enrolled_at !== null,
+        totpEnrolledAt: user.totp_enrolled_at,
         role: user.role === "admin" ? "admin" : "user",
       },
       200,
