@@ -9,6 +9,12 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.m
 | Method | Path | Access | Middleware, in order | Purpose |
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/dash/me` | Session cookie | `requireSession` | Read the signed-in user's profile |
+| GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
+| PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
+| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one) |
+| POST | `/t/:slug/api/v1/dash/passkeys/reauth/options` | Session cookie | `requireSession`, `authRateLimit` | Start step-up before adding a passkey |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Verify step-up, get registration options |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit` | Save the new passkey |
 | POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment |
 | POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment |
 | POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address |
@@ -118,6 +124,26 @@ curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
   -H 'Cookie: aegis_session=<value>' \
   -H 'Content-Type: application/json'
 ```
+
+---
+
+## Passkey routes
+
+Design and trade-offs: [ADR 0009](../../adr/0009-passkey-management.md). All responses set `Cache-Control: no-store`. Errors use `{"ok": false, "error": "<message>"}`. Every query is scoped to the session's tenant and user.
+
+**GET /passkeys** returns `{"ok": true, "passkeys": [{"id", "nickname", "transports", "createdAt", "lastUsedAt"}]}`, newest first. `nickname` and `lastUsedAt` may be `null`. `transports` is an array of strings, empty when unknown. Times are Unix milliseconds.
+
+**PATCH /passkeys/:id** takes `{"nickname": "<1-64 chars>"}` and returns `{"ok": true, "nickname"}`. `400` for an invalid nickname, `404` when the id is not this user's.
+
+**DELETE /passkeys/:id** returns `{"ok": true}`. `404` when the id is not this user's. `409` `Cannot remove your only passkey` when it is the last one.
+
+**Adding a passkey** takes three calls and needs one of the user's existing passkeys:
+
+1. `POST /passkeys/reauth/options` (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: WebAuthn authentication options limited to the user's credentials.
+2. `POST /passkeys/register/options` takes `{"reauth": {"challengeId", "response"}}`, where `response` is the authentication response from step 1. It returns `{"ok": true, "challengeId", "options"}`: registration options. `400` for a missing, unknown, expired or used challenge. `403` when the assertion does not verify or its credential is not the user's.
+3. `POST /passkeys/register/verify` takes `{"challengeId", "nickname", "response"}` with the registration response. It returns `{"ok": true, "passkey": {...}}` in the list item shape. `400` for a bad nickname, challenge or attestation. `409` `Passkey already registered` for a duplicate credential.
+
+Challenges expire after 5 minutes and are single use. Any route can return `429` `Too many requests` and `500` `Server error`.
 
 ---
 

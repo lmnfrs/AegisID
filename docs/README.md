@@ -12,6 +12,7 @@ This directory holds the project's design records: Architecture Decision Records
 | 0006 | Email recovery with TOTP | Accepted | [adr/0006-email-recovery.md](adr/0006-email-recovery.md) |
 | 0007 | Turnstile bot protection on public auth routes | Accepted | [adr/0007-turnstile-bot-protection.md](adr/0007-turnstile-bot-protection.md) |
 | 0008 | PKCE and browser sessions for the authorization code flow | Accepted | [adr/0008-pkce-and-sessions.md](adr/0008-pkce-and-sessions.md) |
+| 0009 | Passkey management for signed-in users | Accepted | [adr/0009-passkey-management.md](adr/0009-passkey-management.md) |
 
 ## API reference
 
