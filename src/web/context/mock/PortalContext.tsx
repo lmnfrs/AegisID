@@ -95,24 +95,7 @@ const INITIAL_TENANTS: TenantData[] = [
       passkeyName: 'Work Laptop',
       passkeyDevice: 'Windows PC (Edge)',
     },
-    passkeys: [
-      {
-        id: 'pk_hust_1',
-        nickname: 'Work Laptop',
-        deviceInfo: 'Windows PC (Edge)',
-        type: 'platform',
-        createdAt: '12/10/2026',
-        lastUsedAt: '17:07 04/12/2026',
-      },
-      {
-        id: 'pk_hust_2',
-        nickname: 'My iPhone',
-        deviceInfo: 'iPhone 16 Pro · Backup Passkey',
-        type: 'cross-platform',
-        createdAt: '15/10/2026',
-        lastUsedAt: '14:22 02/12/2026',
-      },
-    ],
+    passkeys: [],
     totp: {
       appName: 'Google Authenticator',
       connectedAt: '10:05 October 12',
@@ -176,24 +159,7 @@ const INITIAL_TENANTS: TenantData[] = [
       passkeyName: 'MacBook Pro',
       passkeyDevice: 'macOS (Safari)',
     },
-    passkeys: [
-      {
-        id: 'pk_nova_1',
-        nickname: 'MacBook Pro',
-        deviceInfo: 'macOS (Safari)',
-        type: 'platform',
-        createdAt: '10/10/2026',
-        lastUsedAt: '16:12 04/12/2026',
-      },
-      {
-        id: 'pk_nova_2',
-        nickname: 'YubiKey 5C',
-        deviceInfo: 'USB Security Key · Backup',
-        type: 'cross-platform',
-        createdAt: '11/10/2026',
-        lastUsedAt: '11:00 01/12/2026',
-      },
-    ],
+    passkeys: [],
     totp: {
       appName: 'Microsoft Authenticator',
       connectedAt: '09:15 October 10',
@@ -237,16 +203,7 @@ const INITIAL_TENANTS: TenantData[] = [
       passkeyName: 'My Phone',
       passkeyDevice: 'iPhone 16 Pro Max',
     },
-    passkeys: [
-      {
-        id: 'pk_alumni_1',
-        nickname: 'My Phone',
-        deviceInfo: 'iPhone 16 Pro Max',
-        type: 'platform',
-        createdAt: '27/10/2026',
-        lastUsedAt: '19:30 01/11/2026',
-      },
-    ],
+    passkeys: [],
     totp: {
       appName: 'Google Authenticator',
       connectedAt: '19:30 October 27',
