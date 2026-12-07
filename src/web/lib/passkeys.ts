@@ -126,7 +126,7 @@ function describeBrowserError(error: unknown): string {
 // Step 1: prove possession of an existing passkey. Opens a 5 minute server-side window on the
 // session. Returns its expiry as Unix milliseconds.
 export async function confirmWithPasskey(slug: string): Promise<number> {
-  const options = await call(slug, 'POST', '/passkeys/reauth/options', {});
+  const options = await call(slug, 'POST', '/stepup/options', {});
   let assertion;
   try {
     assertion = await startAuthentication({
@@ -135,7 +135,7 @@ export async function confirmWithPasskey(slug: string): Promise<number> {
   } catch (error) {
     throw new PasskeyApiError(describeBrowserError(error), 0);
   }
-  const verified = await call(slug, 'POST', '/passkeys/reauth/verify', {
+  const verified = await call(slug, 'POST', '/stepup/verify', {
     challengeId: options.challengeId,
     response: assertion,
   });

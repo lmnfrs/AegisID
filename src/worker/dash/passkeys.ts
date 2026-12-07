@@ -1,16 +1,14 @@
 import { Hono } from "hono";
 import {
-  generateAuthenticationOptions,
   generateRegistrationOptions,
-  verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { STEPUP_REQUIRED, stepUpOpen } from "../lib/stepup";
 import {
   credentialsOf,
   errorMessage,
-  findCredential,
   isObject,
   parseTransports,
   readBody,
@@ -18,18 +16,14 @@ import {
   takeChallenge,
   toBytes,
 } from "../lib/webauthn-db";
-import type {
-  AuthenticationResponseJSON,
-  RegistrationResponseJSON,
-} from "@simplewebauthn/server";
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 
 // Signed-in passkey management. Mounted under the `dash` router, so requireSession has already
 // run: every query below is scoped to c.get("session") tenant and user, never to request input.
 //
-// Adding a passkey needs a step-up: an assertion from an existing passkey of the same user opens a
-// 5 minute window on the session (reauth/verify), so a stolen session cookie alone cannot plant a
-// persistent credential. Revoking never removes
-// the user's last passkey.
+// Adding a passkey needs a step-up (../lib/stepup.ts): an assertion from an existing passkey of the
+// same user opens a 5 minute window on the session, so a stolen session cookie alone cannot plant a
+// persistent credential. Revoking never removes the user's last passkey.
 export const passkeys = new Hono<{ Bindings: Env }>();
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
@@ -134,84 +128,7 @@ passkeys.delete("/passkeys/:id", authRateLimit, async (c) => {
   }
 });
 
-const STEPUP_TTL_MS = 5 * 60 * 1000;
-
-// True while the session's step-up window is open (set by reauth/verify, never by the client).
-async function stepUpOpen(db: D1Database, tenantId: string, idHash: Uint8Array<ArrayBuffer>): Promise<boolean> {
-  const row = await db
-    .prepare("SELECT 1 AS open FROM sessions WHERE id_hash = ? AND tenant_id = ? AND stepup_until > ?")
-    .bind(idHash, tenantId, Date.now())
-    .first();
-  return !!row;
-}
-
-const STEPUP_REQUIRED = { ok: false, error: "Confirm with an existing passkey first" } as const;
-
-// Step 1 of adding a passkey: challenge restricted to the user's existing passkeys.
-passkeys.post("/passkeys/reauth/options", authRateLimit, async (c) => {
-  const { tenantId, userId } = c.get("session");
-  try {
-    const allowCredentials = await credentialsOf(c.env.DB, tenantId, userId);
-    const options = await generateAuthenticationOptions({
-      rpID: c.env.RP_ID,
-      allowCredentials,
-      userVerification: "required",
-    });
-    const challengeId = await saveChallenge(c.env.DB, tenantId, options.challenge, "login", userId);
-    return c.json({ ok: true, challengeId, options }, 200, NO_STORE);
-  } catch (error) {
-    return serverError(c, "dash passkey reauth options failed", error);
-  }
-});
-
-// Step 2: verify the assertion and open a 5 minute step-up window on this session. The window is
-// stored on the session row, so logout or session expiry closes it. It is not consumed by one add.
-passkeys.post("/passkeys/reauth/verify", authRateLimit, async (c) => {
-  const { tenantId, userId, idHash } = c.get("session");
-  const body = await readBody(c.req.raw);
-  if (!isObject(body.response)) return c.json({ ok: false, error: "response is required" }, 400, NO_STORE);
-  const response = body.response as unknown as AuthenticationResponseJSON;
-
-  try {
-    const stored = await takeChallenge(c.env.DB, body.challengeId, tenantId, "login");
-    if (!stored || stored.userId !== userId) {
-      return c.json({ ok: false, error: "Unknown, expired or already used challenge" }, 400, NO_STORE);
-    }
-    const known = typeof response.id === "string"
-      ? await findCredential(c.env.DB, tenantId, response.id)
-      : null;
-    if (!known || known.userId !== userId) {
-      return c.json({ ok: false, error: "Reauthentication failed" }, 403, NO_STORE);
-    }
-    const verified = await verifyAuthenticationResponse({
-      response,
-      expectedChallenge: stored.challenge,
-      expectedOrigin: expectedOrigin(c.env.RP_ORIGIN, c.req.url),
-      expectedRPID: c.env.RP_ID,
-      credential: known.credential,
-      requireUserVerification: true,
-    }).catch(() => null);
-    if (!verified?.verified) {
-      return c.json({ ok: false, error: "Reauthentication failed" }, 403, NO_STORE);
-    }
-
-    const now = Date.now();
-    const expiresAt = now + STEPUP_TTL_MS;
-    await c.env.DB.batch([
-      c.env.DB
-        .prepare("UPDATE credentials SET counter = ?, last_used_at = ? WHERE tenant_id = ? AND id = ?")
-        .bind(verified.authenticationInfo.newCounter, now, tenantId, known.credential.id),
-      c.env.DB
-        .prepare("UPDATE sessions SET stepup_until = ? WHERE id_hash = ? AND tenant_id = ?")
-        .bind(expiresAt, idHash, tenantId),
-    ]);
-    return c.json({ ok: true, expiresAt }, 200, NO_STORE);
-  } catch (error) {
-    return serverError(c, "dash passkey reauth verify failed", error);
-  }
-});
-
-// Step 3: registration options, only while the step-up window is open.
+// Registration options, only while the step-up window is open (POST /stepup/verify).
 passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
   const { tenantId, userId, username, idHash } = c.get("session");
   try {

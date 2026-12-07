@@ -1,4 +1,4 @@
-# 0009. Passkey management for signed-in users
+# 0009. Passkey management and step-up for signed-in users
 
 - Status: Accepted
 - Date: 2026-12-07
@@ -16,14 +16,19 @@ Routes, all under the `dash` router (`src/worker/dash/passkeys.ts`), so `require
 | GET | `/passkeys` | List the user's passkeys with id, nickname, transports, `createdAt`, `lastUsedAt`. |
 | PATCH | `/passkeys/:id` | Rename. Nickname is trimmed, 1 to 64 characters. |
 | DELETE | `/passkeys/:id` | Revoke. |
-| POST | `/passkeys/reauth/options` | Authentication options restricted to the user's own credentials. |
-| POST | `/passkeys/reauth/verify` | Verify the assertion and open a 5 minute step-up window on the session. |
 | POST | `/passkeys/register/options` | Return registration options. Needs an open step-up window. |
 | POST | `/passkeys/register/verify` | Verify the attestation and store the new credential with its nickname. Needs an open step-up window. |
 
-Adding a passkey needs step-up:
+Step-up is a separate router, `src/worker/dash/stepup.ts`, so other sensitive routes can reuse it:
 
-- `reauth/verify` checks an assertion from one of the user's existing passkeys, with user verification. Its challenge is single use (`takeChallenge`), bound to the session user, and the credential must belong to the session user. On success it sets `sessions.stepup_until` to now plus 5 minutes (migration 0006).
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/stepup/options` | Authentication options restricted to the user's own credentials. |
+| POST | `/stepup/verify` | Verify the assertion and open a 5 minute window on the session. |
+
+A sensitive route calls `stepUpOpen` (`src/worker/lib/stepup.ts`) and refuses with `403` when the window is closed. Adding a passkey is the first user:
+
+- `stepup/verify` checks an assertion from one of the user's existing passkeys, with user verification. Its challenge is single use (`takeChallenge`), bound to the session user, and the credential must belong to the session user. On success it sets `sessions.stepup_until` to now plus 5 minutes (migration 0006).
 - The window lives on the session row, so logout or session expiry closes it, and the client cannot set or extend it. Only a new assertion reopens it.
 - `register/options` and `register/verify` return `403` unless the window is open. The window is not consumed by one add, so a cancelled prompt or a second device does not need a new confirmation within 5 minutes.
 - The registration challenge is bound to the session user and is single use. `excludeCredentials` lists the user's existing credentials.

@@ -6,6 +6,7 @@ import { requireSession } from "../lib/session";
 import { email } from "./email";
 import { me } from "./me";
 import { passkeys } from "./passkeys";
+import { stepup } from "./stepup";
 import { totpConfirm } from "./totp-confirm";
 import { totpEnroll } from "./totp-enroll";
 
@@ -13,6 +14,7 @@ export const dash = new Hono<{ Bindings: Env }>();
 dash.use("*", requireSession);
 dash.route("/", me);
 dash.route("/", passkeys);
+dash.route("/stepup", stepup);
 dash.route("/", totpEnroll);
 dash.route("/", totpConfirm);
 dash.route("/", email);
