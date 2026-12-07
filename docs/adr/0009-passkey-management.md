@@ -37,7 +37,7 @@ A sensitive route calls `stepUpOpen` (`src/worker/lib/stepup.ts`) and refuses wi
 
 Revoking never removes the last passkey. The check and the delete are one SQL statement (`DELETE ... AND (SELECT COUNT(*) ...) > 1`), so two concurrent revokes cannot leave the user with none. A refused delete returns `409`. An unknown id, or one owned by another user or tenant, returns `404`.
 
-Rate limiting: all write routes and the reauth route use `authRateLimit` (ADR 0005). They do not use `requireTurnstile` (ADR 0007). Turnstile is for public routes. These sit behind a session, and the passkey assertion is a stronger check than a bot challenge.
+Rate limiting: all write routes and the step-up routes use `authRateLimit` (ADR 0005). They do not use `requireTurnstile` (ADR 0007). Turnstile is for public routes. These sit behind a session, and the passkey assertion is a stronger check than a bot challenge.
 
 Responses are `Cache-Control: no-store`. Server errors return a generic message and are logged without request data.
 
@@ -49,5 +49,5 @@ Responses are `Cache-Control: no-store`. Server errors return a generic message 
 - Adding needs two authenticator prompts, one to confirm and one to create. The SPA does this on a dedicated page, `/t/:slug/dash/passkey/add`: step 1 "Confirm it is you", then step 2 "Create a passkey".
 - The client no longer derives device names. The UI shows platform or cross-platform from stored `transports`, and "unknown" when there are none.
 - No audit trail of add, rename or revoke. Activity and audit events are not persisted yet.
-- Not built: revoke confirmation by reauth, a cap on passkeys per user, and a settings list of active sessions.
+- Not built: requiring step-up for revoke, a cap on passkeys per user, and a settings list of active sessions.
 - This ADR does not claim AAL2 compliance.
