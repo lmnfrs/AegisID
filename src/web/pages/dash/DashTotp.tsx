@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
 import SetupTotpModal from '../../components/dash/SetupTotpModal';
 import { PasskeyApiError } from '../../lib/passkeys';
-import { getStepUpExpiry, stepUpPath } from '../../lib/stepup';
+import { stepUpPath } from '../../lib/stepup';
 import { startTotpEnroll } from '../../lib/totp';
 import type { TotpEnrollment } from '../../lib/totp';
 import { ICONS } from '../../lib/icons';
@@ -31,11 +31,7 @@ export default function DashTotp() {
     setBusy(true);
     setError(null);
     try {
-      // Check first so the user is not sent to step-up after the secret was already created.
-      if ((await getStepUpExpiry(me.tenantSlug)) === null) {
-        goToStepUp();
-        return;
-      }
+      // The server refuses with 403 before it creates a secret while step-up is closed.
       setEnrollment(await startTotpEnroll(me.tenantSlug));
     } catch (e) {
       if (e instanceof PasskeyApiError && e.status === 403) {
