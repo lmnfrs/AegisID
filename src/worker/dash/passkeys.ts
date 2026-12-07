@@ -5,7 +5,7 @@ import {
 } from "@simplewebauthn/server";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
-import { STEPUP_REQUIRED, stepUpOpen } from "../lib/stepup";
+import { requireStepUp } from "../lib/stepup";
 import {
   credentialsOf,
   errorMessage,
@@ -23,7 +23,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 //
 // Adding a passkey needs a step-up (../lib/stepup.ts): an assertion from an existing passkey of the
 // same user opens a 5 minute window on the session, so a stolen session cookie alone cannot plant a
-// persistent credential. Revoking never removes the user's last passkey.
+// persistent credential. Revoking a passkey needs it too, and never removes the user's last one.
 export const passkeys = new Hono<{ Bindings: Env }>();
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
@@ -103,7 +103,7 @@ passkeys.patch("/passkeys/:id", authRateLimit, async (c) => {
   }
 });
 
-passkeys.delete("/passkeys/:id", authRateLimit, async (c) => {
+passkeys.delete("/passkeys/:id", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId } = c.get("session");
   const id = c.req.param("id");
   try {
@@ -129,11 +129,9 @@ passkeys.delete("/passkeys/:id", authRateLimit, async (c) => {
 });
 
 // Registration options, only while the step-up window is open (POST /stepup/verify).
-passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
-  const { tenantId, userId, username, idHash } = c.get("session");
+passkeys.post("/passkeys/register/options", authRateLimit, requireStepUp, async (c) => {
+  const { tenantId, userId, username } = c.get("session");
   try {
-    if (!(await stepUpOpen(c.env.DB, tenantId, idHash))) return c.json(STEPUP_REQUIRED, 403, NO_STORE);
-
     const handle = await c.env.DB
       .prepare("SELECT user_handle FROM users WHERE tenant_id = ? AND id = ?")
       .bind(tenantId, userId)
@@ -157,8 +155,8 @@ passkeys.post("/passkeys/register/options", authRateLimit, async (c) => {
   }
 });
 
-passkeys.post("/passkeys/register/verify", authRateLimit, async (c) => {
-  const { tenantId, userId, idHash } = c.get("session");
+passkeys.post("/passkeys/register/verify", authRateLimit, requireStepUp, async (c) => {
+  const { tenantId, userId } = c.get("session");
   const body = await readBody(c.req.raw);
   const nickname = parseNickname(body.nickname);
   if (!nickname) {
@@ -168,7 +166,6 @@ passkeys.post("/passkeys/register/verify", authRateLimit, async (c) => {
   const response = body.response as unknown as RegistrationResponseJSON;
 
   try {
-    if (!(await stepUpOpen(c.env.DB, tenantId, idHash))) return c.json(STEPUP_REQUIRED, 403, NO_STORE);
     const stored = await takeChallenge(c.env.DB, body.challengeId, tenantId, "register");
     if (!stored || stored.userId !== userId) {
       return c.json({ ok: false, error: "Unknown, expired or already used challenge" }, 400, NO_STORE);

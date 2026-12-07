@@ -1,14 +1,15 @@
 import { Hono } from "hono";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requireStepUp } from "../lib/stepup";
 import { errorMessage, findTenantId, readBody, validSlug } from "../lib/webauthn-db";
 import { createToken, parseEmail, sendMail } from "../recover/shared";
 
 export const email = new Hono<{ Bindings: Env }>();
 
-// Authed: sends a verification link to a new address. users.email is not changed until
+// Authed, needs step-up: sends a verification link to a new address. users.email is not changed until
 // the link is used.
-email.post("/email", authRateLimit, async (c) => {
+email.post("/email", authRateLimit, requireStepUp, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
   const session = c.get("session");

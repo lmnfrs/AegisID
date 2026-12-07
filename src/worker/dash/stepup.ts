@@ -19,7 +19,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 
 // Step-up for sensitive actions, mounted at /t/:slug/api/v1/dash/stepup (behind requireSession).
 // The user proves possession of one of their own passkeys; a 5 minute window then opens on the
-// session (sessions.stepup_until). Routes that need it check stepUpOpen from ../lib/stepup.
+// session (sessions.stepup_until). Routes that need it add requireStepUp from ../lib/stepup.
 // See docs/adr/0009-passkey-management.md.
 export const stepup = new Hono<{ Bindings: Env }>();
 

@@ -15,7 +15,7 @@ Routes, all under the `dash` router (`src/worker/dash/passkeys.ts`), so `require
 | --- | --- | --- |
 | GET | `/passkeys` | List the user's passkeys with id, nickname, transports, `createdAt`, `lastUsedAt`. |
 | PATCH | `/passkeys/:id` | Rename. Nickname is trimmed, 1 to 64 characters. |
-| DELETE | `/passkeys/:id` | Revoke. |
+| DELETE | `/passkeys/:id` | Revoke. Needs an open step-up window. |
 | POST | `/passkeys/register/options` | Return registration options. Needs an open step-up window. |
 | POST | `/passkeys/register/verify` | Verify the attestation and store the new credential with its nickname. Needs an open step-up window. |
 
@@ -26,7 +26,7 @@ Step-up is a separate router, `src/worker/dash/stepup.ts`, so other sensitive ro
 | POST | `/stepup/options` | Authentication options restricted to the user's own credentials. |
 | POST | `/stepup/verify` | Verify the assertion and open a 5 minute window on the session. |
 
-A sensitive route calls `stepUpOpen` (`src/worker/lib/stepup.ts`) and refuses with `403` when the window is closed. Adding a passkey is the first user:
+A sensitive route adds the `requireStepUp` middleware (`src/worker/lib/stepup.ts`), which refuses with `403` when the window is closed. It guards passkey add and revoke, `totp/enroll`, `totp/confirm` and `POST /email`. The list is in `docs/api/v1/stepup.md`. Adding a passkey works like this:
 
 - `stepup/verify` checks an assertion from one of the user's existing passkeys, with user verification. Its challenge is single use (`takeChallenge`), bound to the session user, and the credential must belong to the session user. On success it sets `sessions.stepup_until` to now plus 5 minutes (migration 0006).
 - The window lives on the session row, so logout or session expiry closes it, and the client cannot set or extend it. Only a new assertion reopens it.
@@ -43,11 +43,11 @@ Responses are `Cache-Control: no-store`. Server errors return a generic message 
 
 ## Consequences
 
-- A stolen cookie cannot add a passkey unless the real user confirmed within the last 5 minutes. An attacker who holds the cookie at that moment could still add one. It can still rename a passkey or revoke one while another remains.
+- A stolen cookie cannot add a passkey unless the real user confirmed within the last 5 minutes. An attacker who holds the cookie at that moment could still add one. It can still rename a passkey.
 - Revoking a passkey does not end sessions that were created with it. Sessions do not store the credential id, so this would need a migration. Not built.
 - A user who has lost all their passkeys cannot add one here. They use recovery (ADR 0006).
 - Adding needs two authenticator prompts, one to confirm and one to create. The SPA shows a sign-in style screen, `/t/:slug/stepup?next=<path>`, for the confirm prompt. It sits behind `RequireSession`, shows the signed-in username and no username field, and never creates a session. After success it navigates to `next`, which must start with `/t/<slug>/dash/` and may not hold backslashes, `..` segments or control characters. Otherwise it goes to the profile page. `/t/:slug/dash/passkey/add` checks `GET /stepup` on load and redirects there when the window is closed or runs out, or when a register call returns `403`. The server enforces the window either way.
 - The client no longer derives device names. The UI shows platform or cross-platform from stored `transports`, and "unknown" when there are none.
 - No audit trail of add, rename or revoke. Activity and audit events are not persisted yet.
-- Not built: requiring step-up for revoke, a cap on passkeys per user, and a settings list of active sessions.
+- Not built: a cap on passkeys per user, and a settings list of active sessions.
 - This ADR does not claim AAL2 compliance.

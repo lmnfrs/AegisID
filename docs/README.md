@@ -27,6 +27,7 @@ Reference pages for the routes the Worker serves today. Health, recovery (ADR 00
 | [api/v1/recovery.md](api/v1/recovery.md) | Email recovery and email verification under `/t/:slug/api/v1` |
 | [api/v1/login.md](api/v1/login.md) | Passkey sign-in, session cookie and logout under `/t/:slug/api/v1/login` |
 | [api/v1/dash.md](api/v1/dash.md) | Signed-in user routes (cookie session): profile, TOTP enrollment and email change under `/t/:slug/api/v1/dash` |
+| [api/v1/stepup.md](api/v1/stepup.md) | Step-up window for sensitive routes under `/t/:slug/api/v1/dash/stepup`, which routes need it, and how to protect a new one |
 | [api/v1/admin.md](api/v1/admin.md) | Admin routes (cookie session and `admin` role) under `/t/:slug/api/v1/admin`, and how to promote a user |
 | [api/v1/oidc.md](api/v1/oidc.md) | OIDC overview: flow, client registration, tokens and gaps under `/t/:slug/api/v1/oidc` |
 | [api/v1/oidc-authorize.md](api/v1/oidc-authorize.md) | `GET authorize` |

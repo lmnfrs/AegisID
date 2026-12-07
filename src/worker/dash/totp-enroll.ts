@@ -1,14 +1,15 @@
 import { Hono } from "hono";
 import { encryptSecret } from "../lib/crypto";
 import { authRateLimit } from "../lib/ratelimit";
+import { requireStepUp } from "../lib/stepup";
 import { base32Encode, generateTotpSecret, otpauthUri } from "../lib/totp";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
 import { secretAad } from "../recover/shared";
 
 export const totpEnroll = new Hono<{ Bindings: Env }>();
 
-// Authed: starts TOTP enrollment. Generates a fresh secret, stored encrypted and not yet active.
-totpEnroll.post("/totp/enroll", authRateLimit, async (c) => {
+// Authed, needs step-up: starts TOTP enrollment. Generates a fresh secret, stored encrypted and not yet active.
+totpEnroll.post("/totp/enroll", authRateLimit, requireStepUp, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
   const session = c.get("session");

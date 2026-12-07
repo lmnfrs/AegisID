@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
@@ -8,9 +8,12 @@ import type { PasskeyItem } from '../../lib/passkeys';
 import RevokeConfirmDialog from '../../components/dash/RevokeConfirmDialog';
 import { ICONS } from '../../lib/icons';
 import { tenantPathFor } from '../../lib/tenantPath';
+import { stepUpPath } from '../../lib/stepup';
 
 export default function DashPasskeys() {
   const me = useSessionMe();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { items: passkeys, status, reload, rename, revoke } = usePasskeys(me.tenantSlug, me.tenantId, me.userId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +53,10 @@ export default function DashPasskeys() {
     try {
       await revoke(passkeyId);
     } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 403) {
+        navigate(stepUpPath(me.tenantSlug, location.pathname));
+        return;
+      }
       setActionError(error instanceof Error ? error.message : 'Could not delete the passkey.');
     } finally {
       setBusy(false);

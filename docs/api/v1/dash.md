@@ -11,15 +11,15 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.m
 | GET | `/t/:slug/api/v1/dash/me` | Session cookie | `requireSession` | Read the signed-in user's profile |
 | GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
-| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one) |
+| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one). Needs step-up. |
 | GET | `/t/:slug/api/v1/dash/stepup` | Session cookie | `requireSession` | Read whether the step-up window is open |
 | POST | `/t/:slug/api/v1/dash/stepup/options` | Session cookie | `requireSession`, `authRateLimit` | Start a step-up |
 | POST | `/t/:slug/api/v1/dash/stepup/verify` | Session cookie | `requireSession`, `authRateLimit` | Verify the step-up, open a 5 minute window |
-| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options (needs an open window) |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options. Needs step-up. |
 | POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit` | Save the new passkey |
-| POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment |
-| POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment |
-| POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address |
+| POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment. Needs step-up. |
+| POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment. Needs step-up. |
+| POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address. Needs step-up. |
 
 `requireSession` runs first for every request under `/dash`, including other methods and unknown paths. Those get the session errors below before any `404`.
 
@@ -151,7 +151,7 @@ One window can cover several adds. Challenges expire after 5 minutes and are sin
 
 ## Step-up
 
-Sensitive routes need a recent proof that the user holds one of their own passkeys. The proof is a 5 minute window stored on the session (`sessions.stepup_until`), not a token the browser holds. Logout or session expiry closes it, and the client cannot set or extend it. Routes that need it return `403` `{"ok": false, "error": "Confirm with an existing passkey first"}` while it is closed. Today only passkey registration needs it. See [ADR 0009](../../adr/0009-passkey-management.md).
+Sensitive routes need a recent proof that the user holds one of their own passkeys. The proof is a 5 minute window stored on the session (`sessions.stepup_until`), not a token the browser holds. Routes marked "Needs step-up" in the table above return `403` `{"ok": false, "error": "Confirm with an existing passkey first"}` while it is closed. Full reference, the protected routes and the SPA screen: [stepup.md](stepup.md). See also [ADR 0009](../../adr/0009-passkey-management.md).
 
 **GET /stepup** returns `{"ok": true, "open": true, "expiresAt"}` while the window is open, otherwise `{"ok": true, "open": false}`. It lets a page choose between acting and sending the user to the confirm screen. The sensitive routes enforce the window themselves.
 

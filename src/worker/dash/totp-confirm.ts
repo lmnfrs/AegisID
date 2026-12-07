@@ -1,13 +1,14 @@
 import { Hono } from "hono";
 import { authRateLimit } from "../lib/ratelimit";
+import { requireStepUp } from "../lib/stepup";
 import { errorMessage, findTenantId, readBody, validSlug } from "../lib/webauthn-db";
 import { decryptUserSecret } from "../recover/shared";
 import { verifyTotp } from "../lib/totp";
 
 export const totpConfirm = new Hono<{ Bindings: Env }>();
 
-// Authed: confirms enrollment with a code from the authenticator app.
-totpConfirm.post("/totp/confirm", authRateLimit, async (c) => {
+// Authed, needs step-up: confirms enrollment with a code from the authenticator app.
+totpConfirm.post("/totp/confirm", authRateLimit, requireStepUp, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
   const session = c.get("session");
