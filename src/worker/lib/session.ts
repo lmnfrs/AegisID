@@ -40,18 +40,23 @@ export async function createSession(
   c: Context<{ Bindings: Env }>,
   tenantId: string,
   userId: string,
+  credentialId: string,
+  attachment: "platform" | "cross-platform" | null,
 ): Promise<void> {
   const token = randomToken();
   const idHash = await sha256(token);
   const now = Date.now();
+  const countryValue = c.req.raw.cf?.country;
+  const country = typeof countryValue === "string" && /^[A-Z]{2}$/.test(countryValue)
+    ? countryValue : null;
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
     c.env.DB
       .prepare(
-        "INSERT INTO sessions (id_hash, tenant_id, user_id, created_at, expires_at) " +
-          "VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (id_hash, tenant_id, user_id, created_at, expires_at, " +
+          "credential_id, country, authenticator_attachment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(idHash, tenantId, userId, now, now + SESSION_TTL_MS),
+      .bind(idHash, tenantId, userId, now, now + SESSION_TTL_MS, credentialId, country, attachment),
   ]);
 
   setCookie(c, sessionCookieName(c.req.url), token, {
@@ -69,7 +74,7 @@ export type Role = "user" | "admin";
 export async function getSession(
   c: Context<{ Bindings: Env }>,
   tenantId: string,
-): Promise<{ userId: string; username: string; role: Role } | null> {
+): Promise<{ userId: string; username: string; role: Role; idHash: Uint8Array<ArrayBuffer> } | null> {
   const token = getCookie(c, sessionCookieName(c.req.url));
   if (!token) return null;
   const idHash = await sha256(token);
@@ -83,7 +88,7 @@ export async function getSession(
     .first<{ user_id: string; username: string; role: string }>();
   if (!row) return null;
   const role: Role = row.role === "admin" ? "admin" : "user";
-  return { userId: row.user_id, username: row.username, role };
+  return { userId: row.user_id, username: row.username, role, idHash };
 }
 
 export async function destroySession(
@@ -134,7 +139,8 @@ export const requireSession: MiddlewareHandler<{ Bindings: Env }, any> = async (
   const session = await getSession(c, tenantId);
   if (!session) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
 
-  c.set("session", { tenantId, ...session });
+  const { userId, username, role } = session;
+  c.set("session", { tenantId, userId, username, role });
   await next();
 };
 

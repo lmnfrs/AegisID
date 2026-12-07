@@ -98,6 +98,9 @@ authorize.get("/authorize", async (c) => {
     const now = Date.now();
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM auth_codes WHERE expires_at <= ?").bind(now),
+      c.env.DB.prepare(
+        "UPDATE sessions SET last_client_id = ? WHERE id_hash = ? AND tenant_id = ? AND user_id = ?",
+      ).bind(clientId, session.idHash, tenantId, session.userId),
       c.env.DB
         .prepare(
           "INSERT INTO auth_codes (code_hash, tenant_id, client_id, user_id, redirect_uri, " +

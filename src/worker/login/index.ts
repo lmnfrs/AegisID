@@ -120,7 +120,9 @@ login.post("/verify", authRateLimit, async (c) => {
       )
       .bind(result.authenticationInfo.newCounter, Date.now(), tenantId, known.credential.id)
       .run();
-    await createSession(c, tenantId, known.userId);
+    const attachment = response.authenticatorAttachment === "platform" ||
+      response.authenticatorAttachment === "cross-platform" ? response.authenticatorAttachment : null;
+    await createSession(c, tenantId, known.userId, known.credential.id, attachment);
     return c.json({ ok: true, username: known.username });
   } catch (error) {
     console.error(JSON.stringify({ msg: "login verify failed", error: errorMessage(error) }));

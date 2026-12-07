@@ -11,6 +11,17 @@ export type Me = {
   emailVerified: boolean;
   totpEnrolled: boolean;
   role: 'user' | 'admin';
+  fullName: string | null;
+  accountStatus: 'active' | 'pending_enrollment' | null;
+  tenantDescription: string | null;
+  tenantStatus: 'active' | 'inactive' | null;
+  lastSession: {
+    createdAt: number;
+    serviceName: string | null;
+    country: string | null;
+    passkeyName: string | null;
+    authenticatorAttachment: 'platform' | 'cross-platform' | null;
+  } | null;
 };
 
 export type MeStatus = 'loading' | 'authed' | 'anon' | 'error';
@@ -22,6 +33,22 @@ export interface UseMeResult {
 }
 
 type Settled = { status: Exclude<MeStatus, 'loading'>; me: Me | null };
+
+function parseLastSession(value: unknown): Me['lastSession'] {
+  if (!value || typeof value !== 'object') return null;
+  const session = value as Record<string, unknown>;
+  if (typeof session.createdAt !== 'number' || !Number.isFinite(session.createdAt)) return null;
+  return {
+    createdAt: session.createdAt,
+    serviceName: typeof session.serviceName === 'string' ? session.serviceName : null,
+    country: typeof session.country === 'string' ? session.country : null,
+    passkeyName: typeof session.passkeyName === 'string' ? session.passkeyName : null,
+    authenticatorAttachment:
+      session.authenticatorAttachment === 'platform' || session.authenticatorAttachment === 'cross-platform'
+        ? session.authenticatorAttachment
+        : null,
+  };
+}
 
 // Reads the server session for one tenant. The session cookie is scoped to /t/<slug>, so each tenant
 // has its own answer. Results are tagged with the slug and attempt they belong to, so a value from a
@@ -71,6 +98,20 @@ export function useMe(slug: string | undefined): UseMeResult {
                 emailVerified: body.emailVerified === true,
                 totpEnrolled: body.totpEnrolled === true,
                 role: body.role === 'admin' ? 'admin' : 'user',
+                fullName: typeof body.fullName === 'string' && body.fullName.trim() ? body.fullName : null,
+                accountStatus:
+                  body.accountStatus === 'active' || body.accountStatus === 'pending_enrollment'
+                    ? body.accountStatus
+                    : null,
+                tenantDescription:
+                  typeof body.tenantDescription === 'string' && body.tenantDescription.trim()
+                    ? body.tenantDescription
+                    : null,
+                tenantStatus:
+                  body.tenantStatus === 'active' || body.tenantStatus === 'inactive'
+                    ? body.tenantStatus
+                    : null,
+                lastSession: parseLastSession(body.lastSession),
               },
             };
           } else {

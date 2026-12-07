@@ -62,21 +62,47 @@ Returns the signed-in user's profile. It never returns secrets.
 ```json
 {
   "ok": true,
+  "userId": "5abd065b-e8df-47b0-a800-12d131bd9d8f",
+  "tenantId": "94ac673a-811c-42bc-8a09-21c3b3ccf48a",
+  "tenantName": "Acme",
+  "tenantSlug": "acme",
+  "tenantDescription": "Acme employee identity",
+  "tenantStatus": "active",
   "username": "alice",
+  "fullName": "Alice Example",
+  "accountStatus": "active",
   "email": "alice@example.com",
   "emailVerified": true,
   "totpEnrolled": true,
-  "role": "user"
+  "role": "user",
+  "lastSession": {
+    "createdAt": 1796659200000,
+    "serviceName": "Acme Portal",
+    "country": "BE",
+    "passkeyName": "Work passkey",
+    "authenticatorAttachment": "platform"
+  }
 }
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
+| `userId`, `tenantId` | string | IDs of the authenticated user and tenant. |
+| `tenantName`, `tenantSlug` | string | Name and URL slug of the authenticated tenant. |
+| `tenantDescription` | string or `null` | Description configured for the tenant. |
+| `tenantStatus` | `"active"`, `"inactive"`, or `null` | Configured status shown on the profile. |
 | `username` | string | The user's username. |
+| `fullName` | string or `null` | Full name configured for the user. |
+| `accountStatus` | `"active"` or `"pending_enrollment"` | Enrollment status. Active means the account has a registered passkey. |
 | `email` | string or `null` | The stored address. `null` when none is stored. |
 | `emailVerified` | boolean | `true` when `email_verified_at` is set. |
 | `totpEnrolled` | boolean | `true` when `totp_enrolled_at` is set. |
 | `role` | `"user"` or `"admin"` | The user's role in this tenant, from `users.role`. Any value other than `admin` is returned as `user`. |
+| `lastSession` | object or `null` | Most recent recorded session for this user in this tenant. `createdAt` is Unix time in milliseconds. Service name, approximate country code, passkey name, and authenticator attachment may be `null`. |
+
+Operators can set `users.full_name`, `tenants.description`, `tenants.status`, and `credentials.nickname` in D1 when provisioning or updating records. Scope user and passkey updates by tenant and record ID. The migration leaves these fields unset for existing records. Tenant status is profile metadata.
+
+Successful passkey sign-in records the credential and available country and attachment metadata with the session. The service shows the most recently authorized OIDC client for that session when available. Older sessions may contain only the sign-in time.
 
 The role is read from the database on each request, not from the session. A promotion or demotion takes effect on the next request. The user does not need to sign in again. The UI uses this field to decide whether to show admin pages. The server enforces admin access on the admin routes, not this field (see [admin.md](admin.md)).
 

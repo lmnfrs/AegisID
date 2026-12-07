@@ -10,9 +10,28 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function getCountryName(country: string | null): string {
+  if (!country) return 'Unavailable';
+  try {
+    if (typeof Intl.DisplayNames === 'function') {
+      return new Intl.DisplayNames(undefined, { type: 'region' }).of(country) ?? country;
+    }
+  } catch {
+    // Fall back to the server-provided country code.
+  }
+  return country;
+}
+
+function formatSessionTime(timestamp: number | undefined): string {
+  if (timestamp === undefined) return 'Unavailable';
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString();
+}
+
 export default function DashProfile() {
   const me = useSessionMe();
   const [copiedId, setCopiedId] = useState(false);
+  const displayName = me.fullName ?? me.username;
 
   const handleCopyUserId = async () => {
     try {
@@ -36,15 +55,25 @@ export default function DashProfile() {
         <div className="profile-hero">
           <div className="profile-hero__identity">
             <div className="profile-avatar" aria-hidden="true">
-              {getInitials(me.username)}
+              {getInitials(displayName)}
             </div>
 
-            <h2 style={{ fontSize: '18px', fontWeight: 700 }}>{me.username}</h2>
+            <h2 style={{ fontSize: '18px', fontWeight: 700 }}>{displayName}</h2>
           </div>
 
           <div className="profile-hero__divider" aria-hidden="true" />
 
           <div className="profile-hero__meta">
+            <div className="profile-meta-item">
+              <span className="profile-meta-item__label">Full name:</span>
+              <span className="profile-meta-item__value">{me.fullName ?? 'Not set'}</span>
+            </div>
+
+            <div className="profile-meta-item">
+              <span className="profile-meta-item__label">Username:</span>
+              <span className="profile-meta-item__value">{me.username}</span>
+            </div>
+
             <div className="profile-meta-item">
               <span className="profile-meta-item__label">Role:</span>
               <span className={`badge ${me.role === 'admin' ? 'badge--danger' : 'badge--info'}`}>
@@ -80,11 +109,36 @@ export default function DashProfile() {
         </div>
       </section>
 
+      <section className="card" style={{ marginBottom: 0 }}>
+        <div className="portal-card__eyebrow">Account Status</div>
+        {me.accountStatus ? (
+          <span className={`badge ${me.accountStatus === 'active' ? 'badge--success' : 'badge--warning'}`}>
+            {me.accountStatus === 'active' ? 'Active' : 'Pending Enrollment'}
+          </span>
+        ) : (
+          <span className="profile-info-field__value">Unavailable</span>
+        )}
+      </section>
+
       {/* Tenant Information */}
       <section className="card" style={{ marginBottom: 0 }}>
         <div className="portal-card__eyebrow">Tenant Information</div>
 
         <div className="stack">
+          <div>
+            <div className="profile-info-field__label">Description</div>
+            <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
+              {me.tenantDescription ?? 'Not set'}
+            </div>
+          </div>
+
+          <div>
+            <div className="profile-info-field__label">Status</div>
+            <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
+              {me.tenantStatus ? (me.tenantStatus === 'active' ? 'Active' : 'Inactive') : 'Unavailable'}
+            </div>
+          </div>
+
           <div>
             <div className="profile-info-field__label">Tenant name</div>
             <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
@@ -104,6 +158,40 @@ export default function DashProfile() {
               <div className="profile-info-field__label">Tenant Slug</div>
               <div className="profile-info-field__value" style={{ fontFamily: 'var(--mono)' }}>
                 {me.tenantSlug}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="card" style={{ marginBottom: 0 }}>
+        <div className="portal-card__eyebrow">Last Session</div>
+        <div className="stack">
+          <div className="profile-info-grid">
+            <div>
+              <div className="profile-info-field__label">Time</div>
+              <div className="profile-info-field__value">{formatSessionTime(me.lastSession?.createdAt)}</div>
+            </div>
+            <div>
+              <div className="profile-info-field__label">Service</div>
+              <div className="profile-info-field__value">{me.lastSession?.serviceName ?? 'Unavailable'}</div>
+            </div>
+            <div>
+              <div className="profile-info-field__label">Approximate country</div>
+              <div className="profile-info-field__value">{getCountryName(me.lastSession?.country ?? null)}</div>
+            </div>
+            <div>
+              <div className="profile-info-field__label">Passkey</div>
+              <div className="profile-info-field__value">{me.lastSession?.passkeyName ?? 'Unavailable'}</div>
+            </div>
+            <div>
+              <div className="profile-info-field__label">Authenticator type</div>
+              <div className="profile-info-field__value">
+                {me.lastSession?.authenticatorAttachment === 'platform'
+                  ? 'Platform'
+                  : me.lastSession?.authenticatorAttachment === 'cross-platform'
+                    ? 'Cross-platform'
+                    : 'Unavailable'}
               </div>
             </div>
           </div>
