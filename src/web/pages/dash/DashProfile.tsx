@@ -10,8 +10,7 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function getCountryName(country: string | null): string {
-  if (!country) return 'Unavailable';
+function getCountryName(country: string): string {
   try {
     if (typeof Intl.DisplayNames === 'function') {
       return new Intl.DisplayNames(undefined, { type: 'region' }).of(country) ?? country;
@@ -32,6 +31,8 @@ export default function DashProfile() {
   const me = useSessionMe();
   const [copiedId, setCopiedId] = useState(false);
   const displayName = me.fullName ?? me.username;
+  const { lastSession } = me;
+  const country = lastSession?.country ? getCountryName(lastSession.country) : null;
 
   const handleCopyUserId = async () => {
     try {
@@ -120,83 +121,95 @@ export default function DashProfile() {
         )}
       </section>
 
-      {/* Tenant Information */}
-      <section className="card" style={{ marginBottom: 0 }}>
-        <div className="portal-card__eyebrow">Tenant Information</div>
+      <div className="profile-grid">
+        <section className="card" style={{ marginBottom: 0 }}>
+          <div className="portal-card__eyebrow">Tenant Information</div>
 
-        <div className="stack">
-          <div>
-            <div className="profile-info-field__label">Description</div>
-            <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
-              {me.tenantDescription ?? 'Not set'}
-            </div>
-          </div>
-
-          <div>
-            <div className="profile-info-field__label">Status</div>
-            <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
-              {me.tenantStatus ? (me.tenantStatus === 'active' ? 'Active' : 'Inactive') : 'Unavailable'}
-            </div>
-          </div>
-
-          <div>
-            <div className="profile-info-field__label">Tenant name</div>
-            <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
-              {me.tenantName}
-            </div>
-          </div>
-
-          <div className="profile-info-grid">
+          <div className="stack">
             <div>
-              <div className="profile-info-field__label">Tenant ID</div>
-              <div className="profile-info-field__value" style={{ fontFamily: 'var(--mono)' }}>
-                {me.tenantId}
+              <div className="profile-info-field__label">Description</div>
+              <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
+                {me.tenantDescription ?? 'Not set'}
               </div>
             </div>
 
             <div>
-              <div className="profile-info-field__label">Tenant Slug</div>
-              <div className="profile-info-field__value" style={{ fontFamily: 'var(--mono)' }}>
-                {me.tenantSlug}
+              <div className="profile-info-field__label">Status</div>
+              <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
+                {me.tenantStatus ? (me.tenantStatus === 'active' ? 'Active' : 'Inactive') : 'Unavailable'}
               </div>
             </div>
-          </div>
-        </div>
-      </section>
 
-      <section className="card" style={{ marginBottom: 0 }}>
-        <div className="portal-card__eyebrow">Last Session</div>
-        <div className="stack">
-          <div className="profile-info-grid">
             <div>
-              <div className="profile-info-field__label">Time</div>
-              <div className="profile-info-field__value">{formatSessionTime(me.lastSession?.createdAt)}</div>
+              <div className="profile-info-field__label">Tenant name</div>
+              <div className="profile-info-field__value" style={{ fontSize: '15px' }}>
+                {me.tenantName}
+              </div>
             </div>
-            <div>
-              <div className="profile-info-field__label">Service</div>
-              <div className="profile-info-field__value">{me.lastSession?.serviceName ?? 'Unavailable'}</div>
-            </div>
-            <div>
-              <div className="profile-info-field__label">Approximate country</div>
-              <div className="profile-info-field__value">{getCountryName(me.lastSession?.country ?? null)}</div>
-            </div>
-            <div>
-              <div className="profile-info-field__label">Passkey</div>
-              <div className="profile-info-field__value">{me.lastSession?.passkeyName ?? 'Unavailable'}</div>
-            </div>
-            <div>
-              <div className="profile-info-field__label">Authenticator type</div>
-              <div className="profile-info-field__value">
-                {me.lastSession?.authenticatorAttachment === 'platform'
-                  ? 'Platform'
-                  : me.lastSession?.authenticatorAttachment === 'cross-platform'
-                    ? 'Cross-platform'
-                    : 'Unavailable'}
+
+            <div className="profile-info-grid">
+              <div>
+                <div className="profile-info-field__label">Tenant ID</div>
+                <div className="profile-info-field__value" style={{ fontFamily: 'var(--mono)' }}>
+                  {me.tenantId}
+                </div>
+              </div>
+
+              <div>
+                <div className="profile-info-field__label">Tenant Slug</div>
+                <div className="profile-info-field__value" style={{ fontFamily: 'var(--mono)' }}>
+                  {me.tenantSlug}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <section className="card" style={{ marginBottom: 0 }}>
+          <div className="portal-card__eyebrow">Last Session</div>
+
+          <div className="stack">
+            <div>
+              <div className="profile-info-field__label" style={{ marginBottom: 'var(--space-2)' }}>
+                Service Used
+              </div>
+              <div className="session-box">
+                <div className="session-box__icon" aria-hidden="true">
+                  <FontAwesomeIcon icon={ICONS.globe} />
+                </div>
+                <div>
+                  <div className="session-box__title">{lastSession?.serviceName ?? 'Unavailable'}</div>
+                  <div className="session-box__sub">
+                    {country && <>{country} &bull; </>}
+                    {formatSessionTime(lastSession?.createdAt)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="profile-info-field__label" style={{ marginBottom: 'var(--space-2)' }}>
+                Passkey Used
+              </div>
+              <div className="session-box">
+                <div className="session-box__icon" aria-hidden="true">
+                  <FontAwesomeIcon icon={ICONS.passkey} />
+                </div>
+                <div>
+                  <div className="session-box__title">{lastSession?.passkeyName ?? 'Unavailable'}</div>
+                  <div className="session-box__sub">
+                    {lastSession?.authenticatorAttachment === 'platform'
+                      ? 'Platform'
+                      : lastSession?.authenticatorAttachment === 'cross-platform'
+                        ? 'Cross-platform'
+                        : 'Unavailable'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
