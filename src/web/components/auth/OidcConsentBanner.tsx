@@ -90,6 +90,13 @@ export default function OidcConsentBanner() {
   const promptParam = searchParams.get('prompt') || '';
   const requestedScopes = parseScopes(scopeRaw);
 
+  let destinationHost = redirectUri;
+  try {
+    destinationHost = new URL(redirectUri).host;
+  } catch {
+    // keep fallback string
+  }
+
   const [viewState, setViewState] = useState<AuthorizeViewState>('checking_session');
   const [session, setSession] = useState<MockSsoSession | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -581,11 +588,9 @@ export default function OidcConsentBanner() {
           fontSize: '12px',
           color: 'var(--fg-muted)',
           textAlign: 'center',
-          wordBreak: 'break-all',
         }}
       >
-        Redirect target: <code style={{ fontFamily: 'var(--mono)' }}>{redirectUri}</code>
-        {codeChallenge ? ` (PKCE ${codeChallengeMethod})` : ''}
+        Once approved, you will return to <strong style={{ color: 'var(--fg)' }}>{destinationHost}</strong>.
       </div>
 
       <div className="stack" style={{ gap: 'var(--space-2)' }}>

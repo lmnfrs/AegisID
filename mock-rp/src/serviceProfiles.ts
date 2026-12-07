@@ -13,7 +13,6 @@ export interface ServiceProfile {
   tenantSlug: string;
   tenantName: string;
   clientId: string;
-  port: number;
   origin: string;
   redirectUri: string;
   postLogoutRedirectUri: string;
@@ -29,7 +28,11 @@ export interface ServiceProfile {
   }[];
 }
 
-export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
+type BaseProfile = Omit<ServiceProfile, 'origin' | 'redirectUri' | 'postLogoutRedirectUri' | 'crossLinks'> & {
+  defaultLocalOrigin: string;
+};
+
+const BASE_PROFILES: Record<ServiceKey, BaseProfile> = {
   'hust-sis': {
     key: 'hust-sis',
     name: 'HUST SIS Portal',
@@ -38,13 +41,10 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
     tenantSlug: 'hust-soict',
     tenantName: 'HUST - SoICT',
     clientId: 'hust-sis-web',
-    port: 5174,
-    origin: 'http://localhost:5174',
-    redirectUri: 'http://localhost:5174/callback',
-    postLogoutRedirectUri: 'http://localhost:5174/',
+    defaultLocalOrigin: 'http://localhost:5174',
     brandColor: '#b91c1c',
     brandBgSoft: '#fef2f2',
-    scopeBanner: 'University Portal — Tenant: hust-soict',
+    scopeBanner: 'HUST - SoICT',
     widgets: [
       {
         title: 'Weekly Class Schedule',
@@ -63,20 +63,6 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
         ],
       },
     ],
-    crossLinks: [
-      {
-        label: 'Open HUST LMS Hub (Test SSO →)',
-        url: 'http://localhost:5175',
-        hint: 'Same tenant (hust-soict): should sign in automatically without Passkey prompt.',
-        sameTenant: true,
-      },
-      {
-        label: 'Try NovaCorp HR (Test Isolation →)',
-        url: 'http://localhost:5176',
-        hint: 'Different tenant (novacorp): AegisID must block cross-tenant access.',
-        sameTenant: false,
-      },
-    ],
   },
   'hust-lms': {
     key: 'hust-lms',
@@ -86,18 +72,15 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
     tenantSlug: 'hust-soict',
     tenantName: 'HUST - SoICT',
     clientId: 'hust-lms-web',
-    port: 5175,
-    origin: 'http://localhost:5175',
-    redirectUri: 'http://localhost:5175/callback',
-    postLogoutRedirectUri: 'http://localhost:5175/',
+    defaultLocalOrigin: 'http://localhost:5175',
     brandColor: '#0369a1',
     brandBgSoft: '#f0f9ff',
-    scopeBanner: 'Academic Learning Hub — Tenant: hust-soict',
+    scopeBanner: 'HUST - SoICT',
     widgets: [
       {
         title: 'Upcoming Assignments',
         items: [
-          { label: 'APP-04 OIDC Architecture Report', value: 'Due Friday 23:59', badge: 'Pending' },
+          { label: 'APP-04 Architecture Report', value: 'Due Friday 23:59', badge: 'Pending' },
           { label: 'WebAuthn Security Review', value: 'Due Next Tuesday', badge: 'In Progress' },
         ],
       },
@@ -109,20 +92,6 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
         ],
       },
     ],
-    crossLinks: [
-      {
-        label: 'Back to HUST SIS Portal (5174)',
-        url: 'http://localhost:5174',
-        hint: 'Same tenant (hust-soict) SSO sibling service.',
-        sameTenant: true,
-      },
-      {
-        label: 'Try NovaCorp HR (Test Isolation →)',
-        url: 'http://localhost:5176',
-        hint: 'Different tenant (novacorp): cross-tenant access must be denied.',
-        sameTenant: false,
-      },
-    ],
   },
   'novacorp-hr': {
     key: 'novacorp-hr',
@@ -132,13 +101,10 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
     tenantSlug: 'novacorp',
     tenantName: 'NovaCorp Enterprise',
     clientId: 'novacorp-hr-web',
-    port: 5176,
-    origin: 'http://localhost:5176',
-    redirectUri: 'http://localhost:5176/callback',
-    postLogoutRedirectUri: 'http://localhost:5176/',
+    defaultLocalOrigin: 'http://localhost:5176',
     brandColor: '#6d28d9',
     brandBgSoft: '#f5f3ff',
-    scopeBanner: 'Restricted to Enterprise Personnel — Tenant: novacorp',
+    scopeBanner: 'NovaCorp Enterprise',
     widgets: [
       {
         title: 'Leave Requests',
@@ -155,25 +121,84 @@ export const SERVICE_PROFILES: Record<ServiceKey, ServiceProfile> = {
         ],
       },
     ],
-    crossLinks: [
-      {
-        label: 'Try HUST SIS Portal (Test Isolation →)',
-        url: 'http://localhost:5174',
-        hint: 'Different tenant (hust-soict): novacorp session must be rejected.',
-        sameTenant: false,
-      },
-    ],
   },
 };
 
+function resolveServiceUrls(): Record<ServiceKey, string> {
+  return {
+    'hust-sis': String(import.meta.env.VITE_SIS_URL || 'http://localhost:5174').replace(/\/+$/, ''),
+    'hust-lms': String(import.meta.env.VITE_LMS_URL || 'http://localhost:5175').replace(/\/+$/, ''),
+    'novacorp-hr': String(import.meta.env.VITE_HR_URL || 'http://localhost:5176').replace(/\/+$/, ''),
+  };
+}
+
+function buildCrossLinks(key: ServiceKey): ServiceProfile['crossLinks'] {
+  const urls = resolveServiceUrls();
+
+  if (key === 'hust-sis') {
+    return [
+      {
+        label: 'Open HUST LMS Hub →',
+        url: urls['hust-lms'],
+        hint: 'Same organization (HUST - SoICT) — sign in seamlessly with SSO.',
+        sameTenant: true,
+      },
+      {
+        label: 'Visit NovaCorp HR →',
+        url: urls['novacorp-hr'],
+        hint: 'Different organization (NovaCorp Enterprise).',
+        sameTenant: false,
+      },
+    ];
+  }
+
+  if (key === 'hust-lms') {
+    return [
+      {
+        label: 'Open HUST SIS Portal →',
+        url: urls['hust-sis'],
+        hint: 'Same organization (HUST - SoICT).',
+        sameTenant: true,
+      },
+      {
+        label: 'Visit NovaCorp HR →',
+        url: urls['novacorp-hr'],
+        hint: 'Different organization (NovaCorp Enterprise).',
+        sameTenant: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      label: 'Visit HUST SIS Portal →',
+      url: urls['hust-sis'],
+      hint: 'Different organization (HUST - SoICT).',
+      sameTenant: false,
+    },
+  ];
+}
+
 export function getActiveServiceProfile(): ServiceProfile {
-  const key = String(
+  const rawKey = String(
     import.meta.env.VITE_SERVICE_KEY || import.meta.env.MODE || '',
   ) as ServiceKey;
-  if (key in SERVICE_PROFILES) {
-    return SERVICE_PROFILES[key];
-  }
-  return SERVICE_PROFILES['hust-sis'];
+  const key: ServiceKey = rawKey in BASE_PROFILES ? rawKey : 'hust-sis';
+  const base = BASE_PROFILES[key];
+
+  // Dynamically follow the deployed origin (works on both localhost and custom domains).
+  const origin =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin.replace(/\/+$/, '')
+      : base.defaultLocalOrigin;
+
+  return {
+    ...base,
+    origin,
+    redirectUri: `${origin}/callback`,
+    postLogoutRedirectUri: `${origin}/`,
+    crossLinks: buildCrossLinks(key),
+  };
 }
 
 export function getIdpBaseUrl(): string {

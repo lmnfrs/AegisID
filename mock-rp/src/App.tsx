@@ -11,6 +11,8 @@ import type { RpSession } from './oidc';
 import { getActiveServiceProfile, getIdpBaseUrl } from './serviceProfiles';
 import type { ServiceProfile } from './serviceProfiles';
 
+const showDevTools = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
+
 function CallbackView({
   idpBaseUrl,
   profile,
@@ -32,7 +34,7 @@ function CallbackView({
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'OIDC callback verification failed.');
+        setError(err instanceof Error ? err.message : 'Sign-in could not be completed.');
       });
 
     return () => {
@@ -43,9 +45,9 @@ function CallbackView({
   if (error) {
     return (
       <main className="rp-center">
-        <div className="rp-card rp-stack" style={{ maxWidth: '520px', width: '100%' }}>
+        <div className="rp-card rp-stack" style={{ maxWidth: '480px', width: '100%' }}>
           <div className="rp-badge-tenant">{profile.scopeBanner}</div>
-          <h2 style={{ margin: 0 }}>OIDC Callback Rejected</h2>
+          <h2 style={{ margin: 0 }}>Unable to sign in</h2>
           <div className="rp-alert-error">{error}</div>
           <button
             type="button"
@@ -61,11 +63,11 @@ function CallbackView({
 
   return (
     <main className="rp-center">
-      <div className="rp-card rp-stack" style={{ maxWidth: '440px', width: '100%', textAlign: 'center' }}>
+      <div className="rp-card rp-stack" style={{ maxWidth: '420px', width: '100%', textAlign: 'center' }}>
         <div className="rp-spinner" />
-        <h2 style={{ margin: 0 }}>Exchanging Authorization Code...</h2>
+        <h2 style={{ margin: 0 }}>Completing sign-in...</h2>
         <p className="rp-muted" style={{ margin: 0 }}>
-          Verifying CSRF state, PKCE S256 verifier, and ES256 JWKS signature from AegisID.
+          Verifying your AegisID session for {profile.name}.
         </p>
       </div>
     </main>
@@ -77,9 +79,10 @@ export default function App() {
   const idpBaseUrl = getIdpBaseUrl();
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [session, setSession] = useState<RpSession | null>(() => readRpSession(profile.clientId));
+  const [showInspector, setShowInspector] = useState(false);
 
   useEffect(() => {
-    document.title = `${profile.name} (${profile.tenantSlug})`;
+    document.title = `${profile.name} — ${profile.tenantName}`;
     document.documentElement.style.setProperty('--rp-brand', profile.brandColor);
     document.documentElement.style.setProperty('--rp-brand-soft', profile.brandBgSoft);
   }, [profile]);
@@ -123,9 +126,7 @@ export default function App() {
             <span className="rp-brand-pill">{profile.shortName}</span>
             <div>
               <div className="rp-brand-title">{profile.name}</div>
-              <div className="rp-brand-sub">
-                Tenant: <code>{profile.tenantSlug}</code> · Port {profile.port}
-              </div>
+              <div className="rp-brand-sub">{profile.tenantName}</div>
             </div>
           </div>
 
@@ -133,11 +134,20 @@ export default function App() {
             {session ? (
               <>
                 <span className="rp-user-chip">{session.claims.email}</span>
+                {showDevTools && (
+                  <button
+                    type="button"
+                    className="rp-btn rp-btn-sm"
+                    onClick={() => setShowInspector((prev) => !prev)}
+                  >
+                    {showInspector ? 'Hide Dev Inspector' : 'Dev Inspector'}
+                  </button>
+                )}
                 <button type="button" className="rp-btn rp-btn-sm" onClick={handleLocalLogout}>
-                  Local RP Logout
+                  Sign out here
                 </button>
                 <button type="button" className="rp-btn rp-btn-sm rp-btn-danger" onClick={handleGlobalLogout}>
-                  Global SSO Logout
+                  Sign out everywhere
                 </button>
               </>
             ) : (
@@ -155,7 +165,7 @@ export default function App() {
 
       {!session ? (
         <main className="rp-center">
-          <div className="rp-card rp-stack" style={{ maxWidth: '520px', width: '100%' }}>
+          <div className="rp-card rp-stack" style={{ maxWidth: '460px', width: '100%' }}>
             <div className="rp-badge-tenant">{profile.scopeBanner}</div>
             <div>
               <h1 style={{ margin: 0, fontSize: '24px' }}>{profile.name}</h1>
@@ -164,40 +174,27 @@ export default function App() {
               </p>
             </div>
 
-            <div className="rp-meta-box">
-              <div>
-                <strong>Client ID (aud):</strong> <code>{profile.clientId}</code>
-              </div>
-              <div>
-                <strong>Tenant:</strong> <code>{profile.tenantSlug}</code>
-              </div>
-              <div>
-                <strong>Callback URI:</strong> <code>{profile.redirectUri}</code>
-              </div>
-              <div>
-                <strong>IdP Issuer:</strong> <code>{idpBaseUrl}/t/{profile.tenantSlug}</code>
-              </div>
-            </div>
-
             <div className="rp-stack" style={{ gap: '10px' }}>
               <button
                 type="button"
                 className="rp-btn rp-btn-primary rp-btn-block"
                 onClick={() => void handleStartLogin(false)}
               >
-                Sign in with AegisID (Passkey SSO)
+                Sign in with AegisID
               </button>
-              <button
-                type="button"
-                className="rp-btn rp-btn-block"
-                onClick={() => void handleStartLogin(true)}
-              >
-                Sign in &amp; Force Consent Screen
-              </button>
+              {showDevTools && (
+                <button
+                  type="button"
+                  className="rp-btn rp-btn-block"
+                  onClick={() => void handleStartLogin(true)}
+                >
+                  [Dev] Sign in &amp; Show Consent Screen
+                </button>
+              )}
             </div>
 
             <div className="rp-cross-links">
-              <div className="rp-section-label">Other Demo Services</div>
+              <div className="rp-section-label">Connected Portals</div>
               {profile.crossLinks.map((link) => (
                 <a key={link.url} href={link.url} className="rp-cross-link">
                   <strong>{link.label}</strong>
@@ -208,15 +205,17 @@ export default function App() {
           </div>
         </main>
       ) : (
-        <main className="rp-dashboard">
+        <main
+          className="rp-dashboard"
+          style={showInspector ? undefined : { gridTemplateColumns: '1fr', maxWidth: '780px' }}
+        >
           <section className="rp-stack">
             <div className="rp-card rp-stack">
               <div className="rp-badge-tenant">{profile.scopeBanner}</div>
               <div>
                 <h1 style={{ margin: 0, fontSize: '22px' }}>Welcome, {session.claims.name}</h1>
                 <p className="rp-muted" style={{ margin: '4px 0 0' }}>
-                  Authenticated via AegisID OIDC Authorization Code + PKCE (S256) as{' '}
-                  <strong>{session.claims.role}</strong>.
+                  Signed in as <strong>{session.claims.email}</strong>
                 </p>
               </div>
             </div>
@@ -241,7 +240,7 @@ export default function App() {
             ))}
 
             <div className="rp-card rp-stack">
-              <div className="rp-section-label">Test SSO &amp; Tenant Isolation</div>
+              <div className="rp-section-label">Switch Portal</div>
               <div className="rp-cross-links">
                 {profile.crossLinks.map((link) => (
                   <a
@@ -259,7 +258,9 @@ export default function App() {
             </div>
           </section>
 
-          <OidcInspectorPanel idpBaseUrl={idpBaseUrl} profile={profile} session={session} />
+          {showDevTools && showInspector && (
+            <OidcInspectorPanel idpBaseUrl={idpBaseUrl} profile={profile} session={session} />
+          )}
         </main>
       )}
     </div>
