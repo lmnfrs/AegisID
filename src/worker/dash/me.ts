@@ -9,11 +9,15 @@ me.get("/me", async (c) => {
   try {
     const user = await c.env.DB
       .prepare(
-        "SELECT username, email, email_verified_at, totp_enrolled_at, role FROM users " +
-          "WHERE tenant_id = ? AND id = ?",
+        "SELECT t.name AS tenant_name, t.slug AS tenant_slug, " +
+          "u.username, u.email, u.email_verified_at, u.totp_enrolled_at, u.role " +
+          "FROM users u JOIN tenants t ON u.tenant_id = t.id " +
+          "WHERE u.tenant_id = ? AND u.id = ?",
       )
       .bind(tenantId, userId)
       .first<{
+        tenant_name: string;
+        tenant_slug: string;
         username: string;
         email: string | null;
         email_verified_at: number | null;
@@ -24,6 +28,10 @@ me.get("/me", async (c) => {
     return c.json(
       {
         ok: true,
+        userId,
+        tenantId,
+        tenantName: user.tenant_name,
+        tenantSlug: user.tenant_slug,
         username: user.username,
         email: user.email,
         emailVerified: user.email_verified_at !== null,

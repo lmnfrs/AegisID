@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { tenantPathFor } from '../lib/tenantPath';
 
 export type Me = {
+  userId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
   username: string;
   email: string | null;
   emailVerified: boolean;
@@ -47,10 +51,21 @@ export function useMe(slug: string | undefined): UseMeResult {
           value = { status: 'error', me: null };
         } else {
           const body = (await res.json().catch(() => null)) as Partial<Me> & { ok?: boolean } | null;
-          if (body && body.ok === true && typeof body.username === 'string') {
+          if (
+            body?.ok === true &&
+            typeof body.username === 'string' &&
+            typeof body.userId === 'string' &&
+            typeof body.tenantId === 'string' &&
+            typeof body.tenantName === 'string' &&
+            typeof body.tenantSlug === 'string'
+          ) {
             value = {
               status: 'authed',
               me: {
+                userId: body.userId,
+                tenantId: body.tenantId,
+                tenantName: body.tenantName,
+                tenantSlug: body.tenantSlug,
                 username: body.username,
                 email: typeof body.email === 'string' ? body.email : null,
                 emailVerified: body.emailVerified === true,
