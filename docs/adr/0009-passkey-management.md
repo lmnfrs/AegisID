@@ -26,7 +26,7 @@ Step-up is a separate router, `src/worker/dash/stepup.ts`, so other sensitive ro
 | POST | `/stepup/options` | Authentication options restricted to the user's own credentials. |
 | POST | `/stepup/verify` | Verify the assertion and open a 5 minute window on the session. |
 
-A sensitive route adds the `requireStepUp` middleware (`src/worker/lib/stepup.ts`), which refuses with `403` when the window is closed. It guards passkey add and revoke, `totp/enroll`, `totp/confirm` and `POST /email`. The list is in `docs/api/v1/stepup.md`. Adding a passkey works like this:
+A sensitive route adds the `requireStepUp` middleware (`src/worker/lib/stepup.ts`), which refuses with `403` when the window is closed. It guards passkey add and revoke, `totp/enroll`, `totp/confirm` and `POST /email`. The list is in `docs/api/v1/dash/stepup.md`. Adding a passkey works like this:
 
 - `stepup/verify` checks an assertion from one of the user's existing passkeys, with user verification. Its challenge is single use (`takeChallenge`), bound to the session user, and the credential must belong to the session user. On success it sets `sessions.stepup_until` to now plus 5 minutes (migration 0006).
 - The window lives on the session row, so logout or session expiry closes it, and the client cannot set or extend it. Only a new assertion reopens it.

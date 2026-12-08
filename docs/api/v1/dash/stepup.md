@@ -1,6 +1,6 @@
 # API reference: step-up
 
-Step-up is a short window on the signed-in session that opens after the user re-proves they hold one of their own passkeys. Sensitive routes refuse to run while the window is closed. This page covers the routes in `src/worker/dash/stepup.ts` (mounted at `/t/:slug/api/v1/dash/stepup`), the guard in `src/worker/lib/stepup.ts`, and the SPA screen. Design background: [ADR 0009](../../adr/0009-passkey-management.md). The stepup routes sit behind `requireSession`, so everything in [dash.md](dash.md#authentication) about the cookie, the JSON `Content-Type` and the `400`, `401` and `415` errors applies. Examples use `http://localhost:5173`, tenant `acme` and the cookie `aegis_session`.
+Step-up is a short window on the signed-in session that opens after the user re-proves they hold one of their own passkeys. Sensitive routes refuse to run while the window is closed. This page covers the routes in `src/worker/dash/stepup.ts` (mounted at `/t/:slug/api/v1/dash/stepup`), the guard in `src/worker/lib/stepup.ts`, and the SPA screen. Design background: [ADR 0009](../../../adr/0009-passkey-management.md). The stepup routes sit behind `requireSession`, so everything in [dash.md](README.md#authentication) about the cookie, the JSON `Content-Type` and the `400`, `401` and `415` errors applies. Examples use `http://localhost:5173`, tenant `acme` and the cookie `aegis_session`.
 
 ## How it works
 

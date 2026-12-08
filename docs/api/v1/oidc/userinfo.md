@@ -1,6 +1,6 @@
 # GET|POST /t/:slug/api/v1/oidc/userinfo
 
-Source: `src/worker/oidc/userinfo.ts`. Part of the [OIDC reference](oidc.md), which covers authentication, client registration, [tokens](oidc.md#tokens) and [unimplemented features](oidc.md#not-implemented).
+Source: `src/worker/oidc/userinfo.ts`. Part of the [OIDC reference](README.md), which covers authentication, client registration, [tokens](README.md#tokens) and [unimplemented features](README.md#not-implemented).
 
 Returns claims about the user in the `access_token`. Both `GET` and `POST` run the same handler. The route is not dev-gated.
 
@@ -47,7 +47,7 @@ Every response, including errors, has `Cache-Control: no-store` and `Pragma: no-
 - The route is not rate limited. It is guarded by the token, and clients share IPs.
 - Tokens cannot be revoked before they expire (60 minutes). A deleted user gets `invalid_token` on the next call.
 - Only the claims above are returned. There is no full name, date of birth or other personal attribute yet. Those need new columns and an encryption decision first.
-- Clients cannot verify the token signature yet. There is no JWKS (see [Not implemented](oidc.md#not-implemented)).
+- Clients can verify the token signature with the public keys from the tenant JWKS endpoint (see [JWKS](README.md#jwks)).
 
 **Example**
 

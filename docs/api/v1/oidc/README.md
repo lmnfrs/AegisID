@@ -2,15 +2,15 @@
 
 This document describes the HTTP behavior implemented in `src/worker/oidc/` (OIDC routes), mounted at `/t/:slug/api/v1/oidc` by `src/worker/index.ts`. Examples use the local development origin `http://localhost:5173`. Every response is described from the handler code. No other behavior is documented.
 
-This is an authorization code flow with PKCE (`S256`). It is partial and not conformance-tested. It makes no OIDC conformance or AAL2 claim. Design background: [ADR 0008](../../adr/0008-pkce-and-sessions.md).
+This is an authorization code flow with PKCE (`S256`). It is partial and not conformance-tested. It makes no OIDC conformance or AAL2 claim. Design background: [ADR 0008](../../../adr/0008-pkce-and-sessions.md).
 
 ## Route summary
 
 | Method | Path | Gate | Auth | Purpose |
 | --- | --- | --- | --- | --- |
-| GET | [`/t/:slug/api/v1/oidc/authorize`](oidc-authorize.md) | Always on | Session cookie | Redirect a signed-in user back to the client with a code |
-| POST | [`/t/:slug/api/v1/oidc/token`](oidc-token.md) | Always on | None (PKCE bound) | Exchange a code for an `id_token` and an `access_token` |
-| GET or POST | [`/t/:slug/api/v1/oidc/userinfo`](oidc-userinfo.md) | Always on | `Authorization: Bearer` access token | Return the user's claims for a valid access token |
+| GET | [`/t/:slug/api/v1/oidc/authorize`](authorize.md) | Always on | Session cookie | Redirect a signed-in user back to the client with a code |
+| POST | [`/t/:slug/api/v1/oidc/token`](token.md) | Always on | None (PKCE bound) | Exchange a code for an `id_token` and an `access_token` |
+| GET or POST | [`/t/:slug/api/v1/oidc/userinfo`](userinfo.md) | Always on | `Authorization: Bearer` access token | Return the user's claims for a valid access token |
 | GET | `/t/:slug/api/v1/oidc/jwks` | Always on | Public | Return tenant signing keys |
 | GET | `/t/:slug/.well-known/openid-configuration` | Always on | Public | Return tenant discovery metadata |
 
@@ -18,16 +18,16 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 
 ## Authentication
 
-- `authorize` reads the session cookie. The cookie is `__Secure-aegis_session` on https and `aegis_session` on http, with `Path=/t/<slug>` (see [login.md](login.md#session-cookie)). The Worker looks up the session by the SHA-256 of the cookie value and by tenant. A session from another tenant does not count. Without a valid session, `authorize` redirects to sign-in.
+- `authorize` reads the session cookie. The cookie is `__Secure-aegis_session` on https and `aegis_session` on http, with `Path=/t/<slug>` (see [login.md](../login/README.md#session-cookie)). The Worker looks up the session by the SHA-256 of the cookie value and by tenant. A session from another tenant does not count. Without a valid session, `authorize` redirects to sign-in.
 - `token` has no session or client secret. The code is bound to the PKCE `code_verifier`, the `client_id` and the `redirect_uri`.
 - `userinfo` has no session. It reads the access token from the `Authorization` header. Only the access token is accepted, not the `id_token`.
-- `token` runs `authRateLimit` (see [ADR 0005](../../adr/0005-rate-limiting.md)). `authorize` does not run it. `userinfo` does not run it either. It is guarded by the token, and clients share IPs.
+- `token` runs `authRateLimit` (see [ADR 0005](../../../adr/0005-rate-limiting.md)). `authorize` does not run it. `userinfo` does not run it either. It is guarded by the token, and clients share IPs.
 
 ## Before you start
 
 - **Issuer.** The issuer is `<origin>/t/<slug>`, for example `http://localhost:5173/t/acme`. The Worker computes the origin from `RP_ORIGIN`.
 - **Client registration.** A client must exist in the `oidc_clients` table before `authorize` accepts it. The client is public: there is no secret, and `token` does not read `client_secret`. Each client has exactly one `redirect_uri`. Both `authorize` and `token` compare it as an exact string.
-- **Registration is manual.** There is no admin API. Add a row with Wrangler, as described in [ADR 0008, Registering a client](../../adr/0008-pkce-and-sessions.md#registering-a-client):
+- **Registration is manual.** There is no admin API. Add a row with Wrangler, as described in [ADR 0008, Registering a client](../../../adr/0008-pkce-and-sessions.md#registering-a-client):
 
   ```sh
   pnpm exec wrangler d1 execute DB --local --command "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
@@ -44,7 +44,7 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
 5. Verify the `id_token` ES256 signature using the discovery `jwks_uri`, then check `aud` (the `client_id`), `iss` and `exp`.
-6. To read the user's username and email, call `userinfo` with the `access_token` in the `Authorization: Bearer` header (see [GET|POST userinfo](oidc-userinfo.md)).
+6. To read the user's username and email, call `userinfo` with the `access_token` in the `Authorization: Bearer` header (see [GET|POST userinfo](userinfo.md)).
 
 The user sees the sign-in page only when there is no session. The Worker sends the browser to `/t/<slug>/login?return=<authorize path and query>`. The login page at `/t/<slug>/login` asks for a passkey. After a successful sign-in, the browser returns to the same authorize request, which then redirects to `redirect_uri`. The Worker has no consent step, so the user is not asked to approve the client.
 
@@ -59,11 +59,11 @@ const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64ur
 
 ## Endpoints
 
-- [GET /t/:slug/api/v1/oidc/authorize](oidc-authorize.md): start the flow and issue a code for a signed-in user.
-- [POST /t/:slug/api/v1/oidc/token](oidc-token.md): exchange a code and `code_verifier` for tokens.
-- [GET|POST /t/:slug/api/v1/oidc/userinfo](oidc-userinfo.md): return claims for an access token.
-- [GET /t/:slug/api/v1/oidc/jwks](#jwks): return public signing keys.
-- [GET /t/:slug/.well-known/openid-configuration](#discovery): return issuer metadata.
+- [GET /t/:slug/api/v1/oidc/authorize](authorize.md): start the flow and issue a code for a signed-in user.
+- [POST /t/:slug/api/v1/oidc/token](token.md): exchange a code and `code_verifier` for tokens.
+- [GET|POST /t/:slug/api/v1/oidc/userinfo](userinfo.md): return claims for an access token.
+- [GET /t/:slug/api/v1/oidc/jwks](jwks.md): return public signing keys.
+- [GET /t/:slug/.well-known/openid-configuration](discovery.md): return issuer metadata.
 
 ## Discovery
 

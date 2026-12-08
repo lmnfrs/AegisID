@@ -1,6 +1,6 @@
 # POST /t/:slug/api/v1/oidc/token
 
-Source: `src/worker/oidc/token.ts`. Part of the [OIDC reference](oidc.md), which covers authentication, client registration, [tokens](oidc.md#tokens) and [unimplemented features](oidc.md#not-implemented).
+Source: `src/worker/oidc/token.ts`. Part of the [OIDC reference](README.md), which covers authentication, client registration, [tokens](README.md#tokens) and [unimplemented features](README.md#not-implemented).
 
 Exchanges a code for tokens. Unauthenticated. The PKCE `code_verifier` binds the code to the client that started the flow. Responses always have `Cache-Control: no-store` and `Pragma: no-cache`, except the `429` from the rate limiter (see below).
 
@@ -30,10 +30,10 @@ Fields:
 
 | Field | Value |
 | --- | --- |
-| `access_token` | ES256 JWT, see [Tokens](oidc.md#tokens). |
+| `access_token` | ES256 JWT, see [Tokens](README.md#tokens). |
 | `token_type` | Always `Bearer`. |
 | `expires_in` | `3600` seconds. |
-| `id_token` | ES256 JWT, see [Tokens](oidc.md#tokens). |
+| `id_token` | ES256 JWT, see [Tokens](README.md#tokens). |
 | `scope` | The granted scope stored with the code. Only `openid`, `profile` and `email` appear. Unknown scopes from the authorize request are not returned. |
 
 **Response: errors**

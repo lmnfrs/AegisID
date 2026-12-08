@@ -1,14 +1,15 @@
 # API reference: admin routes (tenant admin role)
 
-This document describes the HTTP behavior implemented in `src/worker/admin/index.ts` (admin routes), mounted at `/t/:slug/api/v1/admin` by `src/worker/index.ts`. The session check is `requireSession` and the role check is `requireAdmin`, both in `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code. Only one route exists today, a placeholder. See [Not implemented](#not-implemented).
+This document describes the HTTP behavior implemented in `src/worker/admin/index.ts` (admin routes), mounted at `/t/:slug/api/v1/admin` by `src/worker/index.ts`. The session check is `requireSession` and the role check is `requireAdmin`, both in `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code. The router provides `ping` and a tenant user list; other admin operations remain unimplemented.
 
-The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.md). The signed-in user routes are in [dash.md](dash.md). Design background: [ADR 0008](../../adr/0008-pkce-and-sessions.md).
+The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../login/README.md). The signed-in user routes are in [dash.md](../dash/README.md). Design background: [ADR 0008](../../../adr/0008-pkce-and-sessions.md).
 
 ## Route summary
 
 | Method | Path | Access | Middleware, in order | Purpose |
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/admin/ping` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Placeholder that proves the admin guard |
+| GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
 
 Every route in the `admin` router runs `requireSession`, then `requireAdmin`, before routing. This applies to other methods and unknown paths too. See [Guard order](#guard-order).
 
@@ -64,7 +65,7 @@ Every error from `requireSession` and `requireAdmin` sends `Cache-Control: no-st
 
 ## GET /t/:slug/api/v1/admin/ping
 
-A placeholder. It returns the caller's role, and it exists to show that the admin guard works. It has no other purpose and will not stay in this form when the real admin routes are added.
+Checks admin access and returns the caller's role.
 
 **Request.** No body. Send the cookie.
 
@@ -98,6 +99,75 @@ curl -sS http://localhost:5173/t/acme/api/v1/admin/ping \
 
 ---
 
+## GET /t/:slug/api/v1/admin/users
+
+Returns one page of users for the tenant in the URL. Query parameters are optional:
+
+| Parameter | Default | Accepted values and behavior |
+| --- | --- | --- |
+| `page` | `1` | Positive safe integer. Response clamps it to last page, or `1` when there are no matches. |
+| `pageSize` | `10` | Integer from `1` through `100`. |
+| `q` | empty | Trimmed substring search across display name (trimmed `full_name`, falling back to `username`), email, and ID. Matching is case-insensitive for ASCII characters. |
+| `date` | empty | Exact `YYYY-MM-DD` calendar date; filters `created_at` to that UTC day, inclusive at midnight and exclusive at next midnight. |
+| `role` | empty | `admin` or `user`. |
+| `status` | empty | Effective status: `active`, `pending_enrollment`, or `disabled`. `disabled` means stored `suspended`; `active` means stored `active` and at least one passkey; `pending_enrollment` means stored `active` and no passkey. |
+
+Invalid query values return `400` with `{"ok":false,"error":"Invalid users query"}`. Search uses literal substrings: punctuation and `%`/`_` have no wildcard meaning. `total` counts rows after all supplied filters. `activeAdminCount` always counts the whole tenant's active admin users who have at least one passkey; it is independent of search, date, role, and status filters. Results sort by `created_at` descending, then `id` ascending. Returned `status` is the stored value (`active` or `suspended`), even when filtering by effective status.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "total": 1,
+  "activeAdminCount": 1,
+  "page": 1,
+  "pageSize": 10,
+  "users": [
+    {
+      "id": "user-uuid",
+      "username": "alex",
+      "fullName": null,
+      "email": "alex@example.test",
+      "role": "user",
+      "status": "active",
+      "createdAt": 1735689600000,
+      "totpEnabled": false,
+      "passkeyCount": 1,
+      "lastLoginAt": 1735776000000
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ok` | `true` | Successful response. |
+| `total` | integer | Number of matching users across all pages. |
+| `activeAdminCount` | integer | Whole-tenant count of active admins with at least one passkey. |
+| `page` | integer | Effective page after clamping to available pages. |
+| `pageSize` | integer | Requested page size. |
+| `users` | array | Users on effective page, possibly empty. |
+| `users[].id` | string | User UUID. |
+| `users[].username` | string | Username. |
+| `users[].fullName` | string or `null` | Stored full name. |
+| `users[].email` | string or `null` | Email address. |
+| `users[].role` | `admin` or `user` | Tenant role. |
+| `users[].status` | `active` or `suspended` | Raw stored status, not derived enrollment status. |
+| `users[].createdAt` | integer | Creation time in Unix milliseconds. |
+| `users[].totpEnabled` | boolean | Whether `totp_enrolled_at` is non-null. |
+| `users[].passkeyCount` | integer | Number of credentials for user. |
+| `users[].lastLoginAt` | integer or `null` | Latest session creation time in Unix milliseconds, or null if no session exists. |
+
+Success and handler errors send `Cache-Control: no-store` and `Pragma: no-cache`. Database failures are logged server-side and return `500` with `{"ok":false,"error":"Server error"}`.
+
+```sh
+curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=alex&date=2025-01-01&role=user&status=active' \
+  -H 'Cookie: aegis_session=<value>'
+```
+
+---
+
 ## How to promote a user
 
 There is no admin API for roles yet. Set the role with SQL. The tenant is identified by `tenants.id`, the UUID, not by the slug.
@@ -114,9 +184,8 @@ After the update, the user's next request to an admin route succeeds without a n
 
 ## Not implemented
 
-- Admin user routes (list, create, disable, change role). Nothing under `/admin` exists except `ping`.
+- Admin user creation, disabling, and role changes. User listing is implemented above.
 - Services routes.
 - Audit log routes.
 - Recovery-request routes.
 - A role-change API. Roles are changed with SQL, as shown above.
-- The SPA admin pages render mock data (`src/web/context/mock/AdminContext.tsx`). They do not call these routes. The SPA only uses `role` from `GET /dash/me` to decide whether to show the admin pages. That check is in the browser, and the server guard above is the actual access control.

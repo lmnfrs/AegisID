@@ -16,24 +16,56 @@ This directory holds the project's design records: Architecture Decision Records
 
 ## API reference
 
-Reference pages for the routes the Worker serves today. Health, recovery (ADR 0006), login, signed-in (dash), admin and OIDC routes are not dev-only. The routes under `/dev` and the dev passkey, token and email routes are dev-only and have no authentication. OIDC routes are documented in api/v1/oidc.md and one page per endpoint (oidc-authorize.md, oidc-token.md, oidc-userinfo.md). Login routes are in api/v1/login.md, signed-in routes in api/v1/dash.md and admin routes in api/v1/admin.md. Discovery, JWKS and end-session are not implemented.
+The reference follows the Worker modules. Replace `:slug` with the tenant slug. See the [OIDC overview](api/v1/oidc/README.md) for the full sign-in flow.
 
-| Page | Covers |
-| --- | --- |
-| [api/dev/passkeys.md](api/dev/passkeys.md) | Passkey register and sign-in under `/t/:slug/api/v1/dev/auth` |
-| [api/dev/tenants.md](api/dev/tenants.md) | Tenant and user listing under `/api/v1/dev/tenants` |
-| [api/dev/token.md](api/dev/token.md) | Access token issue and verify under `/api/v1/dev/token`, and the token format |
-| [api/v1/health.md](api/v1/health.md) | `/healthz` and tenant health |
-| [api/v1/recovery.md](api/v1/recovery.md) | Email recovery and email verification under `/t/:slug/api/v1` |
-| [api/v1/login.md](api/v1/login.md) | Passkey sign-in, session cookie and logout under `/t/:slug/api/v1/login` |
-| [api/v1/dash.md](api/v1/dash.md) | Signed-in user routes (cookie session): profile, TOTP enrollment and email change under `/t/:slug/api/v1/dash` |
-| [api/v1/stepup.md](api/v1/stepup.md) | Step-up window for sensitive routes under `/t/:slug/api/v1/dash/stepup`, which routes need it, and how to protect a new one |
-| [api/v1/admin.md](api/v1/admin.md) | Admin routes (cookie session and `admin` role) under `/t/:slug/api/v1/admin`, and how to promote a user |
-| [api/v1/oidc.md](api/v1/oidc.md) | OIDC overview: flow, client registration, tokens and gaps under `/t/:slug/api/v1/oidc` |
-| [api/v1/oidc-authorize.md](api/v1/oidc-authorize.md) | `GET authorize` |
-| [api/v1/oidc-token.md](api/v1/oidc-token.md) | `POST token` |
-| [api/v1/oidc-userinfo.md](api/v1/oidc-userinfo.md) | `GET\|POST userinfo` |
-| [api/dev/email.md](api/dev/email.md) | Dev email test route under `/t/:slug/api/v1/email` |
+### Production endpoints
+
+| Method | Path | Reference |
+| --- | --- | --- |
+| GET | `/healthz` | [Health](api/v1/health.md) |
+| GET | `/t/:slug/api/v1/health` | [Health](api/v1/health.md) |
+| POST | `/t/:slug/api/v1/login/options` | [Login](api/v1/login/README.md) |
+| POST | `/t/:slug/api/v1/login/verify` | [Login](api/v1/login/README.md) |
+| POST | `/t/:slug/api/v1/login/logout` | [Login](api/v1/login/README.md) |
+| POST | `/t/:slug/api/v1/recover/request` | [Recovery](api/v1/recover/README.md) |
+| POST | `/t/:slug/api/v1/recover` | [Recovery](api/v1/recover/README.md) |
+| POST | `/t/:slug/api/v1/email/verify` | [Recovery](api/v1/recover/README.md) |
+| GET | `/t/:slug/api/v1/dash/me` | [Dashboard](api/v1/dash/README.md) |
+| GET | `/t/:slug/api/v1/dash/passkeys` | [Dashboard](api/v1/dash/README.md) |
+| PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | [Dashboard](api/v1/dash/README.md) |
+| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | [Dashboard](api/v1/dash/README.md) |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | [Dashboard](api/v1/dash/README.md) |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | [Dashboard](api/v1/dash/README.md) |
+| POST | `/t/:slug/api/v1/dash/totp/enroll` | [Dashboard](api/v1/dash/README.md) |
+| POST | `/t/:slug/api/v1/dash/totp/confirm` | [Dashboard](api/v1/dash/README.md) |
+| POST | `/t/:slug/api/v1/dash/email` | [Dashboard](api/v1/dash/README.md) |
+| GET | `/t/:slug/api/v1/dash/stepup` | [Step-up](api/v1/dash/stepup.md) |
+| POST | `/t/:slug/api/v1/dash/stepup/options` | [Step-up](api/v1/dash/stepup.md) |
+| POST | `/t/:slug/api/v1/dash/stepup/verify` | [Step-up](api/v1/dash/stepup.md) |
+| GET | `/t/:slug/api/v1/admin/ping` | [Admin access check](api/v1/admin/README.md#get-tslugapiv1adminping) |
+| GET | `/t/:slug/api/v1/admin/users` | [Admin user list](api/v1/admin/README.md#get-tslugapiv1adminusers) |
+| GET | `/t/:slug/api/v1/oidc/authorize` | [OIDC authorization](api/v1/oidc/authorize.md) |
+| POST | `/t/:slug/api/v1/oidc/token` | [OIDC token exchange](api/v1/oidc/token.md) |
+| GET, POST | `/t/:slug/api/v1/oidc/userinfo` | [OIDC UserInfo](api/v1/oidc/userinfo.md) |
+| GET | `/t/:slug/api/v1/oidc/jwks` | [JWKS](api/v1/oidc/jwks.md) |
+| GET | `/t/:slug/.well-known/openid-configuration` | [OIDC discovery](api/v1/oidc/discovery.md) |
+
+### Development-only endpoints
+
+These routes have no authentication. Keep them disabled on public deployments.
+
+| Method | Path | Reference |
+| --- | --- | --- |
+| GET | `/api/v1/dev/tenants` | [Dev tenants](api/dev/tenants.md) |
+| POST | `/api/v1/dev/tenants` | [Dev tenants](api/dev/tenants.md) |
+| GET | `/api/v1/dev/tenants/:slug/users` | [Dev tenants](api/dev/tenants.md) |
+| POST | `/api/v1/dev/token` | [Dev tokens](api/dev/token.md) |
+| POST | `/api/v1/dev/token/verify` | [Dev tokens](api/dev/token.md) |
+| POST | `/t/:slug/api/v1/dev/auth/register/options` | [Dev passkeys](api/dev/passkeys.md) |
+| POST | `/t/:slug/api/v1/dev/auth/register/verify` | [Dev passkeys](api/dev/passkeys.md) |
+| POST | `/t/:slug/api/v1/dev/auth/login/options` | [Dev passkeys](api/dev/passkeys.md) |
+| POST | `/t/:slug/api/v1/dev/auth/login/verify` | [Dev passkeys](api/dev/passkeys.md) |
+| POST | `/t/:slug/api/v1/email/test` | [Dev email](api/dev/email.md) |
 
 ## Adding an ADR
 

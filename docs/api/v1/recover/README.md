@@ -1,8 +1,8 @@
 # Recovery API: email recovery and email verification
 
-Source: `src/worker/recover/index.ts` (routes), `src/worker/recover/shared.ts` (helpers), `src/worker/lib/turnstile.ts` (`requireTurnstile`), `src/worker/lib/totp.ts`, `src/worker/lib/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0007](../../adr/0007-turnstile-bot-protection.md).
+Source: `src/worker/recover/index.ts` (routes), `src/worker/recover/shared.ts` (helpers), `src/worker/lib/turnstile.ts` (`requireTurnstile`), `src/worker/lib/totp.ts`, `src/worker/lib/jwt.ts`. Mounted at `/t/:slug/api/v1` by `src/worker/index.ts`. These routes are **not dev-gated**. Design background: [ADR 0006](../../../adr/0006-email-recovery.md), [ADR 0007](../../../adr/0007-turnstile-bot-protection.md).
 
-The signed-in routes for TOTP enrollment and email change are in [dash.md](dash.md). They use the cookie session, not a Bearer token.
+The signed-in routes for TOTP enrollment and email change are in [dash.md](../dash/README.md). They use the cookie session, not a Bearer token.
 
 This page describes the implementation's behavior only. It makes no claim of AAL2 (NIST SP 800-63B) compliance or OIDC conformance.
 
@@ -26,7 +26,7 @@ All three accept and return JSON. Other methods on these paths are not registere
 
 ## Recovery flow
 
-1. A user has a verified email and confirmed TOTP. A signed-in user sets these up with the [dash routes](dash.md): `POST /dash/email`, then the emailed link to `POST /email/verify`, then `POST /dash/totp/enroll` and `POST /dash/totp/confirm`.
+1. A user has a verified email and confirmed TOTP. A signed-in user sets these up with the [dash routes](../dash/README.md): `POST /dash/email`, then the emailed link to `POST /email/verify`, then `POST /dash/totp/enroll` and `POST /dash/totp/confirm`.
 2. `POST /recover/request` with the email. If it matches, the server emails a link `<origin>/t/<slug>/recovery#token=<token>`. The token is in the URL fragment.
 3. `POST /recover` with the link token and a current TOTP code. On success the server returns a recovery token and emails the account a notice.
 
@@ -42,7 +42,7 @@ Parsed as JSON. A body that is not valid JSON, or not an object, is treated as `
 
 ### Rate limiting
 
-Every route runs `authRateLimit` first: 10 requests per 60 seconds, keyed by tenant slug and `cf-connecting-ip` (or `unknown`). Exceeded: `429`, header `Retry-After: 60`, body `{"ok": false, "error": "Too many requests"}`. If the limiter binding throws, the request is allowed and the error is logged ([ADR 0005](../../adr/0005-rate-limiting.md)). Requests that later fail Turnstile or validation still count.
+Every route runs `authRateLimit` first: 10 requests per 60 seconds, keyed by tenant slug and `cf-connecting-ip` (or `unknown`). Exceeded: `429`, header `Retry-After: 60`, body `{"ok": false, "error": "Too many requests"}`. If the limiter binding throws, the request is allowed and the error is logged ([ADR 0005](../../../adr/0005-rate-limiting.md)). Requests that later fail Turnstile or validation still count.
 
 ### Turnstile (public routes)
 
@@ -56,7 +56,7 @@ Every failure returns the same body. Because Turnstile runs first, a request wit
 
 ### Signed-in routes
 
-TOTP enrollment and email change use the cookie session, not a Bearer token. See [dash.md](dash.md).
+TOTP enrollment and email change use the cookie session, not a Bearer token. See [dash.md](../dash/README.md).
 
 ### Tokens in `recovery_tokens`
 
@@ -68,7 +68,7 @@ An `email` value must be a string. It is trimmed and lowercased, must be at most
 
 ### Link origin
 
-Links use `expectedOrigin(RP_ORIGIN, request URL)`, never the `Host` header. If `RP_ORIGIN` is a wildcard and the request host does not resolve to one DNS label, the origin still contains `*`. `/recover/request` then sends nothing, and `POST /dash/email` returns `503` (see [dash.md](dash.md)).
+Links use `expectedOrigin(RP_ORIGIN, request URL)`, never the `Host` header. If `RP_ORIGIN` is a wildcard and the request host does not resolve to one DNS label, the origin still contains `*`. `/recover/request` then sends nothing, and `POST /dash/email` returns `503` (see [dash.md](../dash/README.md)).
 
 ### TOTP
 

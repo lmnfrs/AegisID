@@ -1,6 +1,6 @@
 # GET /t/:slug/api/v1/oidc/authorize
 
-Source: `src/worker/oidc/authorize.ts`. Part of the [OIDC reference](oidc.md), which covers authentication, client registration, [tokens](oidc.md#tokens) and [unimplemented features](oidc.md#not-implemented).
+Source: `src/worker/oidc/authorize.ts`. Part of the [OIDC reference](README.md), which covers authentication, client registration, [tokens](README.md#tokens) and [unimplemented features](README.md#not-implemented).
 
 Starts the flow for a signed-in user. Parameters are read from the query string. The Worker checks them in the order below, and the first failed check decides the response.
 
@@ -49,7 +49,7 @@ Behavior to know:
 
 - Steps 1, 2 and 3 never redirect. Until `client_id` and `redirect_uri` match a registered client, the Worker does not send the browser to `redirect_uri`.
 - Checks 4 to 8 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
-- The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](oidc-token.md)).
+- The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](token.md)).
 - Expired rows in `auth_codes` are deleted when a new code is created.
 - The scope stored with the code is the granted set. It is the requested scope, filtered to `openid`, `profile` and `email`, in the order first requested, with duplicates removed. `/token` returns this set as `scope`.
 - There is no per-client scope allow-list. Any registered client may request `openid`, `profile` or `email`. There is no consent screen.

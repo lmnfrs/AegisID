@@ -2,7 +2,7 @@
 
 This document describes the HTTP behavior implemented in `src/worker/login/index.ts` (passkey sign-in), mounted at `/t/:slug/api/v1/login` by `src/worker/index.ts`. The cookie is written and cleared by `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code. No other behavior is documented.
 
-Sign-in sets a server-side session cookie. No token is returned in the body. The signed-in routes that use the cookie are in [dash.md](dash.md). Design background: [ADR 0008](../../adr/0008-pkce-and-sessions.md).
+Sign-in sets a server-side session cookie. No token is returned in the body. The signed-in routes that use the cookie are in [dash.md](../dash/README.md). Design background: [ADR 0008](../../../adr/0008-pkce-and-sessions.md).
 
 ## Route summary
 
@@ -18,13 +18,13 @@ None of these routes runs `requireTurnstile`. Other methods on these paths are n
 
 - `options` and `verify` have no session check. `verify` is the step that creates the session.
 - `logout` does not require a session. It acts on the cookie if one is sent. It returns `ok` either way.
-- No route here requires `Content-Type: application/json`. The JSON check in `requireSession` applies only to the [dash routes](dash.md).
+- No route here requires `Content-Type: application/json`. The JSON check in `requireSession` applies only to the [dash routes](../dash/README.md).
 
 ## Rate limiting
 
 `options`, `verify` and `logout` are not all limited the same way:
 
-- `options` and `verify` run `authRateLimit`: 10 requests per 60 seconds, keyed by tenant slug and `cf-connecting-ip`. Exceeded: `429` with `Retry-After: 60` and body `{"ok": false, "error": "Too many requests"}`. The limiter fails open if its binding throws. See [ADR 0005](../../adr/0005-rate-limiting.md). A request that later fails is still counted.
+- `options` and `verify` run `authRateLimit`: 10 requests per 60 seconds, keyed by tenant slug and `cf-connecting-ip`. Exceeded: `429` with `Retry-After: 60` and body `{"ok": false, "error": "Too many requests"}`. The limiter fails open if its binding throws. See [ADR 0005](../../../adr/0005-rate-limiting.md). A request that later fails is still counted.
 - `logout` has no rate limit.
 
 ---
@@ -178,7 +178,7 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/login/logout \
 | `SameSite` | `Lax` |
 | `Secure` | Set on https. Not set on http. |
 
-The cookie name `__Host-aegis_session` is not used any more. It requires `Path=/`, and one tenant's cookie would replace another's (see [ADR 0008](../../adr/0008-pkce-and-sessions.md)).
+The cookie name `__Host-aegis_session` is not used any more. It requires `Path=/`, and one tenant's cookie would replace another's (see [ADR 0008](../../../adr/0008-pkce-and-sessions.md)).
 
 **Per tenant.** Each tenant has its own cookie path, so the browser can hold one session per tenant at the same time. A sign-in to tenant B does not change tenant A's cookie. Logout from tenant A clears only tenant A's cookie. The browser sends a cookie only to paths under its `Path`, so one tenant's cookie is never sent to another tenant's routes. The server also checks `tenant_id` on every session lookup.
 
@@ -186,5 +186,5 @@ The cookie name `__Host-aegis_session` is not used any more. It requires `Path=/
 
 ## Related routes
 
-- An OIDC `authorize` request with no session redirects to `/t/<slug>/login?return=...`. See [oidc.md](oidc.md).
-- Signed-in routes that read this cookie are in [dash.md](dash.md).
+- An OIDC `authorize` request with no session redirects to `/t/<slug>/login?return=...`. See [oidc.md](../oidc/README.md).
+- Signed-in routes that read this cookie are in [dash.md](../dash/README.md).

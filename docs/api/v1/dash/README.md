@@ -2,7 +2,7 @@
 
 This document describes the HTTP behavior implemented in `src/worker/dash/index.ts` (signed-in user routes), mounted at `/t/:slug/api/v1/dash` by `src/worker/index.ts`. The session check is `requireSession` in `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code.
 
-The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.md). The email recovery routes that stay public are in [recovery.md](recovery.md). Design background: [ADR 0006](../../adr/0006-email-recovery.md), [ADR 0008](../../adr/0008-pkce-and-sessions.md).
+The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../login/README.md). The email recovery routes that stay public are in [recovery.md](../recover/README.md). Design background: [ADR 0006](../../../adr/0006-email-recovery.md), [ADR 0008](../../../adr/0008-pkce-and-sessions.md).
 
 ## Route summary
 
@@ -114,7 +114,7 @@ Operators can set `users.full_name`, `tenants.description`, `tenants.status`, an
 
 Successful passkey sign-in records the credential and available country and attachment metadata with the session. The service shows the most recently authorized OIDC client for that session when available. Older sessions may contain only the sign-in time.
 
-The role is read from the database on each request, not from the session. A promotion or demotion takes effect on the next request. The user does not need to sign in again. The UI uses this field to decide whether to show admin pages. The server enforces admin access on the admin routes, not this field (see [admin.md](admin.md)).
+The role is read from the database on each request, not from the session. A promotion or demotion takes effect on the next request. The user does not need to sign in again. The UI uses this field to decide whether to show admin pages. The server enforces admin access on the admin routes, not this field (see [admin.md](../admin/README.md)).
 
 **Errors**
 
@@ -133,7 +133,7 @@ curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
 
 ## Passkey routes
 
-Design and trade-offs: [ADR 0009](../../adr/0009-passkey-management.md). All responses set `Cache-Control: no-store`. Errors use `{"ok": false, "error": "<message>"}`. Every query is scoped to the session's tenant and user.
+Design and trade-offs: [ADR 0009](../../../adr/0009-passkey-management.md). All responses set `Cache-Control: no-store`. Errors use `{"ok": false, "error": "<message>"}`. Every query is scoped to the session's tenant and user.
 
 **GET /passkeys** returns `{"ok": true, "passkeys": [{"id", "nickname", "transports", "createdAt", "lastUsedAt"}]}`, newest first. `nickname` and `lastUsedAt` may be `null`. `transports` is an array of strings, empty when unknown. Times are Unix milliseconds.
 
@@ -153,7 +153,7 @@ One window can cover several adds. Challenges expire after 5 minutes and are sin
 
 ## Step-up
 
-Sensitive routes need a recent proof that the user holds one of their own passkeys. The proof is a 5 minute window stored on the session (`sessions.stepup_until`), not a token the browser holds. Routes marked "Needs step-up" in the table above return `403` `{"ok": false, "error": "Confirm with an existing passkey first"}` while it is closed. Full reference, the protected routes and the SPA screen: [stepup.md](stepup.md). See also [ADR 0009](../../adr/0009-passkey-management.md).
+Sensitive routes need a recent proof that the user holds one of their own passkeys. The proof is a 5 minute window stored on the session (`sessions.stepup_until`), not a token the browser holds. Routes marked "Needs step-up" in the table above return `403` `{"ok": false, "error": "Confirm with an existing passkey first"}` while it is closed. Full reference, the protected routes and the SPA screen: [stepup.md](stepup.md). See also [ADR 0009](../../../adr/0009-passkey-management.md).
 
 **GET /stepup** returns `{"ok": true, "open": true, "expiresAt"}` while the window is open, otherwise `{"ok": true, "open": false}`. It lets a page choose between acting and sending the user to the confirm screen. The sensitive routes enforce the window themselves.
 
@@ -244,13 +244,13 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/totp/confirm \
 
 ## POST /t/:slug/api/v1/dash/email
 
-Sends a verification link to a new address. `users.email` does not change here. It changes only when the link is used at `POST /t/:slug/api/v1/email/verify` (see [recovery.md](recovery.md#post-tslugapiv1emailverify)).
+Sends a verification link to a new address. `users.email` does not change here. It changes only when the link is used at `POST /t/:slug/api/v1/email/verify` (see [recovery.md](../recover/README.md#post-tslugapiv1emailverify)).
 
 **Request body**
 
 | Field | Type | Required | Validation |
 | --- | --- | --- | --- |
-| `email` | string | Yes | See [Email address rules](recovery.md#email-address-rules) |
+| `email` | string | Yes | See [Email address rules](../recover/README.md#email-address-rules) |
 
 **Processing order.** The email is validated first. Then the link origin is checked. Then the address is checked against other users in the tenant.
 
@@ -284,8 +284,8 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/email \
 
 ## Setup order for a new user
 
-1. Sign in with a passkey at `/t/acme/login`, or call `POST /t/acme/api/v1/login/verify` (see [login.md](login.md)). The cookie is set.
-2. `POST /dash/email` with the address. The mail carries a link with a token. `POST /email/verify` with that token completes the change (see [recovery.md](recovery.md)).
+1. Sign in with a passkey at `/t/acme/login`, or call `POST /t/acme/api/v1/login/verify` (see [login.md](../login/README.md)). The cookie is set.
+2. `POST /dash/email` with the address. The mail carries a link with a token. `POST /email/verify` with that token completes the change (see [recovery.md](../recover/README.md)).
 3. `POST /dash/totp/enroll`, then add the `otpauth` or `secret` to an authenticator app.
 4. `POST /dash/totp/confirm` with the attempt ID and a current code.
 

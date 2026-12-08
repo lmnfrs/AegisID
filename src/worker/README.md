@@ -20,7 +20,7 @@ A new route outside these prefixes fails quietly: clients get HTML. Add its pref
 ## Route layout
 
 - Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
-- Tenant sub-app (`t`): `/t/:slug/api/v1/health`, recovery (`/t/:slug/api/v1/...`), login (`/t/:slug/api/v1/login`), signed-in routes (`/t/:slug/api/v1/dash`) and OIDC (`/t/:slug/api/v1/oidc`) are always on. `/t/:slug/api/v1/email` and `/t/:slug/api/v1/dev/auth` are dev only.
+- Tenant sub-app (`t`): health, recovery, login, dashboard, admin, OIDC, and discovery routes. The [API index](../../docs/README.md#api-reference) lists their full paths and dev-only routes.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
 To add a tenant route, export a Hono instance from a module and mount it:
@@ -94,14 +94,14 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - Cookie: `__Secure-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/t/<slug>`, `Secure` on https, `Max-Age` 8 hours. `__Host-` is not used because it forces `Path=/`. Sign-in and logout also clear the old origin-wide cookies (`__Host-aegis_session` on https, `aegis_session` on http, at `Path=/`).
 - `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant and only before `expires_at`. The TTL is absolute: there is no sliding renewal.
 - The cookie is scoped per tenant, so one browser keeps one session per tenant. A sign-in to one tenant does not replace another tenant's cookie.
-- Reference page: [login.md](../../docs/api/v1/login.md).
+- See the [login API](../../docs/api/v1/login/README.md).
 
 ## Signed-in routes (dash)
 
 `dash/index.ts` mounts at `/t/:slug/api/v1/dash` and is always on. Every route in the group is behind `requireSession` (`lib/session.ts`), which runs first through `dash.use("*", requireSession)`.
 
 - `requireSession` returns `400` for a bad slug, `415` for a non-GET request without `Content-Type: application/json`, and `401` for an unknown tenant, no cookie, an unknown or expired session, or another tenant's session. Its errors use `Cache-Control: no-store`. On success it sets `c.var.session` to `{ tenantId, userId, username, role }`.
-- Routes: `GET /me`, `POST /totp/enroll`, `POST /totp/confirm` and `POST /email`. The POST routes run `authRateLimit`. Reference page: [dash.md](../../docs/api/v1/dash.md).
+- See the [dashboard API](../../docs/api/v1/dash/README.md) for profile, passkey management, step-up, TOTP, and email routes.
 - Add a new signed-in route to the `dash` router, not to a new Hono app, so the guard applies.
 
 ## Admin routes
@@ -110,7 +110,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 - `requireAdmin` (`lib/session.ts`) returns `403 {"ok": false, "error": "Forbidden"}` when `c.var.session.role` is not `admin`. Its errors use `Cache-Control: no-store`.
 - The role is `users.role` (`user` or `admin`). `getSession` reads it on every request, so a change applies to the next request.
-- The only route today is `GET /ping`, a placeholder that returns `{ "ok": true, "role": "admin" }`. Add real admin routes to the `admin` router so they inherit both guards. Reference page: [admin.md](../../docs/api/v1/admin.md).
+- `GET /ping` checks admin access and `GET /users` lists tenant users with filtering and pagination. Mount new admin routes on this router so both guards apply. See the [admin API](../../docs/api/v1/admin/README.md).
 
 
 ## OIDC endpoints
