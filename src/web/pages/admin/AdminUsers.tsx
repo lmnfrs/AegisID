@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { loadAdminUsers } from "../../lib/adminUsers";
 import type { AdminUsersQuery, AdminUsersResult } from "../../lib/adminUsers";
 import { useSessionMe } from "../../context/sessionMe";
 import { DataTable } from "../../components/DataTable";
 import type { DataTableColumns, DataTableOptions } from "../../components/DataTable";
-import AdminPagination from "../../components/admin/AdminPagination";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
 import UserActionDrawer from "../../components/admin/UserActionDrawer";
@@ -13,14 +13,12 @@ import { ICONS } from "../../lib/icons";
 import { getEffectiveUserState, resolveSuspendTargets } from "../../context/mock/AdminContext";
 import type {
   BulkSuspendPreview,
-  EffectiveUserState,
   ManagedUser,
   ManagedUserRole,
 } from "../../context/mock/AdminContext";
 import BulkSuspendDialog from "../../components/admin/BulkSuspendDialog";
 
-type StatusFilter = "ALL" | EffectiveUserState;
-type RoleFilter = "ALL" | ManagedUserRole;
+type UserFilters = Pick<AdminUsersQuery, "date" | "role" | "status">;
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -104,32 +102,37 @@ const userSlots = {
   action: (_: unknown, user: ManagedUser) => <UserAction user={user} />,
 };
 
-// The API already filters and pages the rows. Keep DataTables controls off for this table.
 const userTableOptions: DataTableOptions = {
-  autoWidth: false,
+  autoWidth: true,
   ordering: false,
-  paging: false,
-  searching: false,
-  info: false,
-  layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+  serverSide: true,
+  processing: true,
+  pageLength: 10,
+  lengthMenu: [5, 10, 20],
+  searchDelay: 250,
+  language: {
+    search: "Search users",
+    searchPlaceholder: "Name, email, or UID",
+    emptyTable: "No users to display.",
+    zeroRecords: "No users match your current search or filter criteria.",
+    infoFiltered: "",
+  },
 };
 
 const emptyUsers: ManagedUser[] = [];
 
 export default function AdminUsers() {
   const me = useSessionMe();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>("ALL");
+  const table = useRef<ComponentRef<typeof DataTable>>(null);
+  const request = useRef<symbol | null>(null);
+  const [filters, setFilters] = useState<UserFilters>({});
+  const currentFilters = useRef<UserFilters>({});
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
   const [selectedUsers, setSelectedUsers] = useState<ManagedUser[]>([]);
   const selectedIds = selectedUsers.map((u) => u.id);
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [result, setResult] = useState<{ key: string; data: AdminUsersResult | null } | null>(null);
+  const [result, setResult] = useState<AdminUsersResult | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [activeDrawerUserId, setActiveDrawerUserId] = useState<string | null>(
@@ -148,38 +151,41 @@ export default function AdminUsers() {
     skippedNonActive: [],
   });
 
-  useEffect(() => {
-    const search = searchQuery.trim();
-    if (search === debouncedSearch) return;
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(1);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery, debouncedSearch]);
-
-  const query = useMemo<AdminUsersQuery>(() => ({
-    page,
-    pageSize,
-    q: debouncedSearch || undefined,
-    date: dateFilter || undefined,
-    role: roleFilter === "ALL" ? undefined : roleFilter.toLowerCase() as Lowercase<ManagedUserRole>,
-    status: statusFilter === "ALL" ? undefined : statusFilter.toLowerCase() as Lowercase<EffectiveUserState>,
-  }), [page, pageSize, debouncedSearch, dateFilter, roleFilter, statusFilter]);
-  const key = JSON.stringify([me.tenantSlug, me.tenantId, me.userId, me.role, query]);
-  useEffect(() => {
-    let active = true;
-    void loadAdminUsers(me.tenantSlug, me.tenantId, me.userId, query).then(
-      (data) => { if (active) setResult({ key, data }); },
-      () => { if (active) setResult({ key, data: null }); },
+  const fetchUsers: DataTableOptions["ajax"] = (input, drawPage, settings) => {
+    const token = Symbol();
+    request.current = token;
+    const pageSize = input.length ?? 10;
+    const page = Math.floor((input.start ?? 0) / pageSize) + 1;
+    void loadAdminUsers(me.tenantSlug, me.tenantId, me.userId, {
+      ...currentFilters.current,
+      page,
+      pageSize,
+      q: input.search?.value.trim() || undefined,
+    }).then(
+      (data) => {
+        const api = table.current?.dt();
+        if (token !== request.current || !api || api.settings()[0] !== settings) return;
+        if (data.page !== page) api.page(data.page - 1);
+        setResult(data);
+        setLoadError(false);
+        drawPage({
+          draw: input.draw,
+          // The endpoint returns the matching total used for the info label and pager.
+          recordsTotal: data.total,
+          recordsFiltered: data.total,
+          data: data.users,
+        });
+      },
+      () => {
+        if (token !== request.current || table.current?.dt()?.settings()[0] !== settings) return;
+        setResult(null);
+        setLoadError(true);
+        drawPage({ draw: input.draw, recordsTotal: 0, recordsFiltered: 0, data: [] });
+      },
     );
-    return () => { active = false; };
-  }, [key, me.tenantSlug, me.tenantId, me.userId, query]);
-  const current = result?.key === key ? result : null;
-  const users = current?.data?.users ?? emptyUsers;
-  const loading = !current;
-  const error = current !== null && current.data === null;
-  const activeAdminCount = result?.data?.activeAdminCount ?? 0;
+  };
+  const users = result?.users ?? emptyUsers;
+  const activeAdminCount = result?.activeAdminCount ?? 0;
   const paginatedUsers = users;
   const activeDrawerUser = users.find((u) => u.id === activeDrawerUserId) ?? null;
 
@@ -211,13 +217,15 @@ export default function AdminUsers() {
       ? prev.filter((u) => u.id !== userId) : [...prev, user]);
   };
 
+  const updateFilters = (next: UserFilters) => {
+    currentFilters.current = next;
+    setFilters(next);
+    table.current?.dt()?.ajax.reload();
+  };
+
   const handleResetFilters = () => {
-    setSearchQuery("");
-    setDebouncedSearch("");
-    setDateFilter("");
-    setStatusFilter("ALL");
-    setRoleFilter("ALL");
-    setPage(1);
+    table.current?.dt()?.search("");
+    updateFilters({});
   };
 
   const actionUnavailable = () => setNotice("User management actions are not available yet.");
@@ -280,43 +288,25 @@ export default function AdminUsers() {
           <span>Add User</span>
         </button>
 
-        <div className="admin-search">
-          <FontAwesomeIcon icon={ICONS.search} className="admin-search__icon" />
-          <input
-            type="text"
-            className="input"
-            aria-label="Search users"
-            placeholder="Search by name, email, or UID"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
         <label className="filter-control">
           <input
             type="date"
             aria-label="Filter by created date"
-            value={dateFilter}
-            onChange={(e) => {
-              setDateFilter(e.target.value);
-              setPage(1);
-            }}
+            value={filters.date ?? ""}
+            onChange={(e) => updateFilters({ ...filters, date: e.target.value || undefined })}
           />
         </label>
 
         <label className="filter-control">
           <select
             aria-label="Filter by user status"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as StatusFilter);
-              setPage(1);
-            }}
+            value={filters.status ?? ""}
+            onChange={(e) => updateFilters({ ...filters, status: (e.target.value || undefined) as UserFilters["status"] })}
           >
-            <option value="ALL">Status: All</option>
-            <option value="ACTIVE">Active</option>
-            <option value="PENDING_ENROLLMENT">Pending enrollment</option>
-            <option value="DISABLED">Disabled</option>
+            <option value="">Status: All</option>
+            <option value="active">Active</option>
+            <option value="pending_enrollment">Pending enrollment</option>
+            <option value="disabled">Disabled</option>
           </select>
         </label>
 
@@ -338,15 +328,12 @@ export default function AdminUsers() {
             <label className="filter-control">
               <select
                 aria-label="Filter by role"
-                value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value as RoleFilter);
-                  setPage(1);
-                }}
+                value={filters.role ?? ""}
+                onChange={(e) => updateFilters({ ...filters, role: (e.target.value || undefined) as UserFilters["role"] })}
               >
-                <option value="ALL">All roles</option>
-                <option value="ADMIN">Administrator</option>
-                <option value="USER">User</option>
+                <option value="">All roles</option>
+                <option value="admin">Administrator</option>
+                <option value="user">User</option>
               </select>
             </label>
           </div>
@@ -435,6 +422,8 @@ export default function AdminUsers() {
         </div>
       )}
 
+      {loadError && <div className="alert alert--error" role="alert">Users could not be loaded.</div>}
+
       <div className="admin-table-wrap">
         <UserRowActions.Provider value={{
           selectedIds: new Set(selectedIds),
@@ -442,18 +431,12 @@ export default function AdminUsers() {
           open: setActiveDrawerUserId,
         }}>
           <DataTable
-            key={loading ? "loading" : error ? "error" : key}
+            ref={table}
             className="admin-table"
-            data={users}
+            ajax={fetchUsers}
             columns={userColumns}
             slots={userSlots}
-            options={{
-              ...userTableOptions,
-              language: {
-                emptyTable: loading ? "Loading users..." : error ? "Users could not be loaded."
-                  : "No users match your current search or filter criteria.",
-              },
-            }}
+            options={userTableOptions}
           >
             <thead>
               <tr>
@@ -476,15 +459,6 @@ export default function AdminUsers() {
           </DataTable>
         </UserRowActions.Provider>
       </div>
-
-      <AdminPagination
-        totalItems={result?.data?.total ?? 0}
-        windowPages
-        page={current?.data?.page ?? page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
 
       {/* Modals & Drawer */}
       <CreateUserModal
