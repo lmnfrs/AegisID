@@ -17,8 +17,8 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](login.m
 | POST | `/t/:slug/api/v1/dash/stepup/verify` | Session cookie | `requireSession`, `authRateLimit` | Verify the step-up, open a 5 minute window |
 | POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options. Needs step-up. |
 | POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit` | Save the new passkey |
-| POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit` | Start TOTP enrollment. Needs step-up. |
-| POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit` | Finish TOTP enrollment. Needs step-up. |
+| POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Start setup or reset. |
+| POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Activate the verified authenticator. |
 | POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address. Needs step-up. |
 
 `requireSession` runs first for every request under `/dash`, including other methods and unknown paths. Those get the session errors below before any `404`.
@@ -165,7 +165,7 @@ Sensitive routes need a recent proof that the user holds one of their own passke
 
 ## POST /t/:slug/api/v1/dash/totp/enroll
 
-Starts TOTP enrollment for the signed-in user. It generates a new secret. The secret is stored encrypted and is not active until `POST /totp/confirm` succeeds.
+Starts first-time setup or replacement for the signed-in user. Migration `0007_pending_totp.sql` adds `pending_totp` for the encrypted secret and attempt metadata. Any active authenticator remains active until confirmation succeeds.
 
 **Request.** No body is read. The `Content-Type: application/json` header is still required.
 
@@ -174,6 +174,7 @@ Starts TOTP enrollment for the signed-in user. It generates a new secret. The se
 ```json
 {
   "ok": true,
+  "attemptId": "<attempt ID>",
   "otpauth": "otpauth://totp/<issuer>:<username>?secret=<BASE32>&issuer=<issuer>&algorithm=SHA1&digits=6&period=30",
   "secret": "<base32 secret>"
 }
@@ -181,15 +182,14 @@ Starts TOTP enrollment for the signed-in user. It generates a new secret. The se
 
 - `otpauth` has the issuer `RP_NAME` and the account name set to the username. It uses SHA1, 6 digits and a 30 second period.
 - `secret` is the same secret in base32. The response carries the plaintext secret, so it is sent with `Cache-Control: no-store`.
-- Calling this again before confirmation replaces the pending secret. The old one stops working.
+- Each start replaces the previous pending attempt for the user in this tenant. The attempt belongs to the initiating session and expires after at most five minutes. Confirmation requires an open step-up window.
 
 **Errors**
 
 | Status | Body | Condition |
 | --- | --- | --- |
 | `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
-| `404` | `{"ok": false, "error": "Unknown user"}` | The user row is missing. |
-| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | `totp_enrolled_at` is already set. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | Step-up is closed. |
 | `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit (`Retry-After: 60`). |
 | `500` | `{"ok": false, "error": "Server error"}` | Unexpected exception. The error is logged on the server and not returned. |
 
@@ -203,31 +203,31 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/totp/enroll \
 
 ## POST /t/:slug/api/v1/dash/totp/confirm
 
-Activates the pending TOTP secret with a code from the authenticator app.
+Activates the exact pending TOTP secret after verifying a code from the authenticator app.
 
 **Request body**
 
 | Field | Type | Required | Validation |
 | --- | --- | --- | --- |
+| `attemptId` | string | Yes | The current attempt ID returned by enroll. |
 | `code` | string | Yes | The current 6-digit code. The code is checked for the previous, current and next 30 second step. |
 
 **Success `200`**
 
 ```json
-{ "ok": true }
+{ "ok": true, "enrolledAt": 1796659200000 }
 ```
 
-On success the server sets `totp_enrolled_at` and stores the accepted step in `totp_last_step`. Recovery rejects that step and any earlier one, so the code used here cannot be replayed there.
+In one transaction, the server activates the verified secret, sets `totp_enrolled_at` in Unix milliseconds, stores the accepted step in `totp_last_step`, and consumes the attempt. Recovery rejects that step and any earlier one.
 
 **Errors**
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| `400` | `{"ok": false, "error": "Start TOTP enrollment first"}` | No pending secret exists. |
-| `400` | `{"ok": false, "error": "Invalid code"}` | The code does not match. |
+| `400` | Error JSON | The request is invalid or the code does not match. |
 | `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
-| `404` | `{"ok": false, "error": "Unknown user"}` | The user row is missing. |
-| `409` | `{"ok": false, "error": "TOTP is already enrolled"}` | Already enrolled, including a lost race on the conditional `UPDATE`. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | Step-up is closed. |
+| `409` | Error JSON | The attempt expired, was replaced or consumed, or belongs to another session. Start again. |
 | `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
 | `500` | `{"ok": false, "error": "Server error"}` | Unexpected exception. The error is logged on the server and not returned. |
 
@@ -237,7 +237,7 @@ There is no attempt counter on this route beyond the rate limit.
 curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/totp/confirm \
   -H 'Cookie: aegis_session=<value>' \
   -H 'Content-Type: application/json' \
-  -d '{"code":"123456"}'
+  -d '{"attemptId":"<attempt ID>","code":"<six digits>"}'
 ```
 
 ---
@@ -287,6 +287,6 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/email \
 1. Sign in with a passkey at `/t/acme/login`, or call `POST /t/acme/api/v1/login/verify` (see [login.md](login.md)). The cookie is set.
 2. `POST /dash/email` with the address. The mail carries a link with a token. `POST /email/verify` with that token completes the change (see [recovery.md](recovery.md)).
 3. `POST /dash/totp/enroll`, then add the `otpauth` or `secret` to an authenticator app.
-4. `POST /dash/totp/confirm` with a current code.
+4. `POST /dash/totp/confirm` with the attempt ID and a current code.
 
 After step 4, `GET /dash/me` returns `"emailVerified": true` and `"totpEnrolled": true`, and the account can use recovery.

@@ -9,6 +9,7 @@ import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
 import { requireTurnstile } from "../lib/turnstile";
 import { verifyTotp } from "../lib/totp";
+import { toBytes } from "../lib/webauthn-db";
 import {
   createToken,
   decryptUserSecret,
@@ -152,9 +153,10 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
     const advanced = await c.env.DB
       .prepare(
         "UPDATE users SET totp_last_step = ? WHERE id = ? AND tenant_id = ? " +
+          "AND totp_secret_enc = ? AND totp_enrolled_at IS NOT NULL " +
           "AND (totp_last_step IS NULL OR totp_last_step < ?)",
       )
-      .bind(step, row.user_id, tenantId, step)
+      .bind(step, row.user_id, tenantId, toBytes(user.totp_secret_enc), step)
       .run();
     if (advanced.meta.changes !== 1) return fail();
 

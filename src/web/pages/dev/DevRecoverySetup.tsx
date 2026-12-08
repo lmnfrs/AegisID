@@ -8,17 +8,17 @@ import Turnstile from '../../components/Turnstile';
 import type { TurnstileHandle } from '../../components/Turnstile';
 import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
-type EnrollBody = { ok?: boolean; error?: string; otpauth?: string; secret?: string };
+type EnrollBody = { ok?: boolean; error?: string; attemptId?: string; otpauth?: string; secret?: string };
 type OkBody = { ok?: boolean; error?: string };
 
-type TotpEnrollment = { otpauth: string; secret: string };
+type TotpEnrollment = { attemptId: string; otpauth: string; secret: string };
 type StepResult = { kind: 'success' | 'error'; message: string };
 type Outcome<T> = { ok: true; body: T } | { ok: false; status: number; message: string };
 // Which request is in flight. Every action button is disabled while any request runs.
 type Busy = 'totp-enroll' | 'totp-confirm' | 'email-send' | 'email-verify' | null;
 
 const NOT_SIGNED_IN_MESSAGE = 'Not signed in to this tenant: sign in at /t/{slug}/login, then retry.';
-const ALREADY_ENROLLED_MESSAGE = 'TOTP is already enrolled for this user.';
+const STALE_ATTEMPT_MESSAGE = 'This TOTP setup attempt expired or was replaced. Start a new enrollment.';
 
 // POST JSON and never throws: network failures and 401s come back as a failed Outcome.
 // The session cookie is sent with the request; a 401 means there is no session for this tenant.
@@ -128,18 +128,15 @@ export function DevRecoverySetup() {
     if (!mounted.current || seq !== requestSeq.current) return;
     setBusy(null);
     if (!out.ok) {
-      setTotpResult({
-        kind: 'error',
-        message: out.status === 409 ? ALREADY_ENROLLED_MESSAGE : out.message,
-      });
+      setTotpResult({ kind: 'error', message: out.message });
       return;
     }
-    const { otpauth, secret } = out.body;
-    if (typeof otpauth !== 'string' || typeof secret !== 'string') {
+    const { attemptId, otpauth, secret } = out.body;
+    if (typeof attemptId !== 'string' || typeof otpauth !== 'string' || typeof secret !== 'string') {
       setTotpResult({ kind: 'error', message: 'Unexpected response from TOTP enrollment' });
       return;
     }
-    setEnrollment({ otpauth, secret });
+    setEnrollment({ attemptId, otpauth, secret });
   }
 
   async function confirmTotp() {
@@ -148,6 +145,7 @@ export function DevRecoverySetup() {
     setBusy('totp-confirm');
     setTotpResult(null);
     const out = await postJson<OkBody>(`/t/${encodeURIComponent(slug)}/api/v1/dash/totp/confirm`, {
+      attemptId: enrollment?.attemptId,
       code: totpCode,
     });
     if (!mounted.current || seq !== requestSeq.current) return;
@@ -155,7 +153,7 @@ export function DevRecoverySetup() {
     if (!out.ok) {
       setTotpResult({
         kind: 'error',
-        message: out.status === 409 ? ALREADY_ENROLLED_MESSAGE : out.message,
+        message: out.status === 409 ? STALE_ATTEMPT_MESSAGE : out.message,
       });
       return;
     }

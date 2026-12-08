@@ -16,6 +16,7 @@ export default function DashTotp() {
 
   // /dash/me is read once per session load, so remember a setup finished on this page.
   const [completedAt, setCompletedAt] = useState<number | null>(null);
+  const [showCompletedNotice, setShowCompletedNotice] = useState(false);
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,8 @@ export default function DashTotp() {
     }
   };
 
+  const handleRestart = () => { setEnrollment(null); void handleSetup(); };
+
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
@@ -51,13 +54,13 @@ export default function DashTotp() {
         <p>Manage your backup authenticator app used to verify account recovery in {me.tenantName}.</p>
       </div>
 
-      {completedAt !== null && (
+      {showCompletedNotice && (
         <div className="alert alert--success" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="row" style={{ gap: 'var(--space-2)', fontSize: '14px' }}>
             <FontAwesomeIcon icon={ICONS.check} />
             <span>TOTP is now active for account recovery.</span>
           </div>
-          <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setCompletedAt(null)}>
+          <button type="button" className="btn" style={{ minHeight: '32px' }} onClick={() => setShowCompletedNotice(false)}>
             Dismiss
           </button>
         </div>
@@ -84,13 +87,9 @@ export default function DashTotp() {
           </div>
         </div>
 
-        {enrolled ? (
-          <span className="passkey-card__meta">Reset is not available yet</span>
-        ) : (
-          <button type="button" className="btn btn--primary" disabled={busy} aria-busy={busy} onClick={() => void handleSetup()}>
-            {busy ? 'Starting...' : 'Set up'}
-          </button>
-        )}
+        <button type="button" className={enrolled ? 'btn' : 'btn btn--primary'} disabled={busy} aria-busy={busy} onClick={() => void handleSetup()}>
+          {busy ? 'Starting...' : enrolled ? 'Reset' : 'Set up'}
+        </button>
       </section>
 
       <div className="totp-footer-row">
@@ -116,11 +115,14 @@ export default function DashTotp() {
 
       {enrollment && (
         <SetupTotpModal
+          key={enrollment.attemptId}
           slug={me.tenantSlug}
           enrollment={enrollment}
           onClose={() => setEnrollment(null)}
-          onCompleted={() => { setEnrollment(null); setCompletedAt(Date.now()); }}
+          onCompleted={(at) => { setEnrollment(null); setCompletedAt(at); setShowCompletedNotice(true); }}
           onNeedStepUp={goToStepUp}
+          onRestart={handleRestart}
+          replacing={enrolled}
         />
       )}
     </div>

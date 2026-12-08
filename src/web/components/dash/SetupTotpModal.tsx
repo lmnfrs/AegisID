@@ -11,21 +11,23 @@ interface SetupTotpModalProps {
   slug: string;
   enrollment: TotpEnrollment;
   onClose: () => void;
-  onCompleted: () => void;
+  onCompleted: (enrolledAt: number) => void;
+  onRestart: () => void;
+  replacing: boolean;
   // The step-up window closed while the modal was open.
   onNeedStepUp: () => void;
 }
 
 type Step = 'qr' | 'code';
 
-// Shows the server-generated secret and confirms the first code. Rendered only while a setup is in
-// progress (the parent mounts it with a fresh enrollment), so it holds no reset logic of its own.
-export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted, onNeedStepUp }: SetupTotpModalProps) {
+// Shows the pending secret and verifies a code for setup or replacement.
+export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted, onNeedStepUp, onRestart, replacing }: SetupTotpModalProps) {
   const [step, setStep] = useState<Step>('qr');
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
 
@@ -44,15 +46,20 @@ export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted,
     setVerifying(true);
     setError(null);
     try {
-      await confirmTotp(slug, submitted);
-      onCompleted();
+      const enrolledAt = await confirmTotp(slug, enrollment.attemptId, submitted);
+      onCompleted(enrolledAt);
     } catch (e) {
       if (e instanceof PasskeyApiError && e.status === 403) {
         onNeedStepUp();
         return;
       }
-      setCode('');
-      setError(e instanceof Error ? e.message : 'Could not confirm the code.');
+      if (e instanceof PasskeyApiError && e.status === 409) {
+        setExpired(true);
+        setError('This setup attempt expired or was replaced. Restart setup to get a new QR code.');
+      } else {
+        setCode('');
+        setError(e instanceof Error ? e.message : 'Could not confirm the code.');
+      }
       setFocusSignal((n) => n + 1);
     } finally {
       setVerifying(false);
@@ -71,7 +78,7 @@ export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted,
     >
       <div className="modal" style={{ maxWidth: '480px' }}>
         <div className="modal__header">
-          <h2 id="setup-totp-title" className="modal__title">Set up TOTP Authenticator</h2>
+          <h2 id="setup-totp-title" className="modal__title">{replacing ? 'Reset TOTP Authenticator' : 'Set up TOTP Authenticator'}</h2>
           <button type="button" className="inline-icon-btn" aria-label="Close modal" disabled={verifying} onClick={onClose}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
@@ -84,6 +91,7 @@ export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted,
 
         {step === 'qr' && (
           <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
+            {replacing && <p style={{ margin: 0 }}>Your current authenticator stays active until you confirm the new one.</p>}
             {!manual ? (
               <>
                 <p style={{ margin: 0, fontSize: '14px', color: 'var(--fg-muted)' }}>
@@ -129,7 +137,7 @@ export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted,
                 value={code}
                 onChange={(v) => { setCode(v); if (error) setError(null); }}
                 onComplete={(v) => void handleConfirm(v)}
-                disabled={verifying}
+                disabled={verifying || expired}
                 hasError={Boolean(error)}
                 focusSignal={focusSignal}
               />
@@ -141,11 +149,12 @@ export default function SetupTotpModal({ slug, enrollment, onClose, onCompleted,
               </div>
             )}
             {error && <div className="alert alert--error" style={{ width: '100%', textAlign: 'left', fontSize: '13px' }}>{error}</div>}
+            {expired && <button type="button" className="btn" disabled={verifying} onClick={onRestart}>Restart setup</button>}
             <div className="modal__footer" style={{ width: '100%', justifyContent: 'space-between' }}>
-              <button type="button" className="btn" disabled={verifying} onClick={() => { setError(null); setCode(''); setStep('qr'); }}>
+              <button type="button" className="btn" disabled={verifying || expired} onClick={() => { setError(null); setCode(''); setStep('qr'); }}>
                 Back to QR
               </button>
-              <button type="button" className="btn btn--primary" disabled={verifying || code.length < 6} onClick={() => void handleConfirm(code)}>
+              <button type="button" className="btn btn--primary" disabled={verifying || expired || code.length < 6} onClick={() => void handleConfirm(code)}>
                 Confirm &amp; Activate
               </button>
             </div>
