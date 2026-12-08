@@ -178,7 +178,7 @@ export default function AdminRecoveryRequests() {
         </div>
       )}
 
-      <div className="admin-table-wrap">
+      <div className="admin-table-scroll">
         <table className="admin-table">
           <thead>
             <tr>

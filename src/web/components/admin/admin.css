@@ -27,13 +27,6 @@
   min-height: 38px;
 }
 
-.admin-table-wrap {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.admin-table-wrap,
 .admin-table-scroll {
   overflow-x: auto;
 }
