@@ -4,7 +4,14 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-10-12",
   "observability": {
-    "enabled": true
+    "enabled": true,
+      "logs": {
+      "enabled": true,
+      "invocation_logs": true
+      },
+    "traces": {
+      "enabled": true
+    }
   },
   "workers_dev": false,
   "vars": {
@@ -38,6 +45,7 @@
   ],
 
   "previews": {
+    
     "vars": {
       "RP_ID": "aegis.lmnfrs.org",
       "RP_NAME": "AegisID (preview)",
