@@ -152,11 +152,11 @@ section > h2 { font-size: 18px; margin-bottom: var(--space-3); padding-bottom: v
   --dt-paging-button_background-current-hover: var(--bg);
   --dt-paging-button_color-current-hover: var(--fg);
 }
-.dt-container table.dataTable { color: var(--fg); background: var(--surface); }
-.dt-container table.dataTable tbody tr { background: var(--surface); }
-.dt-container table.dataTable thead th,
-.dt-container table.dataTable tbody td { border-color: var(--border); }
-.dt-container table.dataTable thead th { color: var(--fg); }
+.dt-container table.dataTable:not(.admin-table) { color: var(--fg); background: var(--surface); }
+.dt-container table.dataTable:not(.admin-table) tbody tr { background: var(--surface); }
+.dt-container table.dataTable:not(.admin-table) thead th,
+.dt-container table.dataTable:not(.admin-table) tbody td { border-color: var(--border); }
+.dt-container table.dataTable:not(.admin-table) thead th { color: var(--fg); }
 .dt-container .dt-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* ===== Dev layout ===== */
 .dev-nav { border-bottom: 1px solid var(--border); background: var(--surface); }
