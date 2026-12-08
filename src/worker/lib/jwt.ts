@@ -15,7 +15,6 @@ export type AccessClaims = {
   exp: number;
   jti: string;
   scope?: string;
-  nonce?: string;
   client_id?: string;
 };
 
@@ -57,7 +56,6 @@ export async function signAccessToken(
     username: string;
     ttlSeconds?: number;
     scope?: string;
-    nonce?: string;
     clientId?: string;
   },
 ): Promise<{ token: string; expiresAt: number }> {
@@ -79,7 +77,6 @@ export async function signAccessToken(
     jti: crypto.randomUUID(),
   };
   if (input.scope !== undefined) payload.scope = input.scope;
-  if (input.nonce !== undefined) payload.nonce = input.nonce;
   if (input.clientId !== undefined) payload.client_id = input.clientId;
 
   const signingInput = `${encodeJson(header)}.${encodeJson(payload)}`;
@@ -137,9 +134,6 @@ export async function verifyAccessToken(
       return { ok: false, error: "Invalid claims" };
     }
     if (claims.scope !== undefined && typeof claims.scope !== "string") {
-      return { ok: false, error: "Invalid claims" };
-    }
-    if (claims.nonce !== undefined && typeof claims.nonce !== "string") {
       return { ok: false, error: "Invalid claims" };
     }
     if (claims.client_id !== undefined && typeof claims.client_id !== "string") {

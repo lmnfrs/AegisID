@@ -17,7 +17,8 @@ Clients and the code flow:
 - Authorization codes live 60 seconds. Only the SHA-256 of the code is stored, in `auth_codes`.
 - A code is single use. `/token` removes the row with `DELETE ... RETURNING` once the request body is well-formed and before it checks expiry, client, `redirect_uri` and the PKCE verifier, so a code that fails those checks is also used up.
 - `/token` takes a form body with `grant_type=authorization_code` and returns `access_token`, `id_token`, `token_type` (`Bearer`), `expires_in` (3600) and `scope`.
-- `id_token` has `aud` set to the `client_id`, and `nonce` when the request sent one. `access_token` has `aud` set to `aegisid-oidc-access`. Both are ES256 JWTs from `src/worker/lib/jwt.ts` (ADR 0004).
+- `/authorize` ignores `nonce`, and `id_token` omits the claim. Clients should omit the query parameter.
+- `id_token` has `aud` set to the `client_id`. `access_token` has `aud` set to `aegisid-oidc-access`. Both are ES256 JWTs from `src/worker/lib/jwt.ts` (ADR 0004).
 - Scope filtering: `/authorize` stores only the requested scopes that are `openid`, `profile` or `email`. Unknown scopes are dropped and duplicates are removed. `/token` returns that granted set as `scope`. The `access_token` carries `scope` and `client_id`.
 - `GET|POST /t/:slug/api/v1/oidc/userinfo` accepts only the `access_token` as a Bearer token (`aud` `aegisid-oidc-access`). It returns `sub`, `preferred_username` for `profile`, and `email` and `email_verified` for `email`. Responses are `Cache-Control: no-store`. The handler is `src/worker/oidc/userinfo.ts`.
 

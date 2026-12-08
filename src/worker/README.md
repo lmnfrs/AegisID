@@ -117,14 +117,14 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 `oidc/` mounts at `/t/:slug/api/v1/oidc`. The authorize, token and userinfo endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
-- `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`; `profile` and `email` are kept, unknown scopes are dropped), `state` (optional), `nonce` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each parameter may appear once. The stored scope is the granted set, with duplicates removed.
+- `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`; `profile` and `email` are kept, unknown scopes are dropped), `state` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each supported parameter may appear once. Nonce is unsupported and ignored like any unrecognized query parameter; clients should omit it. The stored scope is the granted set, with duplicates removed.
   - No session: `302` to `/t/{slug}/login?return=<path and query>`.
   - Unknown or mismatched `client_id` or `redirect_uri`: `400` as plain text `Invalid client or redirect_uri`. The Worker does not redirect in this case.
   - Other errors: `302` to the client's `redirect_uri` with `error`, `error_description`, `state` and `iss`. Codes: `unsupported_response_type`, `invalid_scope`, `invalid_request`.
   - Success: `302` to `redirect_uri` with `code`, `state` and `iss`. The code is stored as a hash with a 60-second TTL. Response has `Cache-Control: no-store`.
   - `404 {"error": "Unknown tenant"}` for an unknown tenant. `500` plain text `Server error`.
 - `POST /token`: `application/x-www-form-urlencoded` body with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier` (43-128 characters). Runs `authRateLimit`. Response has `Cache-Control: no-store`.
-  - `200`: `{ access_token, token_type: "Bearer", expires_in: 3600, id_token, scope }`. `scope` is the granted set from authorize. The `id_token` has `aud` set to `client_id`, and `nonce` when the request had one. The `access_token` has `aud` set to `aegisid-oidc-access`, and carries `scope` and `client_id`.
+  - `200`: `{ access_token, token_type: "Bearer", expires_in: 3600, id_token, scope }`. `scope` is the granted set from authorize. The `id_token` has `aud` set to `client_id` and omits nonce. The `access_token` has `aud` set to `aegisid-oidc-access`, and carries `scope` and `client_id`.
   - `400 {"error": ...}`: `invalid_request`, `unsupported_grant_type` or `invalid_grant`. `invalid_grant` covers an unknown, expired, reused or mismatched code, and a failed PKCE check. The code row is deleted before the checks run.
   - `429` from `authRateLimit`. `500 {"error": "server_error"}`.
 - `GET|POST /userinfo` (`oidc/userinfo.ts`): `Authorization: Bearer` with the access token. Not rate limited. `200` returns `sub`, plus `preferred_username` for `profile`, and `email` and `email_verified` for `email`. Errors: `400` for a bad slug, `401` with `invalid_request` (no header) or `invalid_token`, `403` `insufficient_scope` when the token lacks `openid`, and `500 {"error": "server_error"}`. Responses are `Cache-Control: no-store`.

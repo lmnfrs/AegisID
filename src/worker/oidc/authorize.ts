@@ -29,7 +29,6 @@ authorize.get("/authorize", async (c) => {
   const responseType = singleParam(params, "response_type");
   const scope = singleParam(params, "scope");
   const state = singleParam(params, "state");
-  const nonce = singleParam(params, "nonce");
   const codeChallenge = singleParam(params, "code_challenge");
   const codeChallengeMethod = singleParam(params, "code_challenge_method");
   const issuer = issuerFor(c, slug);
@@ -78,9 +77,6 @@ authorize.get("/authorize", async (c) => {
     if (state === null || (typeof state === "string" && state.length > MAX_TEXT_LENGTH)) {
       return fail("invalid_request", "state is invalid");
     }
-    if (nonce === null || (typeof nonce === "string" && nonce.length > MAX_TEXT_LENGTH)) {
-      return fail("invalid_request", "nonce is invalid");
-    }
 
     const session = await getSession(c, tenantId);
     if (!session) {
@@ -104,7 +100,7 @@ authorize.get("/authorize", async (c) => {
       c.env.DB
         .prepare(
           "INSERT INTO auth_codes (code_hash, tenant_id, client_id, user_id, redirect_uri, " +
-            "code_challenge, scope, nonce, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           codeHash,
@@ -114,7 +110,6 @@ authorize.get("/authorize", async (c) => {
           redirectUri,
           codeChallenge,
           grantedScope,
-          nonce ?? null,
           now + CODE_TTL_MS,
         ),
     ]);

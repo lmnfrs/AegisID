@@ -13,7 +13,7 @@ Starts the flow for a signed-in user. Parameters are read from the query string.
 | `response_type` | Yes | Must be `code`. |
 | `scope` | Yes | Space-separated. Must contain `openid` as a whole word. Only `openid`, `profile` and `email` are kept. Other values are dropped without an error, and duplicates are removed. |
 | `state` | No | At most 512 characters. Must appear once. Echoed back when valid. |
-| `nonce` | No | At most 512 characters. Must appear once. Copied into the `id_token`. |
+| `nonce` | Unsupported | The Worker ignores this query parameter. Clients should omit it. |
 | `code_challenge` | Yes | Exactly 43 base64url characters (`A-Z`, `a-z`, `0-9`, `_`, `-`). |
 | `code_challenge_method` | Yes | Must be `S256`. `plain` is rejected. |
 
@@ -37,20 +37,19 @@ Checks run in this order.
 | 6 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge_method` is not `S256`, or missing, or repeated. |
 | 7 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge` missing, repeated, or not 43 base64url characters. |
 | 8 | `302` | Location | `redirect_uri` with `error=invalid_request` | `state` repeated or longer than 512 characters. `state` is not echoed. |
-| 9 | `302` | Location | `redirect_uri` with `error=invalid_request` | `nonce` repeated or longer than 512 characters. |
-| 10 | `302` | Location | `/t/<slug>/login?return=<encoded path and query>` | No valid session for this tenant. No code is created. |
-| 11 | `302` | Location | `redirect_uri` with `code`, `state` and `iss` | Success. `Cache-Control: no-store` is set. |
-| 12 | `500` | `text/plain` | `Server error` | Any exception in the lookup or insert (for example a database error). |
+| 9 | `302` | Location | `/t/<slug>/login?return=<encoded path and query>` | No valid session for this tenant. No code is created. |
+| 10 | `302` | Location | `redirect_uri` with `code`, `state` and `iss` | Success. `Cache-Control: no-store` is set. |
+| 11 | `500` | `text/plain` | `Server error` | Any exception in the lookup or insert (for example a database error). |
 
-Error redirects (steps 4 to 9) set `error`, `error_description` with a short English message, and `iss` on `redirect_uri`. `state` is set only when it is valid. The parameters are added to the query string of `redirect_uri`.
+Error redirects (steps 4 to 8) set `error`, `error_description` with a short English message, and `iss` on `redirect_uri`. `state` is set only when it is valid. The parameters are added to the query string of `redirect_uri`.
 
 The `iss` value is the issuer, `<origin>/t/<slug>`.
 
 Behavior to know:
 
 - Steps 1, 2 and 3 never redirect. Until `client_id` and `redirect_uri` match a registered client, the Worker does not send the browser to `redirect_uri`.
-- Checks 4 to 9 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
-- The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope`, `nonce` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](oidc-token.md)).
+- Checks 4 to 8 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
+- The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](oidc-token.md)).
 - Expired rows in `auth_codes` are deleted when a new code is created.
 - The scope stored with the code is the granted set. It is the requested scope, filtered to `openid`, `profile` and `email`, in the order first requested, with duplicates removed. `/token` returns this set as `scope`.
 - There is no per-client scope allow-list. Any registered client may request `openid`, `profile` or `email`. There is no consent screen.

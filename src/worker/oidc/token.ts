@@ -62,7 +62,7 @@ token.post("/token", authRateLimit, async (c) => {
     const row = await c.env.DB
       .prepare(
         "DELETE FROM auth_codes WHERE code_hash = ? " +
-          "RETURNING tenant_id, client_id, user_id, redirect_uri, code_challenge, scope, nonce, expires_at",
+          "RETURNING tenant_id, client_id, user_id, redirect_uri, code_challenge, scope, expires_at",
       )
       .bind(codeHash)
       .first<{
@@ -72,7 +72,6 @@ token.post("/token", authRateLimit, async (c) => {
         redirect_uri: string;
         code_challenge: string;
         scope: string;
-        nonce: string | null;
         expires_at: number;
       }>();
     if (!row) return tokenError(c, "invalid_grant");
@@ -104,7 +103,6 @@ token.post("/token", authRateLimit, async (c) => {
       audience: clientId,
       userId: row.user_id,
       username: user.username,
-      nonce: row.nonce ?? undefined,
     });
     const accessToken = await signAccessToken(c.env, {
       issuer,
