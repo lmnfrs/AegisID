@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { loadAdminUsers } from "../../lib/adminUsers";
 import type { AdminUsersQuery, AdminUsersResult } from "../../lib/adminUsers";
 import { useSessionMe } from "../../context/sessionMe";
+import { DataTable } from "../../components/DataTable";
+import type { DataTableColumns, DataTableOptions } from "../../components/DataTable";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
@@ -26,6 +28,93 @@ function getInitials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
+
+const UserRowActions = createContext<{
+  selectedIds: Set<string>;
+  toggle: (userId: string) => void;
+  open: (userId: string) => void;
+} | null>(null);
+
+function UserCheckbox({ user }: { user: ManagedUser }) {
+  const actions = useContext(UserRowActions);
+  return (
+    <input
+      type="checkbox"
+      aria-label={`Select ${user.name}`}
+      checked={actions?.selectedIds.has(user.id) ?? false}
+      onChange={() => actions?.toggle(user.id)}
+    />
+  );
+}
+
+function UserAction({ user }: { user: ManagedUser }) {
+  const actions = useContext(UserRowActions);
+  return (
+    <button type="button" className="admin-action-link" onClick={() => actions?.open(user.id)}>
+      Action
+    </button>
+  );
+}
+
+function renderStatusPill(user: ManagedUser) {
+  const state = getEffectiveUserState(user);
+  if (state === "ACTIVE") {
+    return (
+      <span className="status-pill status-pill--active">
+        <span className="status-pill__dot" aria-hidden="true" />
+        Active
+      </span>
+    );
+  }
+  if (state === "PENDING_ENROLLMENT") {
+    return <span className="status-pill status-pill--pending">Pending enrollment</span>;
+  }
+  return <span className="status-pill status-pill--danger">Disabled</span>;
+}
+
+const userColumns: DataTableColumns = [
+  { data: null, name: "selection", width: "44px" },
+  { data: null, name: "name" },
+  { data: "role", name: "role" },
+  { data: "passkeyCount", name: "passkeys" },
+  { data: "lastLogin", name: "lastLogin" },
+  { data: null, name: "status" },
+  { data: null, name: "action" },
+];
+
+const userSlots = {
+  selection: (_: unknown, user: ManagedUser) => <UserCheckbox user={user} />,
+  name: (_: unknown, user: ManagedUser) => (
+    <div className="admin-user-cell">
+      <div className="admin-user-avatar" aria-hidden="true">{getInitials(user.name)}</div>
+      <div>
+        <div style={{ fontWeight: 600 }}>{user.name}</div>
+        <div style={{ fontSize: "12px", color: "var(--fg-muted)" }}>{user.email || "—"}</div>
+      </div>
+    </div>
+  ),
+  role: (role: ManagedUserRole) => <span>{role === "ADMIN" ? "Administrator" : "User"}</span>,
+  passkeys: (count: number) => <span style={{ fontFamily: "var(--mono)" }}>{count}</span>,
+  lastLogin: (lastLogin: string) => (
+    <span style={{ fontFamily: "var(--mono)", fontSize: "13px", color: "var(--fg-muted)" }}>
+      {lastLogin}
+    </span>
+  ),
+  status: (_: unknown, user: ManagedUser) => renderStatusPill(user),
+  action: (_: unknown, user: ManagedUser) => <UserAction user={user} />,
+};
+
+// The API already filters and pages the rows. Keep DataTables controls off for this table.
+const userTableOptions: DataTableOptions = {
+  autoWidth: false,
+  ordering: false,
+  paging: false,
+  searching: false,
+  info: false,
+  layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+};
+
+const emptyUsers: ManagedUser[] = [];
 
 export default function AdminUsers() {
   const me = useSessionMe();
@@ -87,7 +176,7 @@ export default function AdminUsers() {
     return () => { active = false; };
   }, [key, me.tenantSlug, me.tenantId, me.userId, query]);
   const current = result?.key === key ? result : null;
-  const users = current?.data?.users ?? [];
+  const users = current?.data?.users ?? emptyUsers;
   const loading = !current;
   const error = current !== null && current.data === null;
   const activeAdminCount = result?.data?.activeAdminCount ?? 0;
@@ -146,26 +235,6 @@ export default function AdminUsers() {
   const handleConfirmBulkSuspend = () => {
     setSuspendDialog({ eligibleUsers: [], protectedAdmins: [], skippedNonActive: [] });
     actionUnavailable();
-  };
-
-  const renderStatusPill = (u: ManagedUser) => {
-    const state = getEffectiveUserState(u);
-    if (state === "ACTIVE") {
-      return (
-        <span className="status-pill status-pill--active">
-          <span className="status-pill__dot" aria-hidden="true" />
-          Active
-        </span>
-      );
-    }
-    if (state === "PENDING_ENROLLMENT") {
-      return (
-        <span className="status-pill status-pill--pending">
-          Pending enrollment
-        </span>
-      );
-    }
-    return <span className="status-pill status-pill--danger">Disabled</span>;
   };
 
   return (
@@ -367,91 +436,45 @@ export default function AdminUsers() {
       )}
 
       <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th style={{ width: "44px" }}>
-                <input
-                  type="checkbox"
-                  aria-label="Select all users on this page"
-                  checked={allOnPageSelected}
-                  onChange={toggleSelectAllOnPage}
-                />
-              </th>
-              <th>Name</th>
-              <th>Role</th>
-              <th>Number of Passkey</th>
-              <th>Last login</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paginatedUsers.map((u) => (
-              <tr key={u.id}>
-                <td>
+        <UserRowActions.Provider value={{
+          selectedIds: new Set(selectedIds),
+          toggle: toggleSelectRow,
+          open: setActiveDrawerUserId,
+        }}>
+          <DataTable
+            key={loading ? "loading" : error ? "error" : key}
+            className="admin-table"
+            data={users}
+            columns={userColumns}
+            slots={userSlots}
+            options={{
+              ...userTableOptions,
+              language: {
+                emptyTable: loading ? "Loading users..." : error ? "Users could not be loaded."
+                  : "No users match your current search or filter criteria.",
+              },
+            }}
+          >
+            <thead>
+              <tr>
+                <th>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${u.name}`}
-                    checked={selectedIds.includes(u.id)}
-                    onChange={() => toggleSelectRow(u.id)}
+                    aria-label="Select all users on this page"
+                    checked={allOnPageSelected}
+                    onChange={toggleSelectAllOnPage}
                   />
-                </td>
-                <td>
-                  <div className="admin-user-cell">
-                    <div className="admin-user-avatar" aria-hidden="true">
-                      {getInitials(u.name)}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{u.name}</div>
-                      <div
-                        style={{ fontSize: "12px", color: "var(--fg-muted)" }}
-                      >
-                        {u.email || "—"}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td>{u.role === "ADMIN" ? "Administrator" : "User"}</td>
-                <td style={{ fontFamily: "var(--mono)" }}>{u.passkeyCount}</td>
-                <td
-                  style={{
-                    fontFamily: "var(--mono)",
-                    fontSize: "13px",
-                    color: "var(--fg-muted)",
-                  }}
-                >
-                  {u.lastLogin}
-                </td>
-                <td>{renderStatusPill(u)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="admin-action-link"
-                    onClick={() => setActiveDrawerUserId(u.id)}
-                  >
-                    Action
-                  </button>
-                </td>
+                </th>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Number of Passkey</th>
+                <th>Last login</th>
+                <th>Status</th>
+                <th>Action</th>
               </tr>
-            ))}
-
-            {paginatedUsers.length === 0 && (
-              <tr>
-                <td
-                  colSpan={7}
-                  style={{
-                    textAlign: "center",
-                    color: "var(--fg-muted)",
-                    padding: "var(--space-6)",
-                  }}
-                >
-                  {loading ? "Loading users..." : error ? "Users could not be loaded." : "No users match your current search or filter criteria."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+          </DataTable>
+        </UserRowActions.Provider>
       </div>
 
       <AdminPagination

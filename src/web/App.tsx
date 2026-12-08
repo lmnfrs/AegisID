@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { DevLayout } from './pages/dev/DevLayout';
 import { devPages } from './pages/dev/devPages';
@@ -20,7 +20,6 @@ import DashTotp from './pages/dash/DashTotp';
 import DashActivity from './pages/dash/DashActivity';
 import { AdminProvider } from './context/mock/AdminContext';
 import TenantRoleGuard from './components/portal/TenantRoleGuard';
-import AdminUsers from './pages/admin/AdminUsers';
 import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
@@ -30,6 +29,7 @@ import StepUp from './pages/StepUp';
 import NotFoundPage from './pages/NotFoundPage';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 
 // Single gate for every dev route: dev server, or an explicit VITE_SHOW_DEV=true build.
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
@@ -88,7 +88,10 @@ export default function App() {
                 {/* Admin Portal */}
                 <Route element={<TenantRoleGuard />}>
                   <Route path="admin" element={<Navigate to="users" replace />} />
-                  <Route path="admin/users" element={<AdminUsers />} />
+                  <Route
+                    path="admin/users"
+                    element={<Suspense fallback={<p role="status">Loading users...</p>}><AdminUsers /></Suspense>}
+                  />
                   <Route path="admin/services" element={<AdminServices />} />
                   <Route path="admin/audit-log" element={<AdminAuditLog />} />
                   <Route path="admin/recovery-request" element={<AdminRecoveryRequests />} />
