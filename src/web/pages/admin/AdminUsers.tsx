@@ -424,7 +424,7 @@ export default function AdminUsers() {
 
       {loadError && <div className="alert alert--error" role="alert">Users could not be loaded.</div>}
 
-      <div className="admin-table-wrap">
+      <div className="admin-table-scroll">
         <UserRowActions.Provider value={{
           selectedIds: new Set(selectedIds),
           toggle: toggleSelectRow,
