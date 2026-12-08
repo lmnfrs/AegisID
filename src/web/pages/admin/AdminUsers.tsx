@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { usePortal } from "../../context/mock/PortalContext";
+import { useOutletContext } from "react-router-dom";
+import { useSessionMe } from "../../context/sessionMe";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
@@ -9,7 +10,6 @@ import { ICONS } from "../../lib/icons";
 import {
   getEffectiveUserState,
   resolveSuspendTargets,
-  useAdmin,
 } from "../../context/mock/AdminContext";
 import type {
   BulkSuspendPreview,
@@ -30,15 +30,8 @@ function getInitials(name: string): string {
 }
 
 export default function AdminUsers() {
-  const { currentTenant } = usePortal();
-  const {
-    users,
-    addUser,
-    approveEnrollmentsBulk,
-    toggleUserRole,
-    toggleUserSuspend,
-    suspendUsersBulk,
-  } = useAdmin();
+  const me = useSessionMe();
+  const { users, error, loading } = useOutletContext<{ users: ManagedUser[]; error: boolean; loading: boolean }>();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -77,7 +70,7 @@ export default function AdminUsers() {
       skippedNonActive: [],
     });
     setPage(1);
-  }, [currentTenant.id]);
+  }, [me.tenantId, me.userId]);
 
   const activeAdminCount = useMemo(
     () =>
@@ -167,52 +160,21 @@ export default function AdminUsers() {
     setPage(1);
   };
 
-  const handleCreateUser = (payload: {
-    name: string;
-    email: string;
-    role: ManagedUserRole;
-  }) => {
-    addUser(payload);
-    setNotice(
-      `Created ${payload.name} (${payload.email}) in Pending enrollment status.`,
-    );
-    setPage(1);
+  const actionUnavailable = () => setNotice("User management actions are not available yet.");
+
+  const handleCreateUser = () => {
+    setIsCreateOpen(false);
+    actionUnavailable();
   };
 
-  const handleConfirmApprove = (userIds: string[]) => {
-    // TODO: Call API POST /t/:slug/api/admin/users/bulk-approve-enrollment
-    const sentCount = approveEnrollmentsBulk(userIds);
+  const handleConfirmApprove = () => {
     setApproveDialog({ users: [], skippedCount: 0 });
-    setActiveDrawerUserId(null);
-    setSelectedIds([]);
-
-    if (sentCount === 1) {
-      const single = users.find((u) => u.id === userIds[0]);
-      setNotice(
-        `Approved enrollment and issued a 10-minute Magic Link to ${single?.email ?? "selected user"}.`,
-      );
-    } else if (sentCount > 1) {
-      setNotice(
-        `Approved enrollment and issued 10-minute Magic Links to ${sentCount} pending users.`,
-      );
-    }
+    actionUnavailable();
   };
 
-  const handleConfirmBulkSuspend = (userIds: string[], reason: string) => {
-    // TODO: Gọi API POST /t/:slug/api/admin/users/bulk-suspend khi Backend sẵn sàng
-    const suspendedCount = suspendUsersBulk(userIds, reason);
-    setSuspendDialog({
-      eligibleUsers: [],
-      protectedAdmins: [],
-      skippedNonActive: [],
-    });
-    setSelectedIds([]);
-
-    if (suspendedCount > 0) {
-      setNotice(
-        `Suspended ${suspendedCount} account(s) and recorded the action in the Tenant Audit Log.`,
-      );
-    }
+  const handleConfirmBulkSuspend = () => {
+    setSuspendDialog({ eligibleUsers: [], protectedAdmins: [], skippedNonActive: [] });
+    actionUnavailable();
   };
 
   const renderStatusPill = (u: ManagedUser) => {
@@ -241,20 +203,20 @@ export default function AdminUsers() {
         <h1>User Management</h1>
         <p>
           Manage members, roles, and first-time enrollment approvals in{" "}
-          {currentTenant.name}.
+          {me.tenantName}.
         </p>
       </div>
 
       {notice && (
         <div
-          className="alert alert--success"
+          className="alert alert--error"
           style={{ justifyContent: "space-between", alignItems: "center" }}
         >
           <div
             className="row"
             style={{ gap: "var(--space-2)", fontSize: "13px" }}
           >
-            <FontAwesomeIcon icon={ICONS.check} />
+            <FontAwesomeIcon icon={ICONS.warning} />
             <span>{notice}</span>
           </div>
           <button
@@ -477,7 +439,7 @@ export default function AdminUsers() {
                       <div
                         style={{ fontSize: "12px", color: "var(--fg-muted)" }}
                       >
-                        {u.email}
+                        {u.email || "—"}
                       </div>
                     </div>
                   </div>
@@ -516,7 +478,7 @@ export default function AdminUsers() {
                     padding: "var(--space-6)",
                   }}
                 >
-                  No users match your current search or filter criteria.
+                  {loading ? "Loading users..." : error ? "Users could not be loaded." : "No users match your current search or filter criteria."}
                 </td>
               </tr>
             )}
@@ -535,7 +497,7 @@ export default function AdminUsers() {
       {/* Modals & Drawer */}
       <CreateUserModal
         isOpen={isCreateOpen}
-        tenantName={currentTenant.name}
+        tenantName={me.tenantName}
         existingEmails={users.map((u) => u.email)}
         onClose={() => setIsCreateOpen(false)}
         onCreate={handleCreateUser}
@@ -554,16 +516,8 @@ export default function AdminUsers() {
         onRequestApproveEnrollment={(target) =>
           setApproveDialog({ users: [target], skippedCount: 0 })
         }
-        onToggleRole={(userId) => {
-          toggleUserRole(userId);
-          setNotice("Updated user role and recorded the change in Audit Log.");
-        }}
-        onToggleSuspend={(userId) => {
-          toggleUserSuspend(userId);
-          setNotice(
-            "Updated user status and recorded the change in Audit Log.",
-          );
-        }}
+        onToggleRole={actionUnavailable}
+        onToggleSuspend={actionUnavailable}
       />
 
       <ApproveEnrollmentDialog

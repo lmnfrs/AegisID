@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { requireAdmin, requireSession } from "../lib/session";
+import { users } from "./users";
 
 // Admin routes. Mounted at /t/:slug/api/v1/admin by src/worker/index.ts. requireSession checks the
 // cookie session and sets c.var.session; requireAdmin then rejects any role other than admin.
@@ -7,8 +8,8 @@ import { requireAdmin, requireSession } from "../lib/session";
 export const admin = new Hono<{ Bindings: Env }>();
 admin.use("*", requireSession, requireAdmin);
 
-// Placeholder that proves the admin guard. Real admin routes (users, services, audit log) will be
-// added under this router so they inherit the guard.
+// Allows clients to check whether the current session has admin access.
 admin.get("/ping", (c) =>
   c.json({ ok: true, role: c.get("session").role }, 200, { "Cache-Control": "no-store", Pragma: "no-cache" }),
 );
+admin.route("/", users);
