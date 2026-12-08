@@ -36,8 +36,8 @@ All three routes are registered unconditionally. They are not dev-gated. Other m
 
 ## Flow
 
-1. Generate a `code_verifier`, its `code_challenge`, a `state` and, optionally, a `nonce`. Keep the verifier and state in the client session.
-2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (containing `openid`), `state`, `nonce`, `code_challenge` and `code_challenge_method=S256`.
+1. Generate a `code_verifier`, its `code_challenge`, and a `state`. Keep the verifier and state in the client session.
+2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (containing `openid`), `state`, `code_challenge` and `code_challenge_method=S256`.
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
 5. Read the `id_token` claims. Check `aud` (the `client_id`), `iss`, `exp` and `nonce` if one was sent. Signature checks are not possible yet (see [Not implemented](#not-implemented)).

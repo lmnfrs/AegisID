@@ -58,7 +58,7 @@ Behavior to know:
 **Request parameters example**
 
 ```sh
-curl -i 'http://localhost:5173/t/acme/api/v1/oidc/authorize?client_id=<client id>&redirect_uri=http%3A%2F%2Flocalhost%3A5174%2Fcallback&response_type=code&scope=openid&state=<state>&nonce=<nonce>&code_challenge=<code challenge>&code_challenge_method=S256' \
+curl -i 'http://localhost:5173/t/acme/api/v1/oidc/authorize?client_id=<client id>&redirect_uri=http%3A%2F%2Flocalhost%3A5174%2Fcallback&response_type=code&scope=openid&state=<state>&code_challenge=<code challenge>&code_challenge_method=S256' \
   -b 'aegis_session=<session cookie value>'
 ```
 
