@@ -1,7 +1,9 @@
+import { Fragment } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ICONS } from '../../lib/icons';
 
 interface AdminPaginationProps {
+  windowPages?: boolean;
   totalItems: number;
   page: number;
   pageSize: number;
@@ -10,6 +12,7 @@ interface AdminPaginationProps {
 }
 
 export default function AdminPagination({
+  windowPages = false,
   totalItems,
   page,
   pageSize,
@@ -17,7 +20,10 @@ export default function AdminPagination({
   onPageSizeChange,
 }: AdminPaginationProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+  const currentPage = Math.min(page, totalPages);
+  const pages = windowPages && totalPages > 7
+    ? [...new Set([1, Math.max(2, currentPage - 1), currentPage, Math.min(totalPages - 1, currentPage + 1), totalPages])].sort((a, b) => a - b)
+    : Array.from({ length: totalPages }, (_, i) => i + 1);
 
   return (
     <div className="admin-pagination">
@@ -50,16 +56,18 @@ export default function AdminPagination({
           <span>Previous</span>
         </button>
 
-        {pages.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className={`page-btn ${p === page ? 'page-btn--active' : ''}`}
-            aria-current={p === page ? 'page' : undefined}
-            onClick={() => onPageChange(p)}
-          >
-            {p}
-          </button>
+        {pages.map((p, index) => (
+          <Fragment key={p}>
+            {index > 0 && p - pages[index - 1] > 1 && <span aria-hidden="true">…</span>}
+            <button
+              type="button"
+              className={`page-btn ${p === page ? 'page-btn--active' : ''}`}
+              aria-current={p === page ? 'page' : undefined}
+              onClick={() => onPageChange(p)}
+            >
+              {p}
+            </button>
+          </Fragment>
         ))}
 
         <button

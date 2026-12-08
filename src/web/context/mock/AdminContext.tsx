@@ -383,19 +383,19 @@ function formatNow(): { time: string; isoDate: string } {
 
 export function resolveSuspendTargets(
   allUsers: ManagedUser[],
-  requestedIds: string[]
+  requestedIds: string[],
+  activeAdminCount = allUsers.filter(
+    (u) => u.role === 'ADMIN' && u.status === 'ACTIVE' && !u.disabled
+  ).length
 ): BulkSuspendPreview {
   const idSet = new Set(requestedIds);
   const selected = allUsers.filter((u) => idSet.has(u.id));
-  const allActiveAdmins = allUsers.filter(
-    (u) => u.role === 'ADMIN' && u.status === 'ACTIVE' && !u.disabled
-  );
 
   const activeSelected = selected.filter((u) => u.status === 'ACTIVE' && !u.disabled);
   const skippedNonActive = selected.filter((u) => u.status !== 'ACTIVE' || u.disabled);
 
   const selectedActiveAdmins = activeSelected.filter((u) => u.role === 'ADMIN');
-  const remainingAdmins = allActiveAdmins.length - selectedActiveAdmins.length;
+  const remainingAdmins = activeAdminCount - selectedActiveAdmins.length;
 
   const protectedAdminIds = new Set<string>();
   if (remainingAdmins <= 0 && selectedActiveAdmins.length > 0) {

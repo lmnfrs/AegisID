@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { useOutletContext } from "react-router-dom";
+import { loadAdminUsers } from "../../lib/adminUsers";
+import type { AdminUsersQuery, AdminUsersResult } from "../../lib/adminUsers";
 import { useSessionMe } from "../../context/sessionMe";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
 import UserActionDrawer from "../../components/admin/UserActionDrawer";
 import { ICONS } from "../../lib/icons";
-import {
-  getEffectiveUserState,
-  resolveSuspendTargets,
-} from "../../context/mock/AdminContext";
+import { getEffectiveUserState, resolveSuspendTargets } from "../../context/mock/AdminContext";
 import type {
   BulkSuspendPreview,
   EffectiveUserState,
@@ -31,8 +29,6 @@ function getInitials(name: string): string {
 
 export default function AdminUsers() {
   const me = useSessionMe();
-  const { users, error, loading } = useOutletContext<{ users: ManagedUser[]; error: boolean; loading: boolean }>();
-
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
@@ -41,7 +37,10 @@ export default function AdminUsers() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<ManagedUser[]>([]);
+  const selectedIds = selectedUsers.map((u) => u.id);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [result, setResult] = useState<{ key: string; data: AdminUsersResult | null } | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [activeDrawerUserId, setActiveDrawerUserId] = useState<string | null>(
@@ -61,58 +60,39 @@ export default function AdminUsers() {
   });
 
   useEffect(() => {
-    setSelectedIds([]);
-    setActiveDrawerUserId(null);
-    setApproveDialog({ users: [], skippedCount: 0 });
-    setSuspendDialog({
-      eligibleUsers: [],
-      protectedAdmins: [],
-      skippedNonActive: [],
-    });
-    setPage(1);
-  }, [me.tenantId, me.userId]);
+    const search = searchQuery.trim();
+    if (search === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedSearch]);
 
-  const activeAdminCount = useMemo(
-    () =>
-      users.filter(
-        (u) => u.role === "ADMIN" && u.status === "ACTIVE" && !u.disabled,
-      ).length,
-    [users],
-  );
-
-  const filteredUsers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return users.filter((u) => {
-      if (
-        q &&
-        !u.name.toLowerCase().includes(q) &&
-        !u.email.toLowerCase().includes(q) &&
-        !u.id.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      if (dateFilter && u.createdAt !== dateFilter) return false;
-      if (statusFilter !== "ALL" && getEffectiveUserState(u) !== statusFilter)
-        return false;
-      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
-      return true;
-    });
-  }, [users, searchQuery, dateFilter, statusFilter, roleFilter]);
-
-  const paginatedUsers = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filteredUsers.slice(start, start + pageSize);
-  }, [filteredUsers, page, pageSize]);
-
-  const activeDrawerUser = useMemo(
-    () => users.find((u) => u.id === activeDrawerUserId) ?? null,
-    [users, activeDrawerUserId],
-  );
-
-  const selectedUsers = useMemo(() => {
-    const idSet = new Set(selectedIds);
-    return users.filter((u) => idSet.has(u.id));
-  }, [users, selectedIds]);
+  const query = useMemo<AdminUsersQuery>(() => ({
+    page,
+    pageSize,
+    q: debouncedSearch || undefined,
+    date: dateFilter || undefined,
+    role: roleFilter === "ALL" ? undefined : roleFilter.toLowerCase() as Lowercase<ManagedUserRole>,
+    status: statusFilter === "ALL" ? undefined : statusFilter.toLowerCase() as Lowercase<EffectiveUserState>,
+  }), [page, pageSize, debouncedSearch, dateFilter, roleFilter, statusFilter]);
+  const key = JSON.stringify([me.tenantSlug, me.tenantId, me.userId, me.role, query]);
+  useEffect(() => {
+    let active = true;
+    void loadAdminUsers(me.tenantSlug, me.tenantId, me.userId, query).then(
+      (data) => { if (active) setResult({ key, data }); },
+      () => { if (active) setResult({ key, data: null }); },
+    );
+    return () => { active = false; };
+  }, [key, me.tenantSlug, me.tenantId, me.userId, query]);
+  const current = result?.key === key ? result : null;
+  const users = current?.data?.users ?? [];
+  const loading = !current;
+  const error = current !== null && current.data === null;
+  const activeAdminCount = result?.data?.activeAdminCount ?? 0;
+  const paginatedUsers = users;
+  const activeDrawerUser = users.find((u) => u.id === activeDrawerUserId) ?? null;
 
   const eligiblePendingSelected = useMemo(
     () =>
@@ -122,38 +102,29 @@ export default function AdminUsers() {
     [selectedUsers],
   );
 
-  const suspendPreview = useMemo(
-    () => resolveSuspendTargets(users, selectedIds),
-    [users, selectedIds],
-  );
+  const suspendPreview = resolveSuspendTargets(selectedUsers, selectedIds, activeAdminCount);
 
   const allOnPageSelected =
     paginatedUsers.length > 0 &&
     paginatedUsers.every((u) => selectedIds.includes(u.id));
 
   const toggleSelectAllOnPage = () => {
-    if (allOnPageSelected) {
-      const pageIds = new Set(paginatedUsers.map((u) => u.id));
-      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
-    } else {
-      const merged = new Set([
-        ...selectedIds,
-        ...paginatedUsers.map((u) => u.id),
-      ]);
-      setSelectedIds(Array.from(merged));
-    }
+    const pageIds = new Set(paginatedUsers.map((u) => u.id));
+    setSelectedUsers((prev) => allOnPageSelected
+      ? prev.filter((u) => !pageIds.has(u.id))
+      : [...prev.filter((u) => !pageIds.has(u.id)), ...paginatedUsers]);
   };
 
   const toggleSelectRow = (userId: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(userId)
-        ? prev.filter((id) => id !== userId)
-        : [...prev, userId],
-    );
+    const user = users.find((u) => u.id === userId);
+    if (!user) return;
+    setSelectedUsers((prev) => prev.some((u) => u.id === userId)
+      ? prev.filter((u) => u.id !== userId) : [...prev, user]);
   };
 
   const handleResetFilters = () => {
     setSearchQuery("");
+    setDebouncedSearch("");
     setDateFilter("");
     setStatusFilter("ALL");
     setRoleFilter("ALL");
@@ -248,10 +219,7 @@ export default function AdminUsers() {
             aria-label="Search users"
             placeholder="Search by name, email, or UID"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
@@ -390,7 +358,7 @@ export default function AdminUsers() {
               type="button"
               className="btn"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              onClick={() => setSelectedIds([])}
+              onClick={() => setSelectedUsers([])}
             >
               Clear
             </button>
@@ -487,8 +455,9 @@ export default function AdminUsers() {
       </div>
 
       <AdminPagination
-        totalItems={filteredUsers.length}
-        page={page}
+        totalItems={result?.data?.total ?? 0}
+        windowPages
+        page={current?.data?.page ?? page}
         pageSize={pageSize}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
