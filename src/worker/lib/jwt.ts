@@ -35,6 +35,20 @@ function parsePrivateJwk(env: Env): PrivateJwk {
   return JSON.parse(env.JWT_PRIVATE_JWK) as PrivateJwk;
 }
 
+export function getPublicSigningJwk(env: Env) {
+  const { kty, crv, x, y, kid } = parsePrivateJwk(env);
+  const coordinate = /^[A-Za-z0-9_-]{43}$/;
+  if (
+    kty !== "EC" || crv !== "P-256" ||
+    typeof x !== "string" || !coordinate.test(x) ||
+    typeof y !== "string" || !coordinate.test(y) ||
+    typeof kid !== "string" || !kid
+  ) {
+    throw new Error("Invalid public JWT signing key");
+  }
+  return { kty, crv, x, y, kid, alg: "ES256", use: "sig" } as const;
+}
+
 async function importPublicKey(env: Env): Promise<CryptoKey> {
   const jwk = parsePrivateJwk(env);
   // Only public members are copied, so the private scalar `d` never reaches the verify key.
