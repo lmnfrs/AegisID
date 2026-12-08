@@ -7,7 +7,7 @@
 
 `wrangler.jsonc` sets `assets.run_worker_first` to `/t/*/api/*`, `/t/*/.well-known/*`, `/healthz` and `/api/v1/dev/*`. Only these paths reach the Worker. Every other path falls through to static assets, and `not_found_handling: "single-page-application"` serves the SPA's `index.html`.
 
-OIDC needs server endpoints: authorization, token, userinfo, JWKS and end-session. Discovery at `/t/{slug}/.well-known/openid-configuration` is already covered by `/t/*/.well-known/*`, although no handler exists yet. If a server endpoint is not covered by `run_worker_first`, the request gets HTML from the SPA with a success status. Clients then fail with confusing parse errors instead of a clear 404.
+OIDC needs server endpoints: authorization, token, userinfo, JWKS, discovery and end-session. Discovery at `/t/{slug}/.well-known/openid-configuration` is covered by `/t/*/.well-known/*`. If a server endpoint is not covered by `run_worker_first`, the request gets HTML from the SPA with a success status. Clients then fail with confusing parse errors instead of a clear 404.
 
 The authorization endpoint may need to render a login page or redirect to the SPA login route `/t/{slug}/login`. That is an SPA route, so the authorization flow crosses the Worker/SPA boundary.
 
@@ -19,12 +19,12 @@ The authorization endpoint may need to render a login page or redirect to the SP
 
 ## Decision
 
-Option A. OIDC endpoints live under `/t/{slug}/api/v1/oidc/*`: `authorize` and `token`. `src/worker/index.ts` mounts them with `t.route("/api/v1/oidc", oidc)`.
+Option A. OIDC API endpoints live under `/t/{slug}/api/v1/oidc/*`: `authorize`, `token`, `userinfo` and `jwks`. Discovery lives at `/t/{slug}/.well-known/openid-configuration`. `src/worker/index.ts` mounts API endpoints with `t.route("/api/v1/oidc", oidc)`.
 
-- `/t/*/api/*` in `run_worker_first` already covers these paths. `wrangler.jsonc` does not change.
+- The existing `/t/*/api/*` and `/t/*/.well-known/*` rules in `run_worker_first` cover these paths.
 - An unauthenticated `GET /t/{slug}/api/v1/oidc/authorize` gets a `302` to `/t/{slug}/login?return=<authorize path and query>`.
 - The SPA login page accepts a `return` value only if it starts with `/t/{slug}/api/v1/oidc/authorize?`, is at most 2048 characters, and has no control characters or backslashes. After a successful passkey sign-in, the SPA sends the browser to that value with a full page navigation (`window.location.assign`). The target is a Worker route, so the SPA router cannot handle it.
-- Not built yet: discovery (`/t/{slug}/.well-known/openid-configuration` has no handler yet), JWKS, userinfo and end-session. This ADR does not decide their paths.
+- Discovery and JWKS are public endpoints. Discovery advertises the tenant issuer and supported endpoints/capabilities. End-session is not built; this ADR does not decide its path.
 
 ## Open question
 

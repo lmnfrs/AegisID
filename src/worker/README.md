@@ -2,7 +2,7 @@
 
 One Hono app is the Worker entry (`main` in `wrangler.jsonc` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
-Scope today: production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The authorize, token and userinfo endpoints exist as an authorization code flow with PKCE ([OIDC endpoints](#oidc-endpoints)); this is partial and not conformance-tested. There is no JWKS or end-session handler, and the discovery path has no handler. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
+Production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The [OIDC endpoints](#oidc-endpoints) provide an authorization code flow with PKCE, discovery, and JWKS. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
 
 ## Which requests reach the Worker
 
@@ -115,7 +115,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 
 ## OIDC endpoints
 
-`oidc/` mounts at `/t/:slug/api/v1/oidc`. The authorize, token and userinfo endpoints are the only ones built. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
+`oidc/` mounts at `/t/:slug/api/v1/oidc`. Authorize, token, userinfo and JWKS endpoints are available there. Public discovery is served at `/t/:slug/.well-known/openid-configuration`. Design: [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md).
 
 - `GET /authorize`: query `client_id`, `redirect_uri`, `response_type=code`, `scope` (must include `openid`; `profile` and `email` are kept, unknown scopes are dropped), `state` (optional), `code_challenge` (43 characters, base64url) and `code_challenge_method=S256`. Each supported parameter may appear once. Nonce is unsupported and ignored like any unrecognized query parameter; clients should omit it. The stored scope is the granted set, with duplicates removed.
   - No session: `302` to `/t/{slug}/login?return=<path and query>`.
@@ -128,10 +128,13 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
   - `400 {"error": ...}`: `invalid_request`, `unsupported_grant_type` or `invalid_grant`. `invalid_grant` covers an unknown, expired, reused or mismatched code, and a failed PKCE check. The code row is deleted before the checks run.
   - `429` from `authRateLimit`. `500 {"error": "server_error"}`.
 - `GET|POST /userinfo` (`oidc/userinfo.ts`): `Authorization: Bearer` with the access token. Not rate limited. `200` returns `sub`, plus `preferred_username` for `profile`, and `email` and `email_verified` for `email`. Errors: `400` for a bad slug, `401` with `invalid_request` (no header) or `invalid_token`, `403` `insufficient_scope` when the token lacks `openid`, and `500 {"error": "server_error"}`. Responses are `Cache-Control: no-store`.
+- `GET /jwks`: public JSON Web Key Set for verifying ES256 token signatures.
+- `GET /t/:slug/.well-known/openid-configuration`: public discovery metadata using the configured tenant issuer. Advertises authorize, token, userinfo and JWKS URLs; authorization code flow, `code` response type, `query` response mode, public subjects, ES256, `none` token endpoint authentication, S256 PKCE and `openid`, `profile` and `email` scopes. Successful responses use `Cache-Control: public, max-age=300`.
+- Authorization redirects to the registered client include `iss` set to the tenant issuer.
 - Responses use OIDC's own shapes (`{ error }` and redirect errors), not `{ ok, error }`.
 - Clients are rows in `oidc_clients`. Register one with the SQL in [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#registering-a-client).
 - Scopes are not checked per client. Any registered client may request any supported scope. There is no consent screen.
-- Not built: JWKS, discovery and end-session. No CORS on `/token`.
+- Not built: end-session. No CORS on `/token`.
 
 ## WebAuthn
 

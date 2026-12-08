@@ -11,8 +11,10 @@ This is an authorization code flow with PKCE (`S256`). It is partial and not con
 | GET | [`/t/:slug/api/v1/oidc/authorize`](oidc-authorize.md) | Always on | Session cookie | Redirect a signed-in user back to the client with a code |
 | POST | [`/t/:slug/api/v1/oidc/token`](oidc-token.md) | Always on | None (PKCE bound) | Exchange a code for an `id_token` and an `access_token` |
 | GET or POST | [`/t/:slug/api/v1/oidc/userinfo`](oidc-userinfo.md) | Always on | `Authorization: Bearer` access token | Return the user's claims for a valid access token |
+| GET | `/t/:slug/api/v1/oidc/jwks` | Always on | Public | Return tenant signing keys |
+| GET | `/t/:slug/.well-known/openid-configuration` | Always on | Public | Return tenant discovery metadata |
 
-All three routes are registered unconditionally. They are not dev-gated. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
+All five routes are registered unconditionally. They are not dev-gated. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
 
 ## Authentication
 
@@ -32,7 +34,8 @@ All three routes are registered unconditionally. They are not dev-gated. Other m
   ```
 
   `tenant_id` is the UUID from `tenants.id`, not the slug. The Worker does not check that `redirect_uri` starts with `https://`. The operator must follow that rule.
-- **No discovery and no JWKS.** The Worker has no discovery document and no JWKS endpoint. Client developers must hardcode the authorize and token URLs and the issuer. Clients cannot verify token signatures yet.
+- **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
+- **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 
 ## Flow
 
@@ -40,7 +43,7 @@ All three routes are registered unconditionally. They are not dev-gated. Other m
 2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (containing `openid`), `state`, `code_challenge` and `code_challenge_method=S256`.
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
-5. Read the `id_token` claims. Check `aud` (the `client_id`), `iss` and `exp`. Signature checks are not possible yet (see [Not implemented](#not-implemented)).
+5. Verify the `id_token` ES256 signature using the discovery `jwks_uri`, then check `aud` (the `client_id`), `iss` and `exp`.
 6. To read the user's username and email, call `userinfo` with the `access_token` in the `Authorization: Bearer` header (see [GET|POST userinfo](oidc-userinfo.md)).
 
 The user sees the sign-in page only when there is no session. The Worker sends the browser to `/t/<slug>/login?return=<authorize path and query>`. The login page at `/t/<slug>/login` asks for a passkey. After a successful sign-in, the browser returns to the same authorize request, which then redirects to `redirect_uri`. The Worker has no consent step, so the user is not asked to approve the client.
@@ -59,6 +62,18 @@ const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64ur
 - [GET /t/:slug/api/v1/oidc/authorize](oidc-authorize.md): start the flow and issue a code for a signed-in user.
 - [POST /t/:slug/api/v1/oidc/token](oidc-token.md): exchange a code and `code_verifier` for tokens.
 - [GET|POST /t/:slug/api/v1/oidc/userinfo](oidc-userinfo.md): return claims for an access token.
+- [GET /t/:slug/api/v1/oidc/jwks](#jwks): return public signing keys.
+- [GET /t/:slug/.well-known/openid-configuration](#discovery): return issuer metadata.
+
+## Discovery
+
+The public discovery endpoint is `/t/:slug/.well-known/openid-configuration`. Its `issuer` is `<origin>/t/<slug>`, derived from configured issuer origin and tenant slug. The request origin must exactly match the configured issuer origin; other origins, including unmatched preview wildcard hosts, receive `404`. Metadata advertises the issuer and existing authorize, token, userinfo and JWKS URLs; `authorization_code`, response type `code`, response mode `query`, subject type `public`, signing algorithm `ES256`, token endpoint auth method `none`, PKCE method `S256`, and supported scopes `openid`, `profile` and `email`. Successful responses use `Cache-Control: public, max-age=300`.
+
+Authorization redirects to the registered client include the `iss` response parameter with the tenant issuer.
+
+## JWKS
+
+The public `GET /t/:slug/api/v1/oidc/jwks` endpoint returns public signing keys corresponding to the configured ES256 signing key. Clients can use them to verify token signatures.
 
 
 ## Tokens
@@ -91,8 +106,6 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 ## Not implemented
 
 - Consent screen. `authorize` does not ask the user to approve the client.
-- Discovery document.
-- JWKS. Clients cannot verify token signatures yet.
 - End-session endpoint.
 - Refresh tokens.
 - CORS on `/token`. Browser-only apps cannot call it.

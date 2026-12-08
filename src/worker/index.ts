@@ -8,6 +8,7 @@ import { login } from "./login";
 import { dash } from "./dash";
 import { admin } from "./admin";
 import { oidc } from "./oidc";
+import { discovery } from "./oidc/discovery";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -29,6 +30,7 @@ t.route("/api/v1/login", login);
 t.route("/api/v1/dash", dash);
 t.route("/api/v1/admin", admin);
 t.route("/api/v1/oidc", oidc);
+t.route("/.well-known", discovery);
 
 // Dev-only: same gate as the /dev/email page in src/web/App.tsx.
 const showDev =
