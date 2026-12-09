@@ -6,6 +6,7 @@ import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal, {
   AVAILABLE_OIDC_SCOPES,
 } from "../../components/admin/CreateServiceModal";
+import type { CreateServiceInput } from "../../components/admin/CreateServiceModal";
 import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
 import { ICONS } from "../../lib/icons";
 import { tenantPathFor } from "../../lib/tenantPath";
@@ -60,7 +61,8 @@ export default function AdminServices() {
   if (search) query.set("q", search);
   if (dateFilter) query.set("date", dateFilter);
 
-  const url = tenantPathFor(tenantSlug, "/api/v1/admin/services") + "?" + query;
+  const servicesUrl = tenantPathFor(tenantSlug, "/api/v1/admin/services");
+  const url = `${servicesUrl}?${query}`;
   const key = JSON.stringify([url, attempt]);
   const result = settled?.key === key ? settled : null;
   const paginatedServices = result?.data?.services ?? [];
@@ -112,6 +114,23 @@ export default function AdminServices() {
     setSearchQuery("");
     setDateFilter("");
     setPage(1);
+  };
+
+  const handleCreateService = async (input: CreateServiceInput) => {
+    const response = await fetch(servicesUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
+    if (!response.ok || body?.ok !== true) {
+      throw new Error(body?.error || "Could not register service.");
+    }
+
+    setIsCreateOpen(false);
+    handleResetFilters();
+    setAttempt((value) => value + 1);
   };
 
   return (
@@ -380,12 +399,13 @@ export default function AdminServices() {
         onPageSizeChange={setPageSize}
       />
 
-      <CreateServiceModal
-        isOpen={isCreateOpen}
-        tenantName={tenantName}
-        existingClientIds={pageIds}
-        onClose={() => setIsCreateOpen(false)}
-      />
+      {isCreateOpen && (
+        <CreateServiceModal
+          tenantName={tenantName}
+          onClose={() => setIsCreateOpen(false)}
+          onCreate={handleCreateService}
+        />
+      )}
 
       <ClientConfigDrawer
         service={activeDrawerService}

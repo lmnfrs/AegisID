@@ -27,13 +27,13 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 
 - **Issuer.** The issuer is `<origin>/t/<slug>`, for example `http://localhost:5173/t/acme`. The Worker computes the origin from `RP_ORIGIN`.
 - **Client registration.** A client must exist in the `oidc_clients` table before `authorize` accepts it. The client is public: there is no secret, and `token` does not read `client_secret`. Each client has exactly one `redirect_uri`. Both `authorize` and `token` compare it as an exact string.
-- **Registration is manual.** There is no admin API. Add a row with Wrangler, as described in [ADR 0008, Registering a client](../../../adr/0008-pkce-and-sessions.md#registering-a-client):
+- **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Operators can also add a row directly with Wrangler, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
 
   ```sh
   pnpm exec wrangler d1 execute DB --local --command "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
   ```
 
-  `tenant_id` is the UUID from `tenants.id`, not the slug. The Worker does not check that `redirect_uri` starts with `https://`. The operator must follow that rule.
+  Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
 - **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
 - **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 

@@ -1,6 +1,6 @@
 # API reference: admin routes (tenant admin role)
 
-This document describes the HTTP behavior implemented in `src/worker/admin/index.ts` (admin routes), mounted at `/t/:slug/api/v1/admin` by `src/worker/index.ts`. The session check is `requireSession` and the role check is `requireAdmin`, both in `src/worker/lib/session.ts`. These routes are **not dev-gated**. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`. Every response is described from the handler code. The router provides `ping` and a tenant user list; other admin operations remain unimplemented.
+The admin router is mounted at `/t/:slug/api/v1/admin`. It applies `requireSession` and `requireAdmin` from `src/worker/lib/session.ts`. Examples use the local development origin `http://localhost:5173` and the tenant slug `acme`.
 
 The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../login/README.md). The signed-in user routes are in [dash.md](../dash/README.md). Design background: [ADR 0008](../../../adr/0008-pkce-and-sessions.md).
 
@@ -10,6 +10,8 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/admin/ping` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Placeholder that proves the admin guard |
 | GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
+| GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
+| POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
 
 Every route in the `admin` router runs `requireSession`, then `requireAdmin`, before routing. This applies to other methods and unknown paths too. See [Guard order](#guard-order).
 
@@ -168,6 +170,16 @@ curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=a
 
 ---
 
+## OIDC apps
+
+`GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), and `date` (`YYYY-MM-DD`, UTC). Results are newest first, with ties ordered by client ID.
+
+`POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, and `redirectUri`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
+
+On success, `201` returns `{ ok: true, service }`. Each service contains `name`, `clientId`, `redirectUri`, and `createdAt` (Unix milliseconds). Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
+
+---
+
 ## How to promote a user
 
 There is no admin API for roles yet. Set the role with SQL. The tenant is identified by `tenants.id`, the UUID, not by the slug.
@@ -185,7 +197,7 @@ After the update, the user's next request to an admin route succeeds without a n
 ## Not implemented
 
 - Admin user creation, disabling, and role changes. User listing is implemented above.
-- Services routes.
+- OIDC app updates and deletion.
 - Audit log routes.
 - Recovery-request routes.
 - A role-change API. Roles are changed with SQL, as shown above.

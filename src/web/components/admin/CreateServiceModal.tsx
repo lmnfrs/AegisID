@@ -1,25 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcClientType } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
 
 export const AVAILABLE_OIDC_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;
 
+export type CreateServiceInput = {
+  name: string;
+  clientId: string;
+  redirectUri: string;
+};
+
 interface CreateServiceModalProps {
-  isOpen: boolean;
   tenantName: string;
-  existingClientIds: string[];
   onClose: () => void;
-  onCreate?: (payload: {
-    name: string;
-    clientId?: string;
-    clientType: OidcClientType;
-    url: string;
-    redirectUris: string[];
-    postLogoutRedirectUris: string[];
-    scopes: string[];
-  }) => void;
+  onCreate: (payload: CreateServiceInput) => Promise<void>;
 }
 
 const CLIENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
@@ -34,148 +29,66 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export default function CreateServiceModal({
-  isOpen,
   tenantName,
-  existingClientIds,
   onClose,
   onCreate,
 }: CreateServiceModalProps) {
   const [name, setName] = useState('');
   const [clientId, setClientId] = useState('');
-  const [clientType, setClientType] = useState<OidcClientType>('PUBLIC');
-  const [url, setUrl] = useState('');
   const [uriInput, setUriInput] = useState('');
-  const [redirectUris, setRedirectUris] = useState<string[]>([]);
-  const [logoutUriInput, setLogoutUriInput] = useState('');
-  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>([]);
-  const [scopes, setScopes] = useState<string[]>(['openid', 'profile', 'email']);
+  const [redirectUri, setRedirectUri] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      setName('');
-      setClientId('');
-      setClientType('PUBLIC');
-      setUrl('');
-      setUriInput('');
-      setRedirectUris([]);
-      setLogoutUriInput('');
-      setPostLogoutRedirectUris([]);
-      setScopes(['openid', 'profile', 'email']);
-      setError(null);
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  const handleClose = () => {
+    if (!submitting.current) onClose();
+  };
 
   const handleAddRedirectUri = () => {
-    const clean = uriInput.trim();
-    if (!clean) return;
-    if (!isValidHttpUrl(clean)) {
-      setError('Redirect URI must be a valid http:// or https:// URL.');
+    const uri = uriInput.trim();
+    if (!isValidHttpUrl(uri)) {
+      setError('Enter a valid redirect URI.');
       return;
     }
-    if (redirectUris.includes(clean)) {
-      setError('This Redirect URI is already in the list.');
-      return;
-    }
-    setRedirectUris((prev) => [...prev, clean]);
+    setRedirectUri(uri);
     setUriInput('');
     setError(null);
   };
 
-  const handleAddLogoutUri = () => {
-    const clean = logoutUriInput.trim();
-    if (!clean) return;
-    if (!isValidHttpUrl(clean)) {
-      setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
-      return;
-    }
-    if (postLogoutRedirectUris.includes(clean)) {
-      setError('This Post-Logout Redirect URI is already in the list.');
-      return;
-    }
-    setPostLogoutRedirectUris((prev) => [...prev, clean]);
-    setLogoutUriInput('');
-    setError(null);
-  };
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (submitting.current) return;
 
-  const toggleScope = (scope: string) => {
-    if (scope === 'openid') return;
-    setScopes((prev) =>
-      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]
-    );
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!onCreate) return;
     const cleanName = name.trim();
     const cleanClientId = clientId.trim().toLowerCase();
-    const cleanUrl = url.trim();
-
+    const uri = redirectUri || uriInput.trim();
     if (!cleanName) {
       setError('Please enter a service name.');
       return;
     }
-
-    if (cleanClientId) {
-      if (!CLIENT_ID_PATTERN.test(cleanClientId)) {
-        setError('Client ID must be 3-64 characters (lowercase letters, numbers, ".", "_", or "-").');
-        return;
-      }
-      if (existingClientIds.some((existing) => existing.toLowerCase() === cleanClientId)) {
-        setError(`Client ID "${cleanClientId}" already exists in this tenant.`);
-        return;
-      }
+    if (cleanClientId && !CLIENT_ID_PATTERN.test(cleanClientId)) {
+      setError('Client ID must be 3–64 characters, start with a letter or number, and use only lowercase letters, numbers, periods, underscores, or hyphens.');
+      return;
     }
-
-    if (!isValidHttpUrl(cleanUrl)) {
-      setError('Application URL must be a valid http:// or https:// URL.');
+    if (!isValidHttpUrl(uri)) {
+      setError('Enter a valid redirect URI.');
       return;
     }
 
-    // Gộp Redirect URI đang nhập dở (giữ nguyên chuỗi gốc để đảm bảo exact match)
-    let finalRedirectUris = [...redirectUris];
-    const pendingRedirect = uriInput.trim();
-    if (pendingRedirect) {
-      if (!isValidHttpUrl(pendingRedirect)) {
-        setError('Redirect URI must be a valid http:// or https:// URL.');
-        return;
-      }
-      if (!finalRedirectUris.includes(pendingRedirect)) {
-        finalRedirectUris = [...finalRedirectUris, pendingRedirect];
-      }
+    const id = cleanClientId || crypto.randomUUID();
+    setClientId(id);
+    setError(null);
+    submitting.current = true;
+    setSaving(true);
+    try {
+      await onCreate({ name: cleanName, clientId: id, redirectUri: uri });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not register service.');
+    } finally {
+      submitting.current = false;
+      setSaving(false);
     }
-
-    if (finalRedirectUris.length === 0) {
-      setError('Please add at least one allowed Redirect URI.');
-      return;
-    }
-
-    // Gộp Post-Logout Redirect URI đang nhập dở nếu có
-    let finalLogoutUris = [...postLogoutRedirectUris];
-    const pendingLogout = logoutUriInput.trim();
-    if (pendingLogout) {
-      if (!isValidHttpUrl(pendingLogout)) {
-        setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
-        return;
-      }
-      if (!finalLogoutUris.includes(pendingLogout)) {
-        finalLogoutUris = [...finalLogoutUris, pendingLogout];
-      }
-    }
-
-    // TODO: Gọi API POST /t/:slug/api/admin/clients khi Backend sẵn sàng
-    onCreate({
-      name: cleanName,
-      clientId: cleanClientId || undefined,
-      clientType,
-      url: cleanUrl,
-      redirectUris: finalRedirectUris,
-      postLogoutRedirectUris: finalLogoutUris,
-      scopes,
-    });
   };
 
   return (
@@ -185,7 +98,7 @@ export default function CreateServiceModal({
       aria-modal="true"
       aria-labelledby="create-service-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div className="modal" style={{ maxWidth: '560px', maxHeight: '90vh', overflowY: 'auto' }}>
@@ -193,18 +106,13 @@ export default function CreateServiceModal({
           <h2 id="create-service-title" className="modal__title">
             Add OIDC Service to {tenantName}
           </h2>
-          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={onClose}>
+          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={handleClose} disabled={saving}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack">
-          {!onCreate && (
-            <div className="field__hint" role="status">
-              Service registrations are managed directly in D1 for now.
-            </div>
-          )}
-          <fieldset disabled={!onCreate} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <form onSubmit={(event) => void handleSubmit(event)} className="stack">
+          <fieldset disabled={saving} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="field">
               <label htmlFor="service-name" className="field__label">
                 Service Name
@@ -220,6 +128,7 @@ export default function CreateServiceModal({
                   if (error) setError(null);
                 }}
                 required
+                maxLength={120}
                 autoFocus
               />
             </div>
@@ -235,6 +144,7 @@ export default function CreateServiceModal({
                 style={{ fontFamily: 'var(--mono)' }}
                 placeholder="e.g. hust-sis-web (leave blank to auto-generate)"
                 value={clientId}
+                maxLength={64}
                 onChange={(e) => {
                   setClientId(e.target.value);
                   if (error) setError(null);
@@ -252,16 +162,14 @@ export default function CreateServiceModal({
               <select
                 id="service-client-type"
                 className="input"
-                value={clientType}
-                onChange={(e) => setClientType(e.target.value as OidcClientType)}
+                value="PUBLIC"
+                disabled
               >
                 <option value="PUBLIC">Public Client (Browser SPA — PKCE S256 only, no secret)</option>
                 <option value="CONFIDENTIAL">Confidential Client (Backend / BFF — Client Secret + PKCE S256)</option>
               </select>
               <span className="field__hint">
-                {clientType === 'PUBLIC'
-                  ? 'Recommended for pure frontend SPAs. No client_secret will be issued.'
-                  : 'A one-time client_secret will be generated for server-side token exchange.'}
+                Public clients use PKCE S256. Confidential clients are unavailable.
               </span>
             </div>
 
@@ -274,18 +182,14 @@ export default function CreateServiceModal({
                 type="url"
                 className="input"
                 placeholder="http://localhost:5174"
-                value={url}
-                onChange={(e) => {
-                  setUrl(e.target.value);
-                  if (error) setError(null);
-                }}
-                required
+                disabled
               />
+              <span className="field__hint">Application base URLs are unavailable.</span>
             </div>
 
             <div className="field">
               <label htmlFor="service-redirect-uri" className="field__label">
-                Allowed Redirect URIs (Exact Match)
+                Redirect URI (Exact Match)
               </label>
               <div className="row" style={{ gap: 'var(--space-2)' }}>
                 <input
@@ -294,6 +198,8 @@ export default function CreateServiceModal({
                   className="input"
                   placeholder="http://localhost:5174/callback"
                   value={uriInput}
+                  maxLength={2048}
+                  disabled={Boolean(redirectUri)}
                   onChange={(e) => {
                     setUriInput(e.target.value);
                     if (error) setError(null);
@@ -305,30 +211,32 @@ export default function CreateServiceModal({
                     }
                   }}
                 />
-                <button type="button" className="btn" onClick={handleAddRedirectUri}>
+                <button type="button" className="btn" onClick={handleAddRedirectUri} disabled={Boolean(redirectUri) || !uriInput.trim()}>
                   <FontAwesomeIcon icon={ICONS.add} />
                   <span>Add</span>
                 </button>
               </div>
               <span className="field__hint">
-                Matched character-for-character during <code>/authorize</code> (no wildcards).
+                Enter one HTTPS URI. HTTP is allowed for loopback development. The URI is matched character-for-character.
               </span>
 
-              {redirectUris.length > 0 && (
+              {redirectUri && (
                 <ul className="uri-list" style={{ marginTop: 'var(--space-2)' }}>
-                  {redirectUris.map((uri) => (
-                    <li key={uri} className="uri-item">
-                      <span>{uri}</span>
-                      <button
-                        type="button"
-                        className="inline-icon-btn"
-                        aria-label={`Remove ${uri}`}
-                        onClick={() => setRedirectUris((prev) => prev.filter((item) => item !== uri))}
-                      >
-                        <FontAwesomeIcon icon={ICONS.close} />
-                      </button>
-                    </li>
-                  ))}
+                  <li className="uri-item">
+                    <span>{redirectUri}</span>
+                    <button
+                      type="button"
+                      className="inline-icon-btn"
+                      aria-label={`Remove ${redirectUri}`}
+                      onClick={() => {
+                        setUriInput(redirectUri);
+                        setRedirectUri('');
+                        setError(null);
+                      }}
+                    >
+                      <FontAwesomeIcon icon={ICONS.close} />
+                    </button>
+                  </li>
                 </ul>
               )}
             </div>
@@ -343,85 +251,43 @@ export default function CreateServiceModal({
                   type="url"
                   className="input"
                   placeholder="http://localhost:5174/"
-                  value={logoutUriInput}
-                  onChange={(e) => {
-                    setLogoutUriInput(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddLogoutUri();
-                    }
-                  }}
+                  disabled
                 />
-                <button type="button" className="btn" onClick={handleAddLogoutUri}>
+                <button type="button" className="btn" disabled>
                   <FontAwesomeIcon icon={ICONS.add} />
                   <span>Add</span>
                 </button>
               </div>
-              <span className="field__hint">
-                Permitted return destinations after ending the central AegisID SSO session.
-              </span>
-
-              {postLogoutRedirectUris.length > 0 && (
-                <ul className="uri-list" style={{ marginTop: 'var(--space-2)' }}>
-                  {postLogoutRedirectUris.map((uri) => (
-                    <li key={uri} className="uri-item">
-                      <span>{uri}</span>
-                      <button
-                        type="button"
-                        className="inline-icon-btn"
-                        aria-label={`Remove ${uri}`}
-                        onClick={() =>
-                          setPostLogoutRedirectUris((prev) => prev.filter((item) => item !== uri))
-                        }
-                      >
-                        <FontAwesomeIcon icon={ICONS.close} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <span className="field__hint">Post-logout redirect URIs are unavailable.</span>
             </div>
 
             <div className="field">
               <span className="field__label">Allowed Scopes</span>
               <div className="scope-grid">
-                {AVAILABLE_OIDC_SCOPES.map((scope) => {
-                  const isLocked = scope === 'openid';
-                  return (
-                    <label
-                      key={scope}
-                      className={`scope-option ${isLocked ? 'scope-option--locked' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={scopes.includes(scope)}
-                        disabled={isLocked}
-                        onChange={() => toggleScope(scope)}
-                      />
-                      <code style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{scope}</code>
-                    </label>
-                  );
-                })}
+                {AVAILABLE_OIDC_SCOPES.map((scope) => (
+                  <label key={scope} className="scope-option scope-option--locked">
+                    <input type="checkbox" checked={scope !== 'offline_access'} disabled />
+                    <code style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{scope}</code>
+                  </label>
+                ))}
               </div>
+              <span className="field__hint">Scopes are set by the provider.</span>
             </div>
 
             {error && (
-              <div className="alert alert--error" style={{ fontSize: '13px' }}>
+              <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
                 {error}
               </div>
             )}
 
           </fieldset>
           <div className="modal__footer">
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={handleClose} disabled={saving}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary" disabled={!onCreate}>
+            <button type="submit" className="btn btn--primary" disabled={saving}>
               <FontAwesomeIcon icon={ICONS.add} />
-              <span>Register Service</span>
+              <span>{saving ? 'Registering…' : 'Register Service'}</span>
             </button>
           </div>
         </form>
