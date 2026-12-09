@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import BrandLogo from "../BrandLogo";
 import ThemeToggle from "../ThemeToggle";
-import { usePortal } from "../../context/mock/PortalContext";
 import { useSessionMe } from "../../context/sessionMe";
 import { ICONS } from "../../lib/icons";
 import "../dash/portal.css";
@@ -17,43 +16,14 @@ export default function UserPortalShell() {
   const { slug } = useParams();
   // Every tenant page lives under /t/:slug.
   const tenantPath = (path: string) => tenantPathFor(slug, path);
-  const { tenants, currentTenant, switchTenant } = usePortal();
   const me = useSessionMe();
 
-  const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
-  const [tenantQuery, setTenantQuery] = useState("");
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const switcherRef = useRef<HTMLDivElement | null>(null);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const { pendingRecoveryCount } = useAdmin();
-
-  useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (
-        switcherRef.current &&
-        !switcherRef.current.contains(event.target as Node)
-      ) {
-        setIsTenantMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, []);
-
-  const filteredTenants = tenants.filter(
-    (t) =>
-      t.name.toLowerCase().includes(tenantQuery.toLowerCase()) ||
-      t.slug.toLowerCase().includes(tenantQuery.toLowerCase()),
-  );
-
-  const handleSelectTenant = (tenantId: string) => {
-    switchTenant(tenantId);
-    setIsTenantMenuOpen(false);
-    setTenantQuery("");
-  };
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -80,109 +50,26 @@ export default function UserPortalShell() {
           <BrandLogo height={28} />
           <div className="portal-topbar__divider" aria-hidden="true" />
 
-          {/* Tenant Switcher Dropdown */}
-          <div className="tenant-switcher" ref={switcherRef}>
-            <button
-              type="button"
-              className="tenant-switcher__trigger"
-              aria-expanded={isTenantMenuOpen}
-              aria-haspopup="listbox"
-              onClick={() => setIsTenantMenuOpen((prev) => !prev)}
-            >
-              <span>{currentTenant.name}</span>
+          <details className="portal-tenant">
+            <summary className="portal-tenant__trigger">
+              <span>{me.tenantName}</span>
               <span
                 className={`badge ${me.role === "admin" ? "badge--danger" : "badge--info"}`}
               >
                 {me.role === "admin" ? "Admin" : "User"}
               </span>
-              <FontAwesomeIcon
-                icon={ICONS.chevronDown}
-                style={{ fontSize: "12px", color: "var(--fg-muted)" }}
-              />
-            </button>
-
-            {isTenantMenuOpen && (
-              <div
-                className="tenant-switcher__menu"
-                role="dialog"
-                aria-label="Switch tenant"
-              >
-                <div className="tenant-switcher__header">Switch tenant</div>
-                <div style={{ position: "relative" }}>
-                  <FontAwesomeIcon
-                    icon={ICONS.search}
-                    style={{
-                      position: "absolute",
-                      left: "10px",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      fontSize: "13px",
-                      color: "var(--fg-muted)",
-                      pointerEvents: "none",
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="input"
-                    placeholder="Find tenant"
-                    value={tenantQuery}
-                    onChange={(e) => setTenantQuery(e.target.value)}
-                    style={{
-                      minHeight: "34px",
-                      fontSize: "13px",
-                      paddingLeft: "32px",
-                    }}
-                  />
-                </div>
-
-                <ul className="tenant-switcher__list" role="listbox">
-                  {filteredTenants.map((tenant) => {
-                    const isCurrent = tenant.id === currentTenant.id;
-                    return (
-                      <li key={tenant.id}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={isCurrent}
-                          className="tenant-switcher__item"
-                          onClick={() => handleSelectTenant(tenant.id)}
-                        >
-                          <span>
-                            {tenant.name}
-                            <span
-                              style={{
-                                display: "block",
-                                fontSize: "11px",
-                                color: "var(--fg-muted)",
-                              }}
-                            >
-                              {tenant.slug}
-                            </span>
-                          </span>
-                          {isCurrent && (
-                            <span className="badge badge--outline">
-                              Current
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {filteredTenants.length === 0 && (
-                    <li
-                      style={{
-                        padding: "8px 10px",
-                        fontSize: "13px",
-                        color: "var(--fg-muted)",
-                      }}
-                    >
-                      No matching tenant
-                    </li>
-                  )}
-                </ul>
-              </div>
-            )}
-          </div>
+              <FontAwesomeIcon icon={ICONS.chevronDown} aria-hidden="true" />
+            </summary>
+            <ul className="portal-tenant__list" aria-label="Tenants">
+              <li className="portal-tenant__item">
+                <span>
+                  {me.tenantName}
+                  <code className="portal-tenant__slug">{me.tenantSlug}</code>
+                </span>
+                <span className="badge badge--info">Current</span>
+              </li>
+            </ul>
+          </details>
         </div>
 
         <div className="portal-topbar__right">

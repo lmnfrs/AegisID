@@ -31,7 +31,7 @@ export default function TenantRoleGuard() {
         <h2 style={{ fontSize: '20px', fontWeight: 700 }}>403 — Access Denied</h2>
 
         <p style={{ margin: 0, fontSize: '14px', color: 'var(--fg-muted)' }}>
-          You do not have <b>Tenant Admin</b> privileges in the organization <b>{me.tenantName}</b> (<code>{me.tenantSlug}</code>). Please switch to an organization where you have admin rights or return to your user profile.
+          You do not have <b>Tenant Admin</b> privileges in the organization <b>{me.tenantName}</b> (<code>{slug}</code>). You can return to your user profile.
         </p>
 
         <Link to={tenantPathFor(slug, '/dash/profile')} className="btn btn--primary" style={{ textDecoration: 'none', marginTop: 'var(--space-2)' }}>

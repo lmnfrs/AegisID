@@ -57,79 +57,55 @@
   gap: var(--space-4);
 }
 
-/* Tenant Switcher */
-.tenant-switcher {
+.portal-tenant {
   position: relative;
 }
 
-.tenant-switcher__trigger {
+.portal-tenant__trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   padding: 6px 10px;
-  background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--radius);
-  color: var(--fg);
   font: 600 15px var(--font);
   cursor: pointer;
+  list-style: none;
 }
 
-.tenant-switcher__trigger:hover,
-.tenant-switcher__trigger[aria-expanded="true"] {
+.portal-tenant__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.portal-tenant__trigger:hover,
+.portal-tenant[open] > .portal-tenant__trigger {
   background: var(--bg);
-  border-color: var(--border);
 }
 
-.tenant-switcher__menu {
+.portal-tenant__list {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  width: 260px;
+  width: max-content;
+  max-width: min(260px, 65vw);
+  margin: 0;
+  padding: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  padding: var(--space-3);
-  z-index: 30;
-}
-
-.tenant-switcher__header {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fg-muted);
-  margin-bottom: var(--space-2);
-}
-
-.tenant-switcher__list {
   list-style: none;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  max-height: 220px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
-.tenant-switcher__item {
-  width: 100%;
+.portal-tenant__item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: 8px 10px;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--fg);
-  font: 500 14px var(--font);
-  text-align: left;
-  cursor: pointer;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
-.tenant-switcher__item:hover {
-  background: var(--bg);
+.portal-tenant__slug {
+  display: block;
+  color: var(--fg-muted);
 }
 
 /* Badges */
@@ -161,12 +137,6 @@
 .badge--danger {
   background: var(--danger-bg);
   color: var(--danger);
-}
-
-.badge--outline {
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  background: transparent;
 }
 
 /* Body: Sidebar + Main Content */

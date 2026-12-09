@@ -416,11 +416,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [dataByTenant, setDataByTenant] = useState<Record<string, TenantAdminState>>(INITIAL_ADMIN_DATA);
 
   const tenantKey = currentTenant.slug;
-  const currentState = dataByTenant[tenantKey] ?? EMPTY_ADMIN_STATE;
+  const currentState = Object.hasOwn(dataByTenant, tenantKey) ? dataByTenant[tenantKey] : EMPTY_ADMIN_STATE;
 
   const updateCurrentTenant = (updater: (prev: TenantAdminState) => TenantAdminState) => {
     setDataByTenant((prev) => {
-      const existing = prev[tenantKey] ?? EMPTY_ADMIN_STATE;
+      const existing = Object.hasOwn(prev, tenantKey) ? prev[tenantKey] : EMPTY_ADMIN_STATE;
       return {
         ...prev,
         [tenantKey]: updater(existing),
