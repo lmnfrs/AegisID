@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { randomToken, sha256 } from "../lib/crypto";
 import { getSession } from "../lib/session";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { MAX_TEXT_LENGTH, SUPPORTED_SCOPES, issuerFor, singleParam } from "./shared";
+import { MAX_TEXT_LENGTH, SUPPORTED_SCOPES, findOidcClient, issuerFor, singleParam } from "./shared";
 
 export const authorize = new Hono<{ Bindings: Env }>();
 
@@ -41,11 +41,8 @@ authorize.get("/authorize", async (c) => {
     if (typeof clientId !== "string" || typeof redirectUri !== "string") {
       return c.text(INVALID_CLIENT_MESSAGE, 400);
     }
-    const client = await c.env.DB
-      .prepare("SELECT redirect_uri FROM oidc_clients WHERE tenant_id = ? AND client_id = ?")
-      .bind(tenantId, clientId)
-      .first<{ redirect_uri: string }>();
-    if (!client || client.redirect_uri !== redirectUri) {
+    const client = await findOidcClient(c.env.DB, tenantId, clientId);
+    if (!client || client.redirectUri !== redirectUri) {
       return c.text(INVALID_CLIENT_MESSAGE, 400);
     }
 
@@ -68,6 +65,11 @@ authorize.get("/authorize", async (c) => {
     if (typeof scope !== "string" || !scope.split(" ").includes("openid")) {
       return fail("invalid_scope", "scope must include openid");
     }
+    // Unknown scopes are dropped. Supported scopes must be permitted for this client.
+    const grantedScopes = [...new Set(scope.split(" ").filter((s) => SUPPORTED_SCOPES.includes(s)))];
+    if (grantedScopes.some((s) => !client.scopes.includes(s))) {
+      return fail("invalid_scope", "scope is not allowed for this client");
+    }
     if (codeChallengeMethod !== "S256") {
       return fail("invalid_request", "code_challenge_method must be S256");
     }
@@ -86,8 +88,7 @@ authorize.get("/authorize", async (c) => {
       );
     }
 
-    // Unknown scopes are dropped. The response scope is the granted set, not the request.
-    const grantedScope = [...new Set(scope.split(" ").filter((s) => SUPPORTED_SCOPES.includes(s)))].join(" ");
+    const grantedScope = grantedScopes.join(" ");
 
     const code = randomToken();
     const codeHash = await sha256(code);

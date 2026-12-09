@@ -42,7 +42,7 @@ Fields:
 | --- | --- | --- |
 | `400` | `{"error": "invalid_request"}` | Slug invalid; `Content-Type` wrong; body cannot be parsed; `grant_type`, `code`, `redirect_uri`, `client_id` or `code_verifier` missing, repeated, or not a string; `code_verifier` fails the pattern; `code` longer than 256 characters; or no tenant with this slug. These checks run before the code is deleted, so the code is not used up. |
 | `400` | `{"error": "unsupported_grant_type"}` | `grant_type` is present and is not `authorization_code`. The code is not used up. |
-| `400` | `{"error": "invalid_grant"}` | After the code lookup: no row for this code; the code is expired; the code belongs to another tenant; `client_id` differs from the code's client; `redirect_uri` differs from the code's `redirect_uri`; the PKCE check fails; or the user row no longer exists. The code is used up in every one of these cases. |
+| `400` | `{"error": "invalid_grant"}` | Code missing or expired, tenant or client mismatch, redirect URI mismatch, failed PKCE check, scopes outside the client's current allowlist, or missing user. The code is used up in every one of these cases. |
 | `429` | `{"ok": false, "error": "Too many requests"}` | `authRateLimit` limit reached for this tenant slug and client IP. Header `Retry-After: 60`. This response has no `Cache-Control` or `Pragma` header, because the limiter runs before the handler sets them. |
 | `500` | `{"error": "server_error"}` | Unexpected exception after the form checks, for example a database error or a missing `kid` in `JWT_PRIVATE_JWK`. |
 

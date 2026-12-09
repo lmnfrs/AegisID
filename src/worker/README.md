@@ -76,7 +76,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 `lib/jwt.ts` signs and verifies ES256 JWTs with Web Crypto. Design and trade-offs: [ADR 0004](../../docs/adr/0004-access-token-signing.md).
 
 - Needs secret `JWT_PRIVATE_JWK` (generate with `node scripts/gen-jwt-key.mjs`). A missing or bad key makes sign and verify throw, so routes return 500.
-- `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. Claims: `iss`, `aud`, `sub` (user UUID), `preferred_username`, `iat`, `exp`, `jti`.
+- `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. It adds `preferred_username` when a username is provided. OIDC tokens include it with `profile` scope.
 - `verifyAccessToken(env, token, { issuer, audience })` returns `{ ok: true, claims }` or `{ ok: false, error }`. It does not throw on a bad token.
 - `iss` is `<request origin>/t/{slug}`. `aud` is passed in by the caller. The dev routes use `DASHBOARD_AUDIENCE` (`aegisid-dashboard`), recovery uses `RECOVERY_AUDIENCE` and OIDC uses `OIDC_ACCESS_AUDIENCE`.
 - `requireToken` (`lib/auth.ts`) is not called by any route. No production route accepts an `aegisid-dashboard` token (see [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md)).
@@ -133,7 +133,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - Authorization redirects to the registered client include `iss` set to the tenant issuer.
 - Responses use OIDC's own shapes (`{ error }` and redirect errors), not `{ ok, error }`.
 - Clients are rows in `oidc_clients`. Register one with the SQL in [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#registering-a-client).
-- Scopes are not checked per client. Any registered client may request any supported scope. There is no consent screen.
+- Authorization and token exchange enforce the client's allowlist in `oidc_client_scopes`. The scope catalog maps IDs `0`–`2` to `openid`, `profile`, and `email`. See [Admin API](../../docs/api/v1/admin/README.md#oidc-apps) for registration defaults.
 - Not built: end-session. No CORS on `/token`.
 
 ## WebAuthn

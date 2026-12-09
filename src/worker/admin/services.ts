@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { errorMessage } from "../lib/webauthn-db";
+import { SUPPORTED_SCOPE_IDS } from "../oidc/shared";
 
 export const services = new Hono<{ Bindings: Env }>();
 
@@ -29,7 +30,7 @@ services.post("/services", bodyLimit({
     return c.json({ ok: false, error: "Expected a JSON object" }, 400, NO_STORE);
   }
   const fields = input as Record<string, unknown>;
-  if (Object.keys(fields).length !== 3 ||
+  if (Object.keys(fields).some((key) => !["name", "clientId", "redirectUri", "scopeIds"].includes(key)) ||
     typeof fields.name !== "string" || typeof fields.clientId !== "string" ||
     typeof fields.redirectUri !== "string") {
     return c.json({ ok: false, error: "Provide name, clientId and redirectUri as strings" }, 400, NO_STORE);
@@ -46,17 +47,31 @@ services.post("/services", bodyLimit({
   if (!validRedirectUri(redirectUri)) {
     return c.json({ ok: false, error: "Redirect URI must be a valid HTTPS URL, or an HTTP URL on localhost or loopback, without credentials, wildcards or a fragment" }, 400, NO_STORE);
   }
+  const scopeIds = fields.scopeIds === undefined ? [...SUPPORTED_SCOPE_IDS] : fields.scopeIds;
+  if (!Array.isArray(scopeIds) || scopeIds.some((id) => typeof id !== "number" || !SUPPORTED_SCOPE_IDS.includes(id)) ||
+    new Set(scopeIds).size !== scopeIds.length || !scopeIds.includes(0)) {
+    return c.json({ ok: false, error: "Scope IDs must be distinct supported IDs and include openid" }, 400, NO_STORE);
+  }
+  scopeIds.sort((a, b) => a - b);
 
   const createdAt = Date.now();
+  const clientUuid = crypto.randomUUID();
+  const { tenantId } = c.get("session");
   try {
-    const result = await c.env.DB.prepare(
-      "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES (?, ?, ?, ?, ?) " +
-      "ON CONFLICT (tenant_id, client_id) DO NOTHING",
-    ).bind(c.get("session").tenantId, clientId, name, redirectUri, createdAt).run();
+    const [result] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at, client_uuid) VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT (tenant_id, client_id) DO NOTHING",
+      ).bind(tenantId, clientId, name, redirectUri, createdAt, clientUuid),
+      c.env.DB.prepare(
+        "DELETE FROM oidc_client_scopes WHERE changes() = 1 AND tenant_id = ? AND client_uuid = ? " +
+        "AND scope_id NOT IN (SELECT value FROM json_each(?))",
+      ).bind(tenantId, clientUuid, JSON.stringify(scopeIds)),
+    ]);
     if (result.meta.changes === 0) {
       return c.json({ ok: false, error: "Client ID already exists" }, 409, NO_STORE);
     }
-    return c.json({ ok: true, service: { clientId, name, redirectUri, createdAt } }, 201, NO_STORE);
+    return c.json({ ok: true, service: { clientId, clientUuid, name, redirectUri, createdAt, scopeIds } }, 201, NO_STORE);
   } catch (error) {
     console.error(JSON.stringify({ msg: "admin service creation failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
@@ -67,9 +82,11 @@ type ServicePageRow = {
   total: number;
   page: number;
   client_id: string | null;
+  client_uuid: string;
   name: string;
   redirect_uri: string;
   created_at: number;
+  scope_ids: string;
 };
 
 services.get("/services", async (c) => {
@@ -115,23 +132,29 @@ services.get("/services", async (c) => {
         FROM totals
       ),
       page_services AS (
-        SELECT c.client_id, c.name, c.redirect_uri, c.created_at
+        SELECT c.client_id, c.client_uuid, c.name, c.redirect_uri, c.created_at
         FROM oidc_clients c WHERE ${where}
         ORDER BY c.created_at DESC, c.client_id ASC LIMIT ?
         OFFSET (SELECT (page - 1) * ? FROM pagination)
       )
-      SELECT p.total, p.page, c.client_id, c.name, c.redirect_uri, c.created_at
+      SELECT p.total, p.page, c.client_id, c.client_uuid, c.name, c.redirect_uri, c.created_at,
+             (SELECT json_group_array(scope_id) FROM (
+               SELECT scope_id FROM oidc_client_scopes
+               WHERE tenant_id = ? AND client_uuid = c.client_uuid ORDER BY scope_id
+             )) AS scope_ids
       FROM pagination p LEFT JOIN page_services c ON 1 = 1
       ORDER BY c.created_at DESC, c.client_id ASC
-    `).bind(...bindings, page, pageSize, pageSize, ...bindings, pageSize, pageSize).all<ServicePageRow>();
+    `).bind(...bindings, page, pageSize, pageSize, ...bindings, pageSize, pageSize, tenantId).all<ServicePageRow>();
 
     return c.json({
       ok: true,
       services: results.filter((service) => service.client_id !== null).map((service) => ({
         clientId: service.client_id,
+        clientUuid: service.client_uuid,
         name: service.name,
         redirectUri: service.redirect_uri,
         createdAt: service.created_at,
+        scopeIds: JSON.parse(service.scope_ids) as number[],
       })),
       total: results[0].total,
       page: results[0].page,

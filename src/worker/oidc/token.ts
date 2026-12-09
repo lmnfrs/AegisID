@@ -4,7 +4,7 @@ import { base64UrlEncode, sha256, timingSafeEqual } from "../lib/crypto";
 import { ACCESS_TOKEN_TTL_SECONDS, OIDC_ACCESS_AUDIENCE, signAccessToken } from "../lib/jwt";
 import { authRateLimit } from "../lib/ratelimit";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { issuerFor } from "./shared";
+import { SUPPORTED_SCOPES, findOidcClient, issuerFor } from "./shared";
 
 export const token = new Hono<{ Bindings: Env }>();
 
@@ -91,6 +91,15 @@ token.post("/token", authRateLimit, async (c) => {
     );
     if (!matches) return tokenError(c, "invalid_grant");
 
+    const client = await findOidcClient(c.env.DB, tenantId, clientId);
+    const scopes = row.scope.split(" ");
+    if (
+      !client || !scopes.includes("openid") ||
+      scopes.some((scope) => !SUPPORTED_SCOPES.includes(scope) || !client.scopes.includes(scope))
+    ) {
+      return tokenError(c, "invalid_grant");
+    }
+
     const user = await c.env.DB
       .prepare("SELECT username FROM users WHERE tenant_id = ? AND id = ?")
       .bind(tenantId, row.user_id)
@@ -98,17 +107,18 @@ token.post("/token", authRateLimit, async (c) => {
     if (!user) return tokenError(c, "invalid_grant");
 
     const issuer = issuerFor(c, slug);
+    const username = scopes.includes("profile") ? user.username : undefined;
     const idToken = await signAccessToken(c.env, {
       issuer,
       audience: clientId,
       userId: row.user_id,
-      username: user.username,
+      username,
     });
     const accessToken = await signAccessToken(c.env, {
       issuer,
       audience: OIDC_ACCESS_AUDIENCE,
       userId: row.user_id,
-      username: user.username,
+      username,
       scope: row.scope,
       clientId,
     });

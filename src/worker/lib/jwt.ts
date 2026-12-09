@@ -10,7 +10,7 @@ export type AccessClaims = {
   iss: string;
   aud: string;
   sub: string;
-  preferred_username: string;
+  preferred_username?: string;
   iat: number;
   exp: number;
   jti: string;
@@ -67,7 +67,7 @@ export async function signAccessToken(
     issuer: string;
     audience: string;
     userId: string;
-    username: string;
+    username?: string;
     ttlSeconds?: number;
     scope?: string;
     clientId?: string;
@@ -85,11 +85,11 @@ export async function signAccessToken(
     iss: input.issuer,
     aud: input.audience,
     sub: input.userId,
-    preferred_username: input.username,
     iat,
     exp,
     jti: crypto.randomUUID(),
   };
+  if (input.username !== undefined) payload.preferred_username = input.username;
   if (input.scope !== undefined) payload.scope = input.scope;
   if (input.clientId !== undefined) payload.client_id = input.clientId;
 
@@ -140,11 +140,15 @@ export async function verifyAccessToken(
       typeof claims.iss !== "string" ||
       typeof claims.aud !== "string" ||
       typeof claims.sub !== "string" ||
-      typeof claims.preferred_username !== "string" ||
       typeof claims.jti !== "string" ||
       typeof claims.iat !== "number" ||
       typeof claims.exp !== "number"
     ) {
+      return { ok: false, error: "Invalid claims" };
+    }
+    if (claims.preferred_username === undefined
+      ? expected.audience !== OIDC_ACCESS_AUDIENCE
+      : typeof claims.preferred_username !== "string") {
       return { ok: false, error: "Invalid claims" };
     }
     if (claims.scope !== undefined && typeof claims.scope !== "string") {

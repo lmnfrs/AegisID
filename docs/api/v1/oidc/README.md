@@ -34,6 +34,7 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
+- **Allowed scopes.** Each app has an allowlist. The admin API accepts numeric scope IDs at creation. Authorization requests and tokens use scope names. Existing apps and registrations that omit the list default to `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
 - **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
 - **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 
@@ -87,7 +88,7 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 | `iss` | `<origin>/t/<slug>` |
 | `aud` | The `client_id` of the code |
 | `sub` | The user id |
-| `preferred_username` | The username |
+| `preferred_username` | The username when `profile` is granted |
 | `iat` | Issue time, seconds since epoch |
 | `exp` | `iat` + 3600 |
 | `jti` | Random UUID |
@@ -96,7 +97,7 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 
 | Claim | Value |
 | --- | --- |
-| `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token` |
+| `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token`, including the `profile` requirement for `preferred_username` |
 | `aud` | `aegisid-oidc-access` |
 | `scope` | The granted scope stored with the code, for example `openid profile email`. Always present. |
 | `client_id` | The `client_id` the code was issued to. |
@@ -109,7 +110,6 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 - End-session endpoint.
 - Refresh tokens.
 - CORS on `/token`. Browser-only apps cannot call it.
-- Client admin API. Clients are added with SQL (see [Before you start](#before-you-start)).
-- Per-client allowed scopes. Any registered client may request `openid`, `profile` or `email`.
+- Editing and deleting clients through the admin API.
 - Personal attributes beyond username and email, such as full name and date of birth. No columns exist for them yet.
 - Rate limit on `authorize`. The route does not run `authRateLimit`.
