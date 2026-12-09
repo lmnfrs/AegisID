@@ -34,14 +34,14 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
-- **Allowed scopes.** Each app has an allowlist. The admin API accepts numeric scope IDs at creation. Authorization requests and tokens use scope names. Existing apps and registrations that omit the list default to `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
+- **Allowed scopes.** Each app has an allowlist. The admin API accepts numeric scope IDs at creation. Existing apps and registrations that omit the list default to `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
 - **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
 - **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 
 ## Flow
 
 1. Generate a `code_verifier`, its `code_challenge`, and a `state`. Keep the verifier and state in the client session.
-2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (containing `openid`), `state`, `code_challenge` and `code_challenge_method=S256`.
+2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (a mask with the `openid` bit set), `state`, `code_challenge` and `code_challenge_method=S256`.
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
 5. Verify the `id_token` ES256 signature using the discovery `jwks_uri`, then check `aud` (the `client_id`), `iss` and `exp`.
@@ -58,6 +58,20 @@ const codeVerifier = randomBytes(32).toString("base64url"); // 43 characters
 const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url"); // 43 characters
 ```
 
+## Scope mask
+
+AegisID uses a custom `scope` format on `/authorize`, in the `/token` response, and in access-token claims. Send a 128-bit unsigned mask as lowercase hexadecimal text with no `0x` prefix or leading zeroes. Standard OAuth clients that send space-separated names must adapt to this format.
+
+Each scope ID has two bits, starting at bit `2 × ID` from the least significant end. `00` selects no access, `01` selects read, `10` selects write, and `11` selects both. The current scopes support read only. Requests with unknown or write bits return `invalid_scope`.
+
+| Scope | ID | Read mask |
+| --- | --- | --- |
+| `openid` | `0` | `1` |
+| `profile` | `1` | `4` |
+| `email` | `2` | `10` |
+
+For example, `scope=5` requests `openid` and `profile`, and `scope=15` requests all three. The `openid` bit is required, so the empty mask `0` cannot start a sign-in. Token exchange rechecks the app's current allowlist before returning the mask saved with the code.
+
 ## Endpoints
 
 - [GET /t/:slug/api/v1/oidc/authorize](authorize.md): start the flow and issue a code for a signed-in user.
@@ -68,7 +82,7 @@ const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64ur
 
 ## Discovery
 
-The public discovery endpoint is `/t/:slug/.well-known/openid-configuration`. Its `issuer` is `<origin>/t/<slug>`, derived from configured issuer origin and tenant slug. The request origin must exactly match the configured issuer origin; other origins, including unmatched preview wildcard hosts, receive `404`. Metadata advertises the issuer and existing authorize, token, userinfo and JWKS URLs; `authorization_code`, response type `code`, response mode `query`, subject type `public`, signing algorithm `ES256`, token endpoint auth method `none`, PKCE method `S256`, and supported scopes `openid`, `profile` and `email`. Successful responses use `Cache-Control: public, max-age=300`.
+The public discovery endpoint is `/t/:slug/.well-known/openid-configuration`. Its `issuer` is `<origin>/t/<slug>`, derived from configured issuer origin and tenant slug. The request origin must exactly match the configured issuer origin; other origins, including unmatched preview wildcard hosts, receive `404`. Metadata advertises the issuer and existing authorize, token, userinfo and JWKS URLs; `authorization_code`, response type `code`, response mode `query`, subject type `public`, signing algorithm `ES256`, token endpoint auth method `none`, PKCE method `S256`, and supported scope names `openid`, `profile` and `email`. Encode these names using the [scope mask](#scope-mask) when sending requests. Successful responses use `Cache-Control: public, max-age=300`.
 
 Authorization redirects to the registered client include the `iss` response parameter with the tenant issuer.
 
@@ -99,7 +113,7 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 | --- | --- |
 | `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token`, including the `profile` requirement for `preferred_username` |
 | `aud` | `aegisid-oidc-access` |
-| `scope` | The granted scope stored with the code, for example `openid profile email`. Always present. |
+| `scope` | The granted hexadecimal mask as text. For example, `"15"` grants all three scopes. |
 | `client_id` | The `client_id` the code was issued to. |
 
 `userinfo` is the only route that accepts the `aegisid-oidc-access` audience. No other route checks this token.

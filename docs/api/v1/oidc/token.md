@@ -34,7 +34,7 @@ Fields:
 | `token_type` | Always `Bearer`. |
 | `expires_in` | `3600` seconds. |
 | `id_token` | ES256 JWT, see [Tokens](README.md#tokens). |
-| `scope` | The granted scope stored with the code. Only `openid`, `profile` and `email` appear. Unknown scopes from the authorize request are not returned. |
+| `scope` | The granted [scope mask](README.md#scope-mask) as lowercase hexadecimal text. The token request uses the grant from the authorization code. |
 
 **Response: errors**
 
@@ -63,5 +63,5 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/oidc/token \
 Expected response body shape:
 
 ```json
-{"access_token":"<jwt>","token_type":"Bearer","expires_in":3600,"id_token":"<jwt>","scope":"openid"}
+{"access_token":"<jwt>","token_type":"Bearer","expires_in":3600,"id_token":"<jwt>","scope":"1"}
 ```

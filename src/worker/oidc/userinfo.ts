@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { OIDC_ACCESS_AUDIENCE, verifyAccessToken } from "../lib/jwt";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { issuerFor } from "./shared";
+import { EMAIL_SCOPE_BIT, OPENID_SCOPE_BIT, PROFILE_SCOPE_BIT, issuerFor, readStoredOidcScopeMask } from "./shared";
 
 export const userinfo = new Hono<{ Bindings: Env }>();
 
@@ -48,9 +48,9 @@ userinfo.on(["GET", "POST"], "/userinfo", async (c) => {
     if (!verified.ok) return invalidToken(c);
     const { claims } = verified;
 
-    const scopes = (claims.scope ?? "").split(" ");
-    if (!scopes.includes("openid")) {
-      c.header("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="openid"');
+    const scopeMask = readStoredOidcScopeMask(claims.scope);
+    if (scopeMask === null || (scopeMask & OPENID_SCOPE_BIT) === 0n) {
+      c.header("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="1"');
       return c.json({ error: "insufficient_scope" }, 403);
     }
 
@@ -61,8 +61,8 @@ userinfo.on(["GET", "POST"], "/userinfo", async (c) => {
     if (!user) return invalidToken(c);
 
     const body: UserinfoResponse = { sub: claims.sub };
-    if (scopes.includes("profile")) body.preferred_username = user.username;
-    if (scopes.includes("email") && user.email !== null) {
+    if ((scopeMask & PROFILE_SCOPE_BIT) !== 0n) body.preferred_username = user.username;
+    if ((scopeMask & EMAIL_SCOPE_BIT) !== 0n && user.email !== null) {
       body.email = user.email;
       body.email_verified = user.email_verified_at !== null;
     }

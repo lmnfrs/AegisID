@@ -4,7 +4,7 @@ import { base64UrlEncode, sha256, timingSafeEqual } from "../lib/crypto";
 import { ACCESS_TOKEN_TTL_SECONDS, OIDC_ACCESS_AUDIENCE, signAccessToken } from "../lib/jwt";
 import { authRateLimit } from "../lib/ratelimit";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { SUPPORTED_SCOPES, findOidcClient, issuerFor } from "./shared";
+import { OPENID_SCOPE_BIT, PROFILE_SCOPE_BIT, findOidcClient, issuerFor, readStoredOidcScopeMask } from "./shared";
 
 export const token = new Hono<{ Bindings: Env }>();
 
@@ -92,10 +92,10 @@ token.post("/token", authRateLimit, async (c) => {
     if (!matches) return tokenError(c, "invalid_grant");
 
     const client = await findOidcClient(c.env.DB, tenantId, clientId);
-    const scopes = row.scope.split(" ");
+    const scopeMask = readStoredOidcScopeMask(row.scope);
     if (
-      !client || !scopes.includes("openid") ||
-      scopes.some((scope) => !SUPPORTED_SCOPES.includes(scope) || !client.scopes.includes(scope))
+      !client || scopeMask === null || (scopeMask & OPENID_SCOPE_BIT) === 0n ||
+      (scopeMask & client.scopeMask) !== scopeMask
     ) {
       return tokenError(c, "invalid_grant");
     }
@@ -107,7 +107,8 @@ token.post("/token", authRateLimit, async (c) => {
     if (!user) return tokenError(c, "invalid_grant");
 
     const issuer = issuerFor(c, slug);
-    const username = scopes.includes("profile") ? user.username : undefined;
+    const username = (scopeMask & PROFILE_SCOPE_BIT) !== 0n ? user.username : undefined;
+    const canonicalScope = scopeMask.toString(16);
     const idToken = await signAccessToken(c.env, {
       issuer,
       audience: clientId,
@@ -119,7 +120,7 @@ token.post("/token", authRateLimit, async (c) => {
       audience: OIDC_ACCESS_AUDIENCE,
       userId: row.user_id,
       username,
-      scope: row.scope,
+      scope: canonicalScope,
       clientId,
     });
 
@@ -128,7 +129,7 @@ token.post("/token", authRateLimit, async (c) => {
       token_type: "Bearer",
       expires_in: ACCESS_TOKEN_TTL_SECONDS,
       id_token: idToken.token,
-      scope: row.scope,
+      scope: canonicalScope,
     });
   } catch (e) {
     console.error(JSON.stringify({ msg: "token failed", error: errorMessage(e) }));

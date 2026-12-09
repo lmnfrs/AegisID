@@ -11,7 +11,7 @@ Starts the flow for a signed-in user. Parameters are read from the query string.
 | `client_id` | Yes | Must be a row in `oidc_clients` for this tenant. Must appear once. |
 | `redirect_uri` | Yes | Must equal the registered `redirect_uri` exactly. Must appear once. |
 | `response_type` | Yes | Must be `code`. |
-| `scope` | Yes | Space-separated. Must include `openid`. Every requested supported scope must be allowed for the client. Unknown scopes and duplicates are dropped. |
+| `scope` | Yes | Unpadded lowercase hexadecimal [scope mask](README.md#scope-mask). Must include the `openid` read bit. Every requested bit must be supported and allowed for the client. |
 | `state` | No | At most 512 characters. Must appear once. Echoed back when valid. |
 | `nonce` | Unsupported | The Worker ignores this query parameter. Clients should omit it. |
 | `code_challenge` | Yes | Exactly 43 base64url characters (`A-Z`, `a-z`, `0-9`, `_`, `-`). |
@@ -33,7 +33,7 @@ Checks run in this order.
 | 2 | `404` | `application/json` | `{"error": "Unknown tenant"}` | No tenant with this slug. |
 | 3 | `400` | `text/plain` | `Invalid client or redirect_uri` | `client_id` or `redirect_uri` missing or repeated; no `oidc_clients` row for this tenant and `client_id`; or `redirect_uri` differs from the registered value. **No redirect is sent.** |
 | 4 | `302` | Location | `redirect_uri` with `error=unsupported_response_type` | `response_type` is not exactly `code`. |
-| 5 | `302` | Location | `redirect_uri` with `error=invalid_scope` | `scope` missing or repeated, lacks `openid`, or contains a supported scope outside the client's allowlist. |
+| 5 | `302` | Location | `redirect_uri` with `error=invalid_scope` | `scope` missing, repeated, or malformed, lacks the `openid` bit, or sets an unsupported or disallowed bit. |
 | 6 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge_method` is not `S256`, or missing, or repeated. |
 | 7 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge` missing, repeated, or not 43 base64url characters. |
 | 8 | `302` | Location | `redirect_uri` with `error=invalid_request` | `state` repeated or longer than 512 characters. `state` is not echoed. |
@@ -51,12 +51,12 @@ Behavior to know:
 - Checks 4 to 8 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
 - The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](token.md)).
 - Expired rows in `auth_codes` are deleted when a new code is created.
-- The code stores the supported and allowed scopes in the order first requested, with duplicates removed. `/token` checks that the scopes are still allowed before returning them as `scope`.
+- The code stores the granted mask. `/token` rechecks the allowlist before returning that mask as `scope`.
 
 **Request parameters example**
 
 ```sh
-curl -i 'http://localhost:5173/t/acme/api/v1/oidc/authorize?client_id=<client id>&redirect_uri=http%3A%2F%2Flocalhost%3A5174%2Fcallback&response_type=code&scope=openid&state=<state>&code_challenge=<code challenge>&code_challenge_method=S256' \
+curl -i 'http://localhost:5173/t/acme/api/v1/oidc/authorize?client_id=<client id>&redirect_uri=http%3A%2F%2Flocalhost%3A5174%2Fcallback&response_type=code&scope=1&state=<state>&code_challenge=<code challenge>&code_challenge_method=S256' \
   -b 'aegis_session=<session cookie value>'
 ```
 

@@ -17,15 +17,15 @@ Returns claims about the user in the `access_token`. Both `GET` and `POST` run t
 
 | Status | Content-Type | Body | Condition |
 | --- | --- | --- | --- |
-| `200` | `application/json` | JSON object with the claims below | Token valid, `scope` contains `openid`, and the user row exists. |
+| `200` | `application/json` | JSON object with the claims below | Token valid, `scope` has the `openid` bit set, and the user row exists. |
 
 Claims:
 
 | Claim | Included when | Value |
 | --- | --- | --- |
 | `sub` | Always | The user id. |
-| `preferred_username` | `scope` contains `profile` | The username. |
-| `email` | `scope` contains `email` and the user has an email | The email address. |
+| `preferred_username` | `scope` has the `profile` bit set | The username. |
+| `email` | `scope` has the `email` bit set and the user has an email | The email address. |
 | `email_verified` | Same as `email` | `true` when `email_verified_at` is set, otherwise `false`. |
 
 The values come from the `users` row at request time. A `profile` or `email` change is visible on the next call. The `scope` and `sub` come from the token.
@@ -37,7 +37,7 @@ The values come from the `users` row at request time. A `profile` or `email` cha
 | `400` | None | `{"error": "invalid_request"}` | Slug fails `^[a-z0-9-]{1,63}$`. |
 | `401` | `Bearer` | `{"error": "invalid_request"}` | No `Authorization` header. |
 | `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; or no user row for `sub`. |
-| `403` | `Bearer error="insufficient_scope", scope="openid"` | `{"error": "insufficient_scope"}` | Token `scope` does not contain `openid`. |
+| `403` | `Bearer error="insufficient_scope", scope="1"` | `{"error": "insufficient_scope"}` | The token lacks a recognized scope mask with the `openid` bit set. |
 | `500` | None | `{"error": "server_error"}` | Unexpected exception, for example a database error or a bad `JWT_PRIVATE_JWK`. |
 
 Every response, including errors, has `Cache-Control: no-store` and `Pragma: no-cache`.
@@ -56,7 +56,7 @@ curl -i http://localhost:5173/t/acme/api/v1/oidc/userinfo \
   -H 'Authorization: Bearer <access token>'
 ```
 
-Example response body for a token with scope `openid profile email`:
+Example response for a token with mask `15`, which grants all three scopes.
 
 ```json
 {"sub":"<user id>","preferred_username":"alice","email":"alice@example.com","email_verified":true}
