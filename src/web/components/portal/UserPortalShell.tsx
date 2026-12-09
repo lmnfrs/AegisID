@@ -60,6 +60,8 @@ export default function UserPortalShell() {
               </span>
               <FontAwesomeIcon icon={ICONS.chevronDown} aria-hidden="true" />
             </summary>
+            {/* TODO: Load the tenants this user can access from the server. */}
+            {/* TODO: Navigate to the selected tenant's dashboard so its session is checked. */}
             <ul className="portal-tenant__list" aria-label="Tenants">
               <li className="portal-tenant__item">
                 <span>
