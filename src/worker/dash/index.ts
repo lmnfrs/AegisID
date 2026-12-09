@@ -2,6 +2,7 @@
 // src/worker/index.ts. requireSession validates the slug, checks the session cookie and sets
 // c.var.session; see ../lib/session.ts.
 import { Hono } from "hono";
+import { listActivityEvents } from "../lib/activity-events";
 import { requireSession } from "../lib/session";
 import { email } from "./email";
 import { me } from "./me";
@@ -12,6 +13,7 @@ import { totpEnroll } from "./totp-enroll";
 
 export const dash = new Hono<{ Bindings: Env }>();
 dash.use("*", requireSession);
+dash.get("/activity", (c) => listActivityEvents(c, "user"));
 dash.route("/", me);
 dash.route("/", passkeys);
 dash.route("/stepup", stepup);

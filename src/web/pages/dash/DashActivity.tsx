@@ -1,150 +1,101 @@
-import { useMemo, useState } from 'react';
-import { usePortal } from '../../context/mock/PortalContext';
-import type { ActivityItem } from '../../context/mock/PortalContext';
+import { useState } from 'react';
+import AdminPagination from '../../components/admin/AdminPagination';
+import { useSessionMe } from '../../context/sessionMe';
+import { useActivityEvents } from '../../hooks/useActivityEvents';
+import type { ActivityEvent } from '../../hooks/useActivityEvents';
 
-type CategoryFilter = 'ALL' | ActivityItem['category'];
-type StatusFilter = 'ALL' | ActivityItem['status'];
-type SortOrder = 'newest' | 'oldest';
+type KindFilter = '' | 'sign_in' | 'oidc_authorized';
+type StatusFilter = '' | 'success' | 'failed';
 
-function toSortableKey(item: ActivityItem): string {
-  const timePart = item.timestamp.split(' ')[0] ?? '00:00';
-  return `${item.isoDate}T${timePart}`;
+function eventTitle(event: ActivityEvent): string {
+  if (event.kind === 'sign_in') return 'Signed in';
+  return `Authorized ${event.serviceName || event.serviceId || 'service'}`;
 }
 
 export default function DashActivity() {
-  const { currentTenant } = usePortal();
+  const { tenantName } = useSessionMe();
+  const [date, setDate] = useState('');
+  const [kind, setKind] = useState<KindFilter>('');
+  const [status, setStatus] = useState<StatusFilter>('');
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort });
+  if (date) params.set('date', date);
+  if (kind) params.set('kind', kind);
+  if (status) params.set('status', status);
+  const { data, loading, error, retry } = useActivityEvents('/api/v1/dash/activity', params);
 
-  const [dateFilter, setDateFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
-
-  const hasActiveFilters = Boolean(dateFilter) || categoryFilter !== 'ALL' || statusFilter !== 'ALL';
-
-  const filteredActivities = useMemo(() => {
-    const matched = currentTenant.activities.filter((item) => {
-      if (dateFilter && item.isoDate !== dateFilter) return false;
-      if (categoryFilter !== 'ALL' && item.category !== categoryFilter) return false;
-      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
-      return true;
-    });
-
-    return [...matched].sort((a, b) => {
-      const keyA = toSortableKey(a);
-      const keyB = toSortableKey(b);
-      return sortOrder === 'newest' ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB);
-    });
-  }, [currentTenant.activities, dateFilter, categoryFilter, statusFilter, sortOrder]);
-
-  const handleResetFilters = () => {
-    setDateFilter('');
-    setCategoryFilter('ALL');
-    setStatusFilter('ALL');
-  };
+  function resetFilters() {
+    setDate('');
+    setKind('');
+    setStatus('');
+    setPage(1);
+  }
 
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Activity Log</h1>
-        <p>Review recent sign-ins and security events for your account in {currentTenant.name}.</p>
+        <p>Review recent sign-ins and security events for your account in {tenantName}.</p>
       </div>
-
       <div className="activity-toolbar">
         <div className="activity-filters">
           <label className="filter-control">
-            <input
-              type="date"
-              aria-label="Filter by date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-            />
+            <input type="date" aria-label="Filter by date (UTC)" value={date} onChange={(e) => { setDate(e.target.value); setPage(1); }} />
           </label>
-
           <label className="filter-control">
             <span style={{ color: 'var(--fg-muted)' }}>Activity:</span>
-            <select
-              aria-label="Filter by activity type"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-            >
-              <option value="ALL">All</option>
-              <option value="SIGN_IN">Sign in</option>
-              <option value="PASSKEY">Passkey</option>
-              <option value="TOTP">TOTP</option>
+            <select aria-label="Filter by activity type" value={kind} onChange={(e) => { setKind(e.target.value as KindFilter); setPage(1); }}>
+              <option value="">All</option>
+              <option value="sign_in">Sign in</option>
+              <option value="oidc_authorized">Service authorization</option>
             </select>
           </label>
-
           <label className="filter-control">
             <span style={{ color: 'var(--fg-muted)' }}>Status:</span>
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            >
-              <option value="ALL">All</option>
-              <option value="SUCCESS">Success</option>
-              <option value="FAIL">Fail</option>
+            <select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }}>
+              <option value="">All</option>
+              <option value="success">Success</option>
+              <option value="failed">Failed</option>
             </select>
           </label>
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              className="link-btn"
-              style={{ fontSize: '13px', marginLeft: '4px' }}
-              onClick={handleResetFilters}
-            >
-              Clear filters
-            </button>
-          )}
+          {(date || kind || status) && <button type="button" className="link-btn" onClick={resetFilters}>Clear filters</button>}
         </div>
-
         <div className="row" style={{ gap: 'var(--space-2)', fontSize: '13px' }}>
           <span style={{ color: 'var(--fg-muted)' }}>Sort by</span>
           <label className="filter-control">
-            <select
-              aria-label="Sort activities by date"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-            >
+            <select aria-label="Sort activities by date" value={sort} onChange={(e) => { setSort(e.target.value as 'newest' | 'oldest'); setPage(1); }}>
               <option value="newest">Date (Newest)</option>
               <option value="oldest">Date (Oldest)</option>
             </select>
           </label>
         </div>
       </div>
-
       <div className="stack" style={{ gap: 'var(--space-3)' }}>
-        {filteredActivities.map((item) => (
-          <div key={item.id} className="activity-card">
-            <div>
-              <div className="activity-card__title">{item.title}</div>
-              <div className="activity-card__sub">
-                {item.device} &bull; {item.location}
+        {data?.events.map((event) => {
+          const details = [event.passkeyName, event.authenticatorAttachment === 'platform' ? 'Built-in authenticator' : event.authenticatorAttachment === 'cross-platform' ? 'External authenticator' : null, event.country].filter(Boolean);
+          const timestamp = new Date(event.createdAt);
+          return (
+            <div key={event.id} className="activity-card">
+              <div>
+                <div className="activity-card__title">{eventTitle(event)}</div>
+                {details.length > 0 && <div className="activity-card__sub">{details.join(' · ')}</div>}
+              </div>
+              <div className="activity-card__right">
+                <span className="activity-card__time">{Number.isFinite(timestamp.getTime()) ? timestamp.toLocaleString() : 'Date unavailable'}</span>
+                <span className="activity-card__status activity-card__status--success">Success</span>
               </div>
             </div>
-
-            <div className="activity-card__right">
-              <span className="activity-card__time">{item.timestamp}</span>
-              <span
-                className={`activity-card__status ${
-                  item.status === 'SUCCESS'
-                    ? 'activity-card__status--success'
-                    : 'activity-card__status--fail'
-                }`}
-              >
-                {item.status === 'SUCCESS' ? 'Success' : 'Fail'}
-              </span>
-            </div>
-          </div>
-        ))}
-
-        {filteredActivities.length === 0 && (
+          );
+        })}
+        {(loading || error || data?.events.length === 0) && (
           <div className="card" style={{ textAlign: 'center', color: 'var(--fg-muted)', marginBottom: 0 }}>
-            No matching activity records found for the selected filters.
+            {loading ? <span role="status">Loading activity…</span> : error ? <span role="alert">Could not load activity. <button type="button" className="link-btn" onClick={retry}>Retry</button></span> : 'No matching activity records found.'}
           </div>
         )}
       </div>
+      {data && <AdminPagination windowPages totalItems={data.total} page={data.page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />}
     </div>
   );
 }

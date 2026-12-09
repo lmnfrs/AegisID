@@ -100,6 +100,13 @@ authorize.get("/authorize", async (c) => {
       c.env.DB.prepare(
         "UPDATE sessions SET last_client_id = ? WHERE id_hash = ? AND tenant_id = ? AND user_id = ?",
       ).bind(clientId, session.idHash, tenantId, session.userId),
+      c.env.DB.prepare(
+        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
+          "created_at, service_id, service_name, sign_in_id) " +
+          "SELECT ?, s.tenant_id, s.user_id, ?, s.user_id, 'oidc_authorized', ?, client.client_uuid, client.name, s.sign_in_event_id " +
+          "FROM sessions s JOIN oidc_clients client ON client.tenant_id = s.tenant_id AND client.client_uuid = ? " +
+          "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.user_id = ?",
+      ).bind(crypto.randomUUID(), session.username, now, client.clientUuid, session.idHash, tenantId, session.userId),
       c.env.DB
         .prepare(
           "INSERT INTO auth_codes (code_hash, tenant_id, client_id, user_id, redirect_uri, " +

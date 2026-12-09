@@ -9,6 +9,7 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../logi
 | Method | Path | Access | Middleware, in order | Purpose |
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/dash/me` | Session cookie | `requireSession` | Read the signed-in user's profile |
+| GET | `/t/:slug/api/v1/dash/activity` | Session cookie | `requireSession` | List the user's recorded activity |
 | GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
 | DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one). Needs step-up. |
@@ -112,7 +113,7 @@ Returns the signed-in user's profile. It never returns secrets.
 
 Operators can set `users.full_name`, `tenants.description`, `tenants.status`, and `credentials.nickname` in D1 when provisioning or updating records. Scope user and passkey updates by tenant and record ID. The migration leaves these fields unset for existing records. Tenant status is profile metadata.
 
-Successful passkey sign-in records the credential and available country and attachment metadata with the session. The service shows the most recently authorized OIDC client for that session when available. Older sessions may contain only the sign-in time.
+Last Session reads the latest durable sign-in record, including its passkey nickname snapshot and available country and attachment metadata. It shows the most recently authorized OIDC app linked to that sign-in, or AegisID for a direct sign-in. Accounts with no durable history use their newest retained session until their next sign-in.
 
 The role is read from the database on each request, not from the session. A promotion or demotion takes effect on the next request. The user does not need to sign in again. The UI uses this field to decide whether to show admin pages. The server enforces admin access on the admin routes, not this field (see [admin.md](../admin/README.md)).
 
@@ -130,6 +131,21 @@ curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
 ```
 
 ---
+
+## Activity Log
+
+`GET /t/:slug/api/v1/dash/activity` returns persistent sign-in and OIDC authorization events for the user and tenant in the validated session. History starts when migration `0012` and the updated Worker are in use. Signing out or expiring a session leaves its events intact.
+
+| Query | Behavior |
+| --- | --- |
+| `page` | Positive integer. Defaults to `1` and clamps to the last matching page, or `1` when empty. |
+| `pageSize` | `1`–`100`. Defaults to `10`. |
+| `date` | Optional `YYYY-MM-DD` calendar date in UTC. |
+| `sort` | `newest` (default) or `oldest`. Event ID breaks timestamp ties. |
+| `kind` | Optional event type, such as `sign_in` or `oidc_authorized`. |
+| `status` | Optional `success` or `failed`. The current log records successful events. |
+
+The `200` response contains `{ ok: true, events, total, page, pageSize }`. Each event has `id`, `kind`, `createdAt` (Unix milliseconds), and nullable `country`, `passkeyName`, `authenticatorAttachment`, `serviceId` (app UUID), and `serviceName`. Invalid queries return `400`. Responses use `Cache-Control: no-store`.
 
 ## Passkey routes
 

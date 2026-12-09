@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { listActivityEvents } from "../lib/activity-events";
 import { requireAdmin, requireSession } from "../lib/session";
 import { users } from "./users";
 import { services } from "./services";
@@ -13,5 +14,6 @@ admin.use("*", requireSession, requireAdmin);
 admin.get("/ping", (c) =>
   c.json({ ok: true, role: c.get("session").role }, 200, { "Cache-Control": "no-store", Pragma: "no-cache" }),
 );
+admin.get("/audit", (c) => listActivityEvents(c, "admin"));
 admin.route("/", users);
 admin.route("/", services);

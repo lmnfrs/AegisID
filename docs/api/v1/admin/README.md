@@ -10,6 +10,7 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/admin/ping` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Placeholder that proves the admin guard |
 | GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
+| GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
 
@@ -170,6 +171,12 @@ curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=a
 
 ---
 
+## Audit Log
+
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, and OIDC app registrations. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
+
+The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
+
 ## OIDC apps
 
 `GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), and `date` (`YYYY-MM-DD`, UTC). Results are newest first, with ties ordered by client ID.
@@ -211,6 +218,5 @@ After the update, the user's next request to an admin route succeeds without a n
 
 - Admin user creation, disabling, and role changes. User listing is implemented above.
 - OIDC app updates and deletion.
-- Audit log routes.
 - Recovery-request routes.
 - A role-change API. Roles are changed with SQL, as shown above.

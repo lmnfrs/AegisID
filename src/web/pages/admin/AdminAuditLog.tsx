@@ -1,153 +1,113 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/mock/PortalContext';
-import { useAdmin } from '../../context/mock/AdminContext';
-import type { AuditLogEntry } from '../../context/mock/AdminContext';
+import { useSessionMe } from '../../context/sessionMe';
+import { AUDIT_ACTION_LABELS, useActivityEvents } from '../../hooks/useActivityEvents';
+import type { ActivityEvent } from '../../hooks/useActivityEvents';
 import AdminPagination from '../../components/admin/AdminPagination';
 import EventDetailDrawer from '../../components/admin/EventDetailDrawer';
 import { ICONS } from '../../lib/icons';
 
-type AuditStatusFilter = 'ALL' | AuditLogEntry['status'];
-
 function escapeCsvCell(value: string): string {
-  // Chống CSV Formula Injection khi mở bằng Excel
-  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  // Spreadsheet applications may ignore leading whitespace and controls before a formula.
+  const safe = /^[\s\p{Cc}]/u.test(value) || /^[=+\-@]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-function downloadAuditCsv(entries: AuditLogEntry[], tenantSlug: string) {
-  const headers = ['No', 'Action', 'Status', 'Actor', 'Actor ID', 'Target', 'Time', 'IP', 'User-Agent', 'Detail'];
-  const rows = entries.map((e) =>
-    [e.no, e.action, e.status, e.actor, e.actorId, e.target, e.time, e.ip, e.userAgent, e.detail]
-      .map(escapeCsvCell)
-      .join(',')
-  );
-  const csvContent = [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
+function downloadAuditCsv(entries: ActivityEvent[], tenantSlug: string) {
+  const headers = [
+    'ID', 'Action', 'Status', 'Actor', 'Actor ID', 'Subject ID', 'Time (UTC)',
+    'Service', 'Country', 'Passkey', 'Authenticator', 'IP', 'User-Agent',
+  ];
+  const rows = entries.map((entry) => [
+    entry.id,
+    AUDIT_ACTION_LABELS[entry.kind],
+    'Success',
+    entry.actorName ?? '',
+    entry.actorUserId ?? '',
+    entry.subjectUserId ?? '',
+    new Date(entry.createdAt).toISOString(),
+    entry.serviceName ?? entry.serviceId ?? '',
+    entry.country ?? '',
+    entry.passkeyName ?? '',
+    entry.authenticatorAttachment ?? '',
+    'Unavailable',
+    'Unavailable',
+  ].map(escapeCsvCell).join(','));
+  const content = [headers.join(','), ...rows].join('\n');
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = `aegisid-audit-${tenantSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
   URL.revokeObjectURL(url);
 }
 
 export default function AdminAuditLog() {
-  const { currentTenant } = usePortal();
-  const { auditLogs } = useAdmin();
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>('ALL');
-  const [actionFilter, setActionFilter] = useState<string>('ALL');
-  const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
+  const { tenantName, tenantSlug } = useSessionMe();
+  const [search, setSearch] = useState('');
+  const [date, setDate] = useState('');
+  const [status, setStatus] = useState('');
+  const [kind, setKind] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [advanced, setAdvanced] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  const [selectedNos, setSelectedNos] = useState<string[]>([]);
-  const [activeEntryNo, setActiveEntryNo] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ActivityEvent[]>([]);
+  const [active, setActive] = useState<ActivityEvent | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Reset trạng thái khi đổi Tenant
-  useEffect(() => {
-    setSelectedNos([]);
-    setActiveEntryNo(null);
-    setActionFilter('ALL');
-    setPage(1);
-  }, [currentTenant.id]);
+  const params = useMemo(() => {
+    const result = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort });
+    if (search.trim()) result.set('q', search.trim());
+    if (date) result.set('date', date);
+    if (status) result.set('status', status);
+    if (kind) result.set('kind', kind);
+    return result;
+  }, [page, pageSize, sort, search, date, status, kind]);
+  const { data, loading, error, retry } = useActivityEvents('/api/v1/admin/audit', params);
+  const events = data?.events ?? [];
+  const allSelected = events.length > 0 && events.every((event) => selected.some((item) => item.id === event.id));
 
-  // Tự gom danh sách Action hiện có để lọc
-  const availableActions = useMemo(
-    () => Array.from(new Set(auditLogs.map((log) => log.action))).sort(),
-    [auditLogs]
-  );
-
-  const filteredLogs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return auditLogs.filter((log) => {
-      if (
-        q &&
-        !log.no.toLowerCase().includes(q) &&
-        !log.action.toLowerCase().includes(q) &&
-        !log.actor.toLowerCase().includes(q) &&
-        !log.target.toLowerCase().includes(q) &&
-        !log.ip.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      if (dateFilter && log.isoDate !== dateFilter) return false;
-      if (statusFilter !== 'ALL' && log.status !== statusFilter) return false;
-      if (actionFilter !== 'ALL' && log.action !== actionFilter) return false;
-      return true;
+  const togglePage = () => {
+    setSelected((previous) => {
+      const otherPages = previous.filter((item) => !events.some((event) => event.id === item.id));
+      return allSelected ? otherPages : [...otherPages, ...events];
     });
-  }, [auditLogs, searchQuery, dateFilter, statusFilter, actionFilter]);
-
-  const paginatedLogs = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filteredLogs.slice(start, start + pageSize);
-  }, [filteredLogs, page, pageSize]);
-
-  const activeEntry = useMemo(
-    () => auditLogs.find((log) => log.no === activeEntryNo) ?? null,
-    [auditLogs, activeEntryNo]
-  );
-
-  const selectedEntries = useMemo(() => {
-    const noSet = new Set(selectedNos);
-    return auditLogs.filter((log) => noSet.has(log.no));
-  }, [auditLogs, selectedNos]);
-
-  const allOnPageSelected =
-    paginatedLogs.length > 0 && paginatedLogs.every((log) => selectedNos.includes(log.no));
-
-  const toggleSelectAllOnPage = () => {
-    if (allOnPageSelected) {
-      const pageNos = new Set(paginatedLogs.map((log) => log.no));
-      setSelectedNos((prev) => prev.filter((no) => !pageNos.has(no)));
-    } else {
-      const merged = new Set([...selectedNos, ...paginatedLogs.map((log) => log.no)]);
-      setSelectedNos(Array.from(merged));
-    }
   };
 
-  const toggleSelectRow = (eventNo: string) => {
-    setSelectedNos((prev) =>
-      prev.includes(eventNo) ? prev.filter((no) => no !== eventNo) : [...prev, eventNo]
-    );
+  const toggleRow = (event: ActivityEvent) => {
+    setSelected((previous) => previous.some((item) => item.id === event.id)
+      ? previous.filter((item) => item.id !== event.id)
+      : [...previous, event]);
   };
 
-  const handleResetFilters = () => {
-    setSearchQuery('');
-    setDateFilter('');
-    setStatusFilter('ALL');
-    setActionFilter('ALL');
+  const resetFilters = () => {
+    setSearch('');
+    setDate('');
+    setStatus('');
+    setKind('');
+    setSort('newest');
     setPage(1);
   };
 
-  const handleExportSelected = () => {
-    if (selectedEntries.length === 0) return;
-    downloadAuditCsv(selectedEntries, currentTenant.slug);
-    setNotice(`Exported ${selectedEntries.length} audit log event(s) to CSV.`);
+  const exportSelected = () => {
+    downloadAuditCsv(selected, tenantSlug);
+    setNotice(`Exported ${selected.length} audit log event(s) to CSV.`);
   };
 
   return (
     <div className="stack">
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Audit Log</h1>
-        <p>Immutable security and administrative event trail scoped to {currentTenant.name}.</p>
+        <p>Security and administrative events scoped to {tenantName}.</p>
       </div>
 
       {notice && (
         <div className="alert alert--success" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="row" style={{ gap: 'var(--space-2)', fontSize: '13px' }}>
-            <FontAwesomeIcon icon={ICONS.check} />
-            <span>{notice}</span>
-          </div>
-          <button type="button" className="btn" style={{ minHeight: '30px' }} onClick={() => setNotice(null)}>
-            Dismiss
-          </button>
+          <span>{notice}</span>
+          <button type="button" className="btn" onClick={() => setNotice(null)}>Dismiss</button>
         </div>
       )}
 
@@ -158,110 +118,83 @@ export default function AdminAuditLog() {
             type="text"
             className="input"
             aria-label="Search audit logs"
-            placeholder="Search by No, action, actor, target, or IP"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
+            placeholder="Search events"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
         </div>
-
         <label className="filter-control">
           <input
             type="date"
-            aria-label="Filter by event date"
-            value={dateFilter}
-            onChange={(e) => {
-              setDateFilter(e.target.value);
-              setPage(1);
-            }}
+            aria-label="Filter by event date (UTC)"
+            value={date}
+            onChange={(e) => { setDate(e.target.value); setPage(1); }}
           />
         </label>
-
         <label className="filter-control">
           <select
             aria-label="Filter by event status"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as AuditStatusFilter);
-              setPage(1);
-            }}
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
           >
-            <option value="ALL">Status: All</option>
-            <option value="SUCCESS">Success</option>
-            <option value="FAILED">Failed</option>
+            <option value="">Status: All</option>
+            <option value="success">Success</option>
+            <option value="failed">Failed</option>
           </select>
         </label>
-
-        <button
-          type="button"
-          className="btn btn--primary"
-          aria-expanded={showAdvancedFilter}
-          onClick={() => setShowAdvancedFilter((prev) => !prev)}
-        >
+        <button type="button" className="btn btn--primary" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
           <FontAwesomeIcon icon={ICONS.filter} />
           <span>Filter</span>
         </button>
       </div>
 
-      {showAdvancedFilter && (
+      {advanced && (
         <div className="admin-subfilter">
           <div className="row" style={{ gap: 'var(--space-3)' }}>
             <span style={{ fontSize: '13px', fontWeight: 600 }}>Action Type:</span>
             <label className="filter-control">
               <select
                 aria-label="Filter by action type"
-                value={actionFilter}
-                onChange={(e) => {
-                  setActionFilter(e.target.value);
-                  setPage(1);
-                }}
+                value={kind}
+                onChange={(e) => { setKind(e.target.value); setPage(1); }}
               >
-                <option value="ALL">All actions</option>
-                {availableActions.map((action) => (
-                  <option key={action} value={action}>
-                    {action}
-                  </option>
-                ))}
+                <option value="">All actions</option>
+                <option value="sign_in">Sign in</option>
+                <option value="oidc_authorized">OIDC authorized</option>
+                <option value="oidc_client_registered">OIDC client registered</option>
+              </select>
+            </label>
+            <label className="filter-control">
+              <select
+                aria-label="Sort events"
+                value={sort}
+                onChange={(e) => { setSort(e.target.value); setPage(1); }}
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
               </select>
             </label>
           </div>
-
-          <button type="button" className="link-btn" style={{ fontSize: '13px' }} onClick={handleResetFilters}>
-            Reset all filters
-          </button>
+          <button type="button" className="link-btn" onClick={resetFilters}>Reset all filters</button>
         </div>
       )}
 
-      {selectedNos.length > 0 && (
+      {selected.length > 0 && (
         <div className="admin-bulk-bar" role="region" aria-label="Audit log export actions">
-          <div className="admin-bulk-bar__info">
-            <span>
-              Selected <b>{selectedNos.length}</b> event(s)
-            </span>
-          </div>
-
+          <div className="admin-bulk-bar__info">Selected <b>{selected.length}</b> event(s)</div>
           <div className="admin-bulk-bar__actions">
-            <button
-              type="button"
-              className="btn btn--primary"
-              style={{ minHeight: '34px', fontSize: '13px' }}
-              onClick={handleExportSelected}
-            >
+            <button type="button" className="btn btn--primary" onClick={exportSelected}>
               <FontAwesomeIcon icon={ICONS.activity} />
-              <span>Export CSV ({selectedNos.length})</span>
+              <span>Export CSV ({selected.length})</span>
             </button>
-
-            <button
-              type="button"
-              className="btn"
-              style={{ minHeight: '34px', fontSize: '13px' }}
-              onClick={() => setSelectedNos([])}
-            >
-              Clear
-            </button>
+            <button type="button" className="btn" onClick={() => setSelected([])}>Clear</button>
           </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="alert" role="alert">
+          Could not load audit events. <button type="button" className="link-btn" onClick={retry}>Retry</button>
         </div>
       )}
 
@@ -270,14 +203,9 @@ export default function AdminAuditLog() {
           <thead>
             <tr>
               <th style={{ width: '44px' }}>
-                <input
-                  type="checkbox"
-                  aria-label="Select all audit events on this page"
-                  checked={allOnPageSelected}
-                  onChange={toggleSelectAllOnPage}
-                />
+                <input type="checkbox" aria-label="Select all audit events on this page" checked={allSelected} onChange={togglePage} />
               </th>
-              <th>No</th>
+              <th>Event ID</th>
               <th>Action</th>
               <th>Status</th>
               <th>Actor</th>
@@ -286,49 +214,35 @@ export default function AdminAuditLog() {
             </tr>
           </thead>
           <tbody>
-            {paginatedLogs.map((log) => (
-              <tr key={`${log.no}-${log.time}`}>
+            {events.map((event) => (
+              <tr key={event.id}>
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Select event ${log.no}`}
-                    checked={selectedNos.includes(log.no)}
-                    onChange={() => toggleSelectRow(log.no)}
+                    aria-label={`Select event ${event.id}`}
+                    checked={selected.some((item) => item.id === event.id)}
+                    onChange={() => toggleRow(event)}
                   />
                 </td>
-                <td style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{log.no}</td>
-                <td style={{ fontWeight: 500 }}>{log.action}</td>
-                <td>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color: log.status === 'SUCCESS' ? 'var(--success)' : 'var(--danger)',
-                    }}
-                  >
-                    {log.status === 'SUCCESS' ? 'Success' : 'Failed'}
-                  </span>
-                </td>
-                <td>{log.actor}</td>
+                <td style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{event.id}</td>
+                <td style={{ fontWeight: 500 }}>{AUDIT_ACTION_LABELS[event.kind]}</td>
+                <td><span style={{ color: 'var(--success)', fontWeight: 600 }}>Success</span></td>
+                <td>{event.actorName ?? 'Unavailable'}</td>
                 <td style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--fg-muted)' }}>
-                  {log.time}
+                  {new Date(event.createdAt).toLocaleString()}
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    className="admin-action-link"
-                    onClick={() => setActiveEntryNo(log.no)}
-                  >
+                  <button type="button" className="admin-action-link" onClick={() => setActive(event)}>
                     <span>More info</span>
                     <FontAwesomeIcon icon={ICONS.arrowRight} />
                   </button>
                 </td>
               </tr>
             ))}
-
-            {paginatedLogs.length === 0 && (
+            {events.length === 0 && (
               <tr>
                 <td colSpan={7} style={{ textAlign: 'center', color: 'var(--fg-muted)', padding: 'var(--space-6)' }}>
-                  No audit log events match your current search or filter criteria.
+                  {loading ? 'Loading audit events…' : error ? 'Audit events unavailable.' : 'No audit events match your filters.'}
                 </td>
               </tr>
             )}
@@ -337,19 +251,14 @@ export default function AdminAuditLog() {
       </div>
 
       <AdminPagination
-        totalItems={filteredLogs.length}
-        page={page}
+        windowPages
+        totalItems={data?.total ?? 0}
+        page={data?.page ?? page}
         pageSize={pageSize}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
       />
-
-      <EventDetailDrawer
-        entry={activeEntry}
-        tenantName={currentTenant.name}
-        tenantSlug={currentTenant.slug}
-        onClose={() => setActiveEntryNo(null)}
-      />
+      <EventDetailDrawer entry={active} tenantName={tenantName} tenantSlug={tenantSlug} onClose={() => setActive(null)} />
     </div>
   );
 }

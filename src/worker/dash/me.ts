@@ -3,6 +3,14 @@ import { errorMessage } from "../lib/webauthn-db";
 
 export const me = new Hono<{ Bindings: Env }>();
 
+type LastSessionRow = {
+  created_at: number;
+  country: string | null;
+  authenticator_attachment: "platform" | "cross-platform" | null;
+  passkey_name: string | null;
+  service_name: string | null;
+};
+
 // The signed-in user's own profile. Session cookie only; never returns secrets.
 me.get("/me", async (c) => {
   const { tenantId, userId } = c.get("session");
@@ -30,23 +38,21 @@ me.get("/me", async (c) => {
         role: string;
       }>();
     if (!user) return c.json({ ok: false, error: "Unauthorized" }, 401, { "Cache-Control": "no-store" });
-    // TODO: Persist successful sign-ins in tenant-scoped history that survives logout and session expiry.
-    // Read Last Session from that history once it exists.
-    const lastSession = await c.env.DB.prepare(
-      "SELECT s.created_at, s.country, s.authenticator_attachment, s.credential_id IS NOT NULL AS has_credential, s.last_client_id IS NOT NULL AS has_client, " +
-        "c.nickname AS passkey_name, client.name AS service_name " +
+    const history = await c.env.DB.prepare(
+      "SELECT e.created_at, e.country, e.authenticator_attachment, e.passkey_name, " +
+        "COALESCE((SELECT a.service_name FROM activity_events a WHERE a.tenant_id = e.tenant_id " +
+        "AND a.actor_user_id = e.actor_user_id AND a.kind = 'oidc_authorized' AND a.sign_in_id = e.id " +
+        "ORDER BY a.created_at DESC, a.id DESC LIMIT 1), 'AegisID') AS service_name " +
+        "FROM activity_events e WHERE e.tenant_id = ? AND e.subject_user_id = ? AND e.kind = 'sign_in' " +
+        "ORDER BY e.created_at DESC, e.id DESC LIMIT 1",
+    ).bind(tenantId, userId).first<LastSessionRow>();
+    const lastSession = history ?? await c.env.DB.prepare(
+      "SELECT s.created_at, s.country, s.authenticator_attachment, c.nickname AS passkey_name, " +
+        "COALESCE(client.name, CASE WHEN s.credential_id IS NOT NULL AND s.last_client_id IS NULL THEN 'AegisID' END) AS service_name " +
         "FROM sessions s LEFT JOIN credentials c ON c.tenant_id = s.tenant_id AND c.user_id = s.user_id AND c.id = s.credential_id " +
         "LEFT JOIN oidc_clients client ON client.tenant_id = s.tenant_id AND client.client_id = s.last_client_id " +
         "WHERE s.tenant_id = ? AND s.user_id = ? ORDER BY s.created_at DESC, s.id_hash DESC LIMIT 1",
-    ).bind(tenantId, userId).first<{
-      created_at: number;
-      country: string | null;
-      authenticator_attachment: "platform" | "cross-platform" | null;
-      has_credential: number;
-      has_client: number;
-      passkey_name: string | null;
-      service_name: string | null;
-    }>();
+    ).bind(tenantId, userId).first<LastSessionRow>();
     return c.json(
       {
         ok: true,
@@ -62,7 +68,7 @@ me.get("/me", async (c) => {
         tenantStatus: user.tenant_status,
         lastSession: lastSession ? {
           createdAt: lastSession.created_at,
-          serviceName: lastSession.service_name ?? (lastSession.has_credential && !lastSession.has_client ? "AegisID" : null),
+          serviceName: lastSession.service_name,
           country: lastSession.country,
           passkeyName: lastSession.passkey_name,
           authenticatorAttachment: lastSession.authenticator_attachment,

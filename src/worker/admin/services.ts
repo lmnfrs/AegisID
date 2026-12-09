@@ -58,7 +58,7 @@ services.post("/services", bodyLimit({
 
   const createdAt = Date.now();
   const clientUuid = crypto.randomUUID();
-  const { tenantId } = c.get("session");
+  const { tenantId, userId, username } = c.get("session");
   try {
     const [result] = await c.env.DB.batch([
       c.env.DB.prepare(
@@ -69,6 +69,10 @@ services.post("/services", bodyLimit({
         "INSERT INTO oidc_client_scopes (tenant_id, client_uuid, scope_id, scope_slot, enabled) " +
         "SELECT ?, ?, value, CAST(key AS INTEGER), 1 FROM json_each(?) WHERE changes() = 1",
       ).bind(tenantId, clientUuid, JSON.stringify(orderedScopeIds)),
+      c.env.DB.prepare(
+        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name) " +
+        "SELECT ?, ?, ?, ?, 'oidc_client_registered', ?, ?, ? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(), tenantId, userId, username, createdAt, clientUuid, name),
     ]);
     if (result.meta.changes === 0) {
       return c.json({ ok: false, error: "Client ID already exists" }, 409, NO_STORE);

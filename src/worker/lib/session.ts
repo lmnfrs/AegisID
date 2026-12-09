@@ -46,17 +46,25 @@ export async function createSession(
   const token = randomToken();
   const idHash = await sha256(token);
   const now = Date.now();
+  const signInId = crypto.randomUUID();
   const countryValue = c.req.raw.cf?.country;
   const country = typeof countryValue === "string" && /^[A-Z]{2}$/.test(countryValue)
     ? countryValue : null;
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
+    c.env.DB.prepare(
+      "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
+        "created_at, country, passkey_name, authenticator_attachment) " +
+        "SELECT ?, u.tenant_id, u.id, u.username, u.id, 'sign_in', ?, ?, c.nickname, ? " +
+        "FROM users u LEFT JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id AND c.id = ? " +
+        "WHERE u.tenant_id = ? AND u.id = ?",
+    ).bind(signInId, now, country, attachment, credentialId, tenantId, userId),
     c.env.DB
       .prepare(
         "INSERT INTO sessions (id_hash, tenant_id, user_id, created_at, expires_at, " +
-          "credential_id, country, authenticator_attachment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          "credential_id, country, authenticator_attachment, sign_in_event_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(idHash, tenantId, userId, now, now + SESSION_TTL_MS, credentialId, country, attachment),
+      .bind(idHash, tenantId, userId, now, now + SESSION_TTL_MS, credentialId, country, attachment, signInId),
   ]);
 
   setCookie(c, sessionCookieName(c.req.url), token, {
