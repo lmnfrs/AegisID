@@ -19,6 +19,17 @@ interface CreateServiceModalProps {
 
 const CLIENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 
+function clientIdFromName(name: string): string {
+  return name.normalize('NFKD')
+    .replace(/\p{Mark}/gu, '')
+    .replace(/['’]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-/, '')
+    .slice(0, 64)
+    .replace(/-$/, '');
+}
+
 function isValidHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -34,12 +45,13 @@ export default function CreateServiceModal({
   onCreate,
 }: CreateServiceModalProps) {
   const [name, setName] = useState('');
-  const [clientId, setClientId] = useState('');
+  const [manualClientId, setManualClientId] = useState<string | null>(null);
   const [uriInput, setUriInput] = useState('');
   const [redirectUri, setRedirectUri] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
+  const clientId = manualClientId ?? clientIdFromName(name);
 
   const handleClose = () => {
     if (!submitting.current) onClose();
@@ -67,7 +79,11 @@ export default function CreateServiceModal({
       setError('Please enter a service name.');
       return;
     }
-    if (cleanClientId && !CLIENT_ID_PATTERN.test(cleanClientId)) {
+    if (!cleanClientId) {
+      setError('Please enter a client ID.');
+      return;
+    }
+    if (!CLIENT_ID_PATTERN.test(cleanClientId)) {
       setError('Client ID must be 3–64 characters, start with a letter or number, and use only lowercase letters, numbers, periods, underscores, or hyphens.');
       return;
     }
@@ -76,13 +92,11 @@ export default function CreateServiceModal({
       return;
     }
 
-    const id = cleanClientId || crypto.randomUUID();
-    setClientId(id);
     setError(null);
     submitting.current = true;
     setSaving(true);
     try {
-      await onCreate({ name: cleanName, clientId: id, redirectUri: uri });
+      await onCreate({ name: cleanName, clientId: cleanClientId, redirectUri: uri });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not register service.');
     } finally {
@@ -135,23 +149,26 @@ export default function CreateServiceModal({
 
             <div className="field">
               <label htmlFor="service-client-id" className="field__label">
-                Client ID (optional)
+                Client ID
               </label>
               <input
                 id="service-client-id"
                 type="text"
                 className="input"
                 style={{ fontFamily: 'var(--mono)' }}
-                placeholder="e.g. hust-sis-web (leave blank to auto-generate)"
+                placeholder="e.g. schools-math-app"
                 value={clientId}
+                required
+                minLength={3}
                 maxLength={64}
+                onFocus={() => setManualClientId((current) => current ?? clientId)}
                 onChange={(e) => {
-                  setClientId(e.target.value);
+                  setManualClientId(e.target.value);
                   if (error) setError(null);
                 }}
               />
               <span className="field__hint">
-                Matches the <code>aud</code> claim in ID Tokens and <code>VITE_CLIENT_ID</code> in the client app.
+                Fills from the service name until you focus this field. Use this ID in the client app's configuration.
               </span>
             </div>
 
