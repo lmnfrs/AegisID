@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { requireAdmin, requireSession } from "../lib/session";
 import { users } from "./users";
+import { services } from "./services";
 
 // Admin routes. Mounted at /t/:slug/api/v1/admin by src/worker/index.ts. requireSession checks the
 // cookie session and sets c.var.session; requireAdmin then rejects any role other than admin.
@@ -13,3 +14,4 @@ admin.get("/ping", (c) =>
   c.json({ ok: true, role: c.get("session").role }, 200, { "Cache-Control": "no-store", Pragma: "no-cache" }),
 );
 admin.route("/", users);
+admin.route("/", services);

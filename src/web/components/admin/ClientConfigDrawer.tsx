@@ -6,9 +6,9 @@ import { AVAILABLE_OIDC_SCOPES } from './CreateServiceModal';
 import { ICONS } from '../../lib/icons';
 
 interface ClientConfigDrawerProps {
-  service: OidcService | null;
+  service: (Omit<OidcService, 'status'> & { status?: OidcService['status'] }) | null;
   onClose: () => void;
-  onSave: (
+  onSave?: (
     serviceId: string,
     patch: Partial<
       Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>
@@ -32,7 +32,7 @@ export default function ClientConfigDrawer({
 }: ClientConfigDrawerProps) {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
-  const [status, setStatus] = useState<OidcService['status']>('ACTIVE');
+  const [status, setStatus] = useState<OidcService['status'] | undefined>(undefined);
   const [redirectUris, setRedirectUris] = useState<string[]>([]);
   const [uriInput, setUriInput] = useState('');
   const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>([]);
@@ -109,6 +109,7 @@ export default function ClientConfigDrawer({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!onSave) return;
     const cleanName = name.trim();
     const cleanUrl = url.trim();
 
@@ -151,14 +152,15 @@ export default function ClientConfigDrawer({
     }
 
     // TODO: Gọi API PATCH /t/:slug/api/admin/clients/:id khi Backend sẵn sàng
-    onSave(service.id, {
+    const patch: Partial<Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>> = {
       name: cleanName,
       url: cleanUrl,
-      status,
       redirectUris: finalRedirectUris,
       postLogoutRedirectUris: finalLogoutUris,
       scopes,
-    });
+    };
+    if (status) patch.status = status;
+    onSave(service.id, patch);
     onClose();
   };
 
@@ -223,7 +225,12 @@ export default function ClientConfigDrawer({
           </div>
         </div>
         
-        <div className="stack" style={{ gap: 'var(--space-4)' }}>
+        {!onSave && (
+          <div className="field__hint" role="status" style={{ padding: '0 var(--space-4)' }}>
+            Client configuration changes are managed directly in D1 for now.
+          </div>
+        )}
+        <fieldset disabled={!onSave} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="field">
             <label htmlFor="edit-service-name" className="field__label">
               Service Name
@@ -250,6 +257,7 @@ export default function ClientConfigDrawer({
               type="url"
               className="input"
               value={url}
+              placeholder={!url ? 'Unavailable' : undefined}
               onChange={(e) => {
                 setUrl(e.target.value);
                 if (error) setError(null);
@@ -265,9 +273,10 @@ export default function ClientConfigDrawer({
             <select
               id="edit-service-status"
               className="input"
-              value={status}
+              value={status ?? ''}
               onChange={(e) => setStatus(e.target.value as OidcService['status'])}
             >
+              {!status && <option value="">Unavailable</option>}
               <option value="ACTIVE">Active (Accepting OIDC requests)</option>
               <option value="INACTIVE">Inactive (Blocked from sign-in)</option>
             </select>
@@ -397,13 +406,13 @@ export default function ClientConfigDrawer({
               {error}
             </div>
           )}
-        </div>
+        </fieldset>
 
         <div className="drawer__footer">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn--primary">
+          <button type="submit" className="btn btn--primary" disabled={!onSave}>
             <FontAwesomeIcon icon={ICONS.check} />
             <span>Save Changes</span>
           </button>

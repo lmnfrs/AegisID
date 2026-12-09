@@ -69,14 +69,12 @@ export interface BulkSuspendPreview {
 
 interface TenantAdminState {
   users: ManagedUser[];
-  services: OidcService[];
   auditLogs: AuditLogEntry[];
   recoveryRequests: RecoveryRequestItem[];
 }
 
 interface AdminContextValue {
   users: ManagedUser[];
-  services: OidcService[];
   auditLogs: AuditLogEntry[];
   recoveryRequests: RecoveryRequestItem[];
   pendingRecoveryCount: number;
@@ -86,32 +84,11 @@ interface AdminContextValue {
   toggleUserRole: (userId: string) => void;
   toggleUserSuspend: (userId: string) => void;
   suspendUsersBulk: (userIds: string[], reason?: string) => number;
-  addService: (payload: {
-    name: string;
-    clientId?: string;
-    clientType: OidcClientType;
-    url: string;
-    redirectUris: string[];
-    postLogoutRedirectUris: string[];
-    scopes: string[];
-  }) => { service: OidcService; oneTimeSecret: string | null };
-  updateService: (
-    serviceId: string,
-    patch: Partial<
-      Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>
-    >
-  ) => void;
-  setServicesStatusBulk: (
-    serviceIds: string[],
-    nextStatus: OidcService['status'],
-    reason?: string
-  ) => number;
   resolveRecoveryRequest: (requestId: string, decision: 'APPROVED' | 'REJECTED', note?: string) => void;
 }
 
 const EMPTY_ADMIN_STATE: TenantAdminState = {
   users: [],
-  services: [],
   auditLogs: [],
   recoveryRequests: [],
 };
@@ -166,32 +143,6 @@ const INITIAL_ADMIN_DATA: Record<string, TenantAdminState> = {
         createdAt: '2026-10-20',
         status: 'ACTIVE',
         disabled: true,
-      },
-    ],
-    services: [
-      {
-        id: '#23456',
-        clientId: 'hust-sis-web',
-        clientType: 'PUBLIC',
-        name: 'HUST SIS Portal',
-        status: 'ACTIVE',
-        url: 'http://localhost:5174',
-        redirectUris: ['http://localhost:5174/callback'],
-        postLogoutRedirectUris: ['http://localhost:5174/'],
-        scopes: ['openid', 'profile', 'email'],
-        createdAt: '2026-10-01',
-      },
-      {
-        id: '#23457',
-        clientId: 'hust-lms-web',
-        clientType: 'PUBLIC',
-        name: 'HUST LMS Hub',
-        status: 'ACTIVE',
-        url: 'http://localhost:5175',
-        redirectUris: ['http://localhost:5175/callback'],
-        postLogoutRedirectUris: ['http://localhost:5175/'],
-        scopes: ['openid', 'profile', 'email'],
-        createdAt: '2026-10-05',
       },
     ],
     auditLogs: [
@@ -298,32 +249,6 @@ const INITIAL_ADMIN_DATA: Record<string, TenantAdminState> = {
         createdAt: '2026-10-14',
         status: 'ACTIVE',
         disabled: false,
-      },
-    ],
-    services: [
-      {
-        id: '#31001',
-        clientId: 'novacorp-hr-web',
-        clientType: 'PUBLIC',
-        name: 'NovaCorp HR',
-        status: 'ACTIVE',
-        url: 'http://localhost:5176',
-        redirectUris: ['http://localhost:5176/callback'],
-        postLogoutRedirectUris: ['http://localhost:5176/'],
-        scopes: ['openid', 'profile', 'email'],
-        createdAt: '2026-10-10',
-      },
-      {
-        id: '#31002',
-        clientId: 'novacorp-wiki-web',
-        clientType: 'CONFIDENTIAL',
-        name: 'NovaCorp Wiki',
-        status: 'ACTIVE',
-        url: 'http://localhost:5177',
-        redirectUris: ['http://localhost:5177/callback'],
-        postLogoutRedirectUris: ['http://localhost:5177/'],
-        scopes: ['openid', 'profile', 'email'],
-        createdAt: '2026-10-18',
       },
     ],
     auditLogs: [
@@ -586,124 +511,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     return eligibleUsers.length;
   };
 
-  const addService: AdminContextValue['addService'] = ({
-    name,
-    clientId,
-    clientType,
-    url,
-    redirectUris,
-    postLogoutRedirectUris,
-    scopes,
-  }) => {
-    const { isoDate } = formatNow();
-    const numericId = String(Math.floor(25000 + (Date.now() % 70000)));
-    const fallbackSlug = name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-
-    const resolvedClientId =
-      clientId?.trim() || `aegis-${fallbackSlug || 'app'}-${numericId.slice(-3)}`;
-
-    const service: OidcService = {
-      id: `#${numericId}`,
-      clientId: resolvedClientId,
-      clientType,
-      name: name.trim(),
-      status: 'ACTIVE',
-      url: url.trim(),
-      redirectUris,
-      postLogoutRedirectUris,
-      scopes,
-      createdAt: isoDate,
-    };
-
-    const oneTimeSecret =
-      clientType === 'CONFIDENTIAL' ? `aegis_sec_demo_${numericId}_9f4k2m8x7p3q` : null;
-
-    updateCurrentTenant((prev) => ({
-      ...prev,
-      services: [service, ...prev.services],
-      auditLogs: [
-        makeAuditEntry(
-          'Create OIDC Service',
-          service.clientId,
-          `Registered ${clientType} client "${service.name}" (${service.url}).`
-        ),
-        ...prev.auditLogs,
-      ],
-    }));
-
-    return { service, oneTimeSecret };
-  };
-
-  const updateService: AdminContextValue['updateService'] = (serviceId, patch) => {
-    updateCurrentTenant((prev) => {
-      const target = prev.services.find((s) => s.id === serviceId);
-      if (!target) return prev;
-      return {
-        ...prev,
-        services: prev.services.map((s) => (s.id === serviceId ? { ...s, ...patch } : s)),
-        auditLogs: [
-          makeAuditEntry('Update OIDC Service', target.clientId, `Updated configuration for "${patch.name ?? target.name}".`),
-          ...prev.auditLogs,
-        ],
-      };
-    });
-  };
-
-  const setServicesStatusBulk: AdminContextValue['setServicesStatusBulk'] = (
-    serviceIds,
-    nextStatus,
-    reason
-  ) => {
-    const idSet = new Set(serviceIds);
-    const eligible = currentState.services.filter(
-      (s) => idSet.has(s.id) && s.status !== nextStatus
-    );
-    if (eligible.length === 0) return 0;
-
-    const cleanReason = reason?.trim();
-
-    updateCurrentTenant((prev) => {
-      const targets = prev.services.filter(
-        (s) => idSet.has(s.id) && s.status !== nextStatus
-      );
-      if (targets.length === 0) return prev;
-
-      const targetIds = new Set(targets.map((s) => s.id));
-      const maxNo = prev.auditLogs.reduce((max, log) => {
-        const parsed = Number.parseInt(log.no, 10);
-        return Number.isFinite(parsed) && parsed > max ? parsed : max;
-      }, 23466);
-
-      const actionName =
-        nextStatus === 'ACTIVE' ? 'Activate OIDC Service' : 'Deactivate OIDC Service';
-
-      const newLogs: AuditLogEntry[] = targets.map((target, index) => ({
-        ...makeAuditEntry(
-          actionName,
-          target.clientId,
-          targets.length > 1
-            ? `Bulk ${nextStatus === 'ACTIVE' ? 'activate' : 'deactivate'} (${targets.length} services) for "${target.name}".${cleanReason ? ` Reason: ${cleanReason}` : ''}`
-            : `Changed service "${target.name}" status to ${nextStatus}.${cleanReason ? ` Reason: ${cleanReason}` : ''}`
-        ),
-        no: String(maxNo + targets.length - index),
-      }));
-
-      return {
-        ...prev,
-        services: prev.services.map((s) =>
-          targetIds.has(s.id) ? { ...s, status: nextStatus } : s
-        ),
-        auditLogs: [...newLogs, ...prev.auditLogs],
-      };
-    });
-
-    return eligible.length;
-  };
-
   const resolveRecoveryRequest: AdminContextValue['resolveRecoveryRequest'] = (
     requestId,
     decision,
@@ -744,7 +551,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     <AdminContext.Provider
       value={{
         users: currentState.users,
-        services: currentState.services,
         auditLogs: currentState.auditLogs,
         recoveryRequests: currentState.recoveryRequests,
         pendingRecoveryCount,
@@ -754,9 +560,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         toggleUserRole,
         toggleUserSuspend,
         suspendUsersBulk,
-        addService,
-        updateService,
-        setServicesStatusBulk,
         resolveRecoveryRequest,
       }}
     >

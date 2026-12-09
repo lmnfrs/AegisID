@@ -1,205 +1,117 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { usePortal } from "../../context/mock/PortalContext";
-import { useAdmin } from "../../context/mock/AdminContext";
-import type { OidcClientType, OidcService } from "../../context/mock/AdminContext";
+import { useSessionMe } from "../../context/sessionMe";
+import type { OidcService } from "../../context/mock/AdminContext";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal, {
   AVAILABLE_OIDC_SCOPES,
 } from "../../components/admin/CreateServiceModal";
-import SecretOneTimeModal from "../../components/admin/SecretOneTimeModal";
 import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
-import BulkServiceStatusDialog from "../../components/admin/BulkServiceStatusDialog";
 import { ICONS } from "../../lib/icons";
+import { tenantPathFor } from "../../lib/tenantPath";
 
-type ServiceStatusFilter = "ALL" | OidcService["status"];
+type Service = {
+  clientId: string;
+  name: string;
+  redirectUri: string;
+  createdAt: number;
+};
+
+type ServicesPage = {
+  ok: true;
+  services: Service[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+function toDrawerService(service: Service): Omit<OidcService, "status"> {
+  const createdAt = new Date(service.createdAt);
+  return {
+    id: service.clientId,
+    clientId: service.clientId,
+    clientType: "PUBLIC",
+    name: service.name,
+    createdAt: Number.isFinite(createdAt.getTime()) ? createdAt.toISOString().slice(0, 10) : "Unavailable",
+    url: "",
+    redirectUris: [service.redirectUri],
+    postLogoutRedirectUris: [],
+    scopes: [],
+  };
+}
 
 export default function AdminServices() {
-  const { currentTenant } = usePortal();
-  const { services, addService, updateService, setServicesStatusBulk } =
-    useAdmin();
+  const { tenantName, tenantSlug } = useSessionMe();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ServiceStatusFilter>("ALL");
-  const [scopeFilter, setScopeFilter] = useState<string>("ALL");
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [attempt, setAttempt] = useState(0);
+  const [settled, setSettled] = useState<{ key: string; data: ServicesPage | null } | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createdSecretPayload, setCreatedSecretPayload] = useState<{
-    service: OidcService;
-    oneTimeSecret: string;
-  } | null>(null);
-  const [activeDrawerServiceId, setActiveDrawerServiceId] = useState<
-    string | null
-  >(null);
-  const [bulkStatusDialog, setBulkStatusDialog] = useState<{
-    services: OidcService[];
-    targetStatus: OidcService["status"];
-    skippedCount: number;
-  }>({ services: [], targetStatus: "INACTIVE", skippedCount: 0 });
-  const [notice, setNotice] = useState<string | null>(null);
+  const [activeDrawerService, setActiveDrawerService] = useState<Omit<OidcService, "status"> | null>(null);
+
+  const search = searchQuery.trim();
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (search) query.set("q", search);
+  if (dateFilter) query.set("date", dateFilter);
+
+  const url = tenantPathFor(tenantSlug, "/api/v1/admin/services") + "?" + query;
+  const key = JSON.stringify([url, attempt]);
+  const result = settled?.key === key ? settled : null;
+  const paginatedServices = result?.data?.services ?? [];
 
   useEffect(() => {
-    setSelectedIds([]);
-    setActiveDrawerServiceId(null);
-    setCreatedSecretPayload(null);
-    setBulkStatusDialog({
-      services: [],
-      targetStatus: "INACTIVE",
-      skippedCount: 0,
-    });
-    setPage(1);
-  }, [currentTenant.id]);
+    const controller = new AbortController();
 
-  const filteredServices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return services.filter((s) => {
-      if (
-        q &&
-        !s.id.toLowerCase().includes(q) &&
-        !s.name.toLowerCase().includes(q) &&
-        !s.clientId.toLowerCase().includes(q) &&
-        !s.url.toLowerCase().includes(q)
-      ) {
-        return false;
+    async function load() {
+      try {
+        const response = await fetch(url, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Unable to load services");
+        const data = await response.json() as ServicesPage | null;
+        if (data?.ok !== true || !Array.isArray(data.services)) {
+          throw new Error("Invalid services response");
+        }
+        if (!controller.signal.aborted) setSettled({ key, data });
+      } catch {
+        if (!controller.signal.aborted) setSettled({ key, data: null });
       }
-      if (dateFilter && s.createdAt !== dateFilter) return false;
-      if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
-      if (scopeFilter !== "ALL" && !s.scopes.includes(scopeFilter))
-        return false;
-      return true;
-    });
-  }, [services, searchQuery, dateFilter, statusFilter, scopeFilter]);
+    }
 
-  const paginatedServices = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filteredServices.slice(start, start + pageSize);
-  }, [filteredServices, page, pageSize]);
+    const timer = window.setTimeout(() => void load(), 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [url, key]);
 
-  const activeDrawerService = useMemo(
-    () => services.find((s) => s.id === activeDrawerServiceId) ?? null,
-    [services, activeDrawerServiceId],
-  );
-
-  const selectedServices = useMemo(() => {
-    const idSet = new Set(selectedIds);
-    return services.filter((s) => idSet.has(s.id));
-  }, [services, selectedIds]);
-
-  const eligibleToActivate = useMemo(
-    () => selectedServices.filter((s) => s.status === "INACTIVE"),
-    [selectedServices],
-  );
-
-  const eligibleToDeactivate = useMemo(
-    () => selectedServices.filter((s) => s.status === "ACTIVE"),
-    [selectedServices],
-  );
-
-  const allOnPageSelected =
-    paginatedServices.length > 0 &&
-    paginatedServices.every((s) => selectedIds.includes(s.id));
+  const pageIds = paginatedServices.map((service) => service.clientId);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
 
   const toggleSelectAllOnPage = () => {
-    if (allOnPageSelected) {
-      const pageIds = new Set(paginatedServices.map((s) => s.id));
-      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
-    } else {
-      const merged = new Set([
-        ...selectedIds,
-        ...paginatedServices.map((s) => s.id),
-      ]);
-      setSelectedIds(Array.from(merged));
-    }
+    setSelectedIds((prev) => allOnPageSelected
+      ? prev.filter((id) => !pageIds.includes(id))
+      : [...new Set([...prev, ...pageIds])]);
   };
 
-  const toggleSelectRow = (serviceId: string) => {
+  const toggleSelectRow = (clientId: string) => {
     setSelectedIds((prev) =>
-      prev.includes(serviceId)
-        ? prev.filter((id) => id !== serviceId)
-        : [...prev, serviceId],
+      prev.includes(clientId) ? prev.filter((id) => id !== clientId) : [...prev, clientId],
     );
   };
 
   const handleResetFilters = () => {
     setSearchQuery("");
     setDateFilter("");
-    setStatusFilter("ALL");
-    setScopeFilter("ALL");
     setPage(1);
-  };
-
-  const handleCreateService = (payload: {
-    name: string;
-    clientId?: string;
-    clientType: OidcClientType;
-    url: string;
-    redirectUris: string[];
-    postLogoutRedirectUris: string[];
-    scopes: string[];
-  }) => {
-    const created = addService(payload);
-    setIsCreateOpen(false);
-    if (created.oneTimeSecret) {
-      setCreatedSecretPayload({
-        service: created.service,
-        oneTimeSecret: created.oneTimeSecret,
-      });
-      setNotice(
-        `Registered confidential OIDC service "${created.service.name}" (${created.service.clientId}).`,
-      );
-    } else {
-      setNotice(
-        `Registered public OIDC service "${created.service.name}" (${created.service.clientId}) with PKCE S256 (no client secret).`,
-      );
-    }
-    setPage(1);
-  };
-
-  const handleSaveServiceConfig = (
-    serviceId: string,
-    patch: Partial<
-      Pick<
-        OidcService,
-        | "name"
-        | "url"
-        | "status"
-        | "redirectUris"
-        | "postLogoutRedirectUris"
-        | "scopes"
-      >
-    >,
-  ) => {
-    updateService(serviceId, patch);
-    setNotice(
-      `Updated configuration for ${patch.name ?? serviceId} and recorded the change in Audit Log.`,
-    );
-  };
-
-  const handleConfirmBulkStatus = (
-    serviceIds: string[],
-    nextStatus: OidcService["status"],
-    reason: string,
-  ) => {
-    // TODO: Gọi API POST /t/:slug/api/admin/clients/bulk-status khi Backend sẵn sàng
-    const updatedCount = setServicesStatusBulk(serviceIds, nextStatus, reason);
-    setBulkStatusDialog({
-      services: [],
-      targetStatus: "INACTIVE",
-      skippedCount: 0,
-    });
-    setSelectedIds([]);
-
-    if (updatedCount > 0) {
-      setNotice(
-        `${nextStatus === "ACTIVE" ? "Activated" : "Deactivated"} ${updatedCount} OIDC service(s) and recorded the change in Audit Log.`,
-      );
-    }
   };
 
   return (
@@ -208,32 +120,9 @@ export default function AdminServices() {
         <h1>Services</h1>
         <p>
           Register and manage OIDC client applications connected to{" "}
-          {currentTenant.name}.
+          {tenantName}.
         </p>
       </div>
-
-      {notice && (
-        <div
-          className="alert alert--success"
-          style={{ justifyContent: "space-between", alignItems: "center" }}
-        >
-          <div
-            className="row"
-            style={{ gap: "var(--space-2)", fontSize: "13px" }}
-          >
-            <FontAwesomeIcon icon={ICONS.check} />
-            <span>{notice}</span>
-          </div>
-          <button
-            type="button"
-            className="btn"
-            style={{ minHeight: "30px" }}
-            onClick={() => setNotice(null)}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
 
       <div className="admin-toolbar">
         <button
@@ -251,7 +140,7 @@ export default function AdminServices() {
             type="text"
             className="input"
             aria-label="Search services"
-            placeholder="Search by Service ID, name, Client ID, or URL"
+            placeholder="Search by name, client ID, or redirect URI"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -263,7 +152,7 @@ export default function AdminServices() {
         <label className="filter-control">
           <input
             type="date"
-            aria-label="Filter by created date"
+            aria-label="Filter by created date (UTC)"
             value={dateFilter}
             onChange={(e) => {
               setDateFilter(e.target.value);
@@ -275,15 +164,12 @@ export default function AdminServices() {
         <label className="filter-control">
           <select
             aria-label="Filter by service status"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as ServiceStatusFilter);
-              setPage(1);
-            }}
+            disabled
+            title="Service status is unavailable"
           >
-            <option value="ALL">Status: All</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
+            <option>Status: All</option>
+            <option>Active</option>
+            <option>Inactive</option>
           </select>
         </label>
 
@@ -307,17 +193,12 @@ export default function AdminServices() {
             <label className="filter-control">
               <select
                 aria-label="Filter by scope"
-                value={scopeFilter}
-                onChange={(e) => {
-                  setScopeFilter(e.target.value);
-                  setPage(1);
-                }}
+                disabled
+                title="Per-client scope settings are unavailable"
               >
-                <option value="ALL">All scopes</option>
+                <option>All scopes</option>
                 {AVAILABLE_OIDC_SCOPES.map((scope) => (
-                  <option key={scope} value={scope}>
-                    {scope}
-                  </option>
+                  <option key={scope}>{scope}</option>
                 ))}
               </select>
             </label>
@@ -344,14 +225,7 @@ export default function AdminServices() {
             <span>
               Selected <b>{selectedIds.length}</b> service(s)
             </span>
-            <span style={{ color: "var(--fg-muted)" }}>&bull;</span>
-            <span>
-              <b>{eligibleToActivate.length}</b> inactive
-            </span>
-            <span style={{ color: "var(--fg-muted)" }}>&bull;</span>
-            <span>
-              <b>{eligibleToDeactivate.length}</b> active
-            </span>
+            <span style={{ color: "var(--fg-muted)" }}>Service status changes are unavailable.</span>
           </div>
 
           <div className="admin-bulk-bar__actions">
@@ -359,46 +233,20 @@ export default function AdminServices() {
               type="button"
               className="btn btn--primary"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled={eligibleToActivate.length === 0}
-              title={
-                eligibleToActivate.length === 0
-                  ? "Only Inactive services can be activated."
-                  : "Activate selected inactive services"
-              }
-              onClick={() =>
-                setBulkStatusDialog({
-                  services: eligibleToActivate,
-                  targetStatus: "ACTIVE",
-                  skippedCount:
-                    selectedServices.length - eligibleToActivate.length,
-                })
-              }
+              disabled
             >
               <FontAwesomeIcon icon={ICONS.check} />
-              <span>Activate ({eligibleToActivate.length})</span>
+              <span>Activate</span>
             </button>
 
             <button
               type="button"
               className="btn btn--danger"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled={eligibleToDeactivate.length === 0}
-              title={
-                eligibleToDeactivate.length === 0
-                  ? "Only Active services can be deactivated."
-                  : "Deactivate selected active services"
-              }
-              onClick={() =>
-                setBulkStatusDialog({
-                  services: eligibleToDeactivate,
-                  targetStatus: "INACTIVE",
-                  skippedCount:
-                    selectedServices.length - eligibleToDeactivate.length,
-                })
-              }
+              disabled
             >
               <FontAwesomeIcon icon={ICONS.ban} />
-              <span>Deactivate ({eligibleToDeactivate.length})</span>
+              <span>Deactivate</span>
             </button>
 
             <button
@@ -422,25 +270,26 @@ export default function AdminServices() {
                   type="checkbox"
                   aria-label="Select all services on this page"
                   checked={allOnPageSelected}
+                  disabled={pageIds.length === 0}
                   onChange={toggleSelectAllOnPage}
                 />
               </th>
               <th>Service ID</th>
               <th>Service</th>
               <th>Status</th>
-              <th>URL</th>
+              <th>Redirect URI</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            {paginatedServices.map((s) => (
-              <tr key={s.id}>
+            {paginatedServices.map((service) => (
+              <tr key={service.clientId}>
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${s.name}`}
-                    checked={selectedIds.includes(s.id)}
-                    onChange={() => toggleSelectRow(s.id)}
+                    aria-label={`Select ${service.name}`}
+                    checked={selectedIds.includes(service.clientId)}
+                    onChange={() => toggleSelectRow(service.clientId)}
                   />
                 </td>
                 <td
@@ -450,13 +299,13 @@ export default function AdminServices() {
                     fontWeight: 600,
                   }}
                 >
-                  {s.id}
+                  {service.clientId}
                 </td>
                 <td>
                   <div className="row" style={{ gap: "6px" }}>
-                    <span style={{ fontWeight: 600 }}>{s.name}</span>
+                    <span style={{ fontWeight: 600 }}>{service.name}</span>
                     <span className="badge" style={{ fontSize: "11px" }}>
-                      {s.clientType === "PUBLIC" ? "Public" : "Confidential"}
+                      Public
                     </span>
                   </div>
                   <div
@@ -466,20 +315,10 @@ export default function AdminServices() {
                       color: "var(--fg-muted)",
                     }}
                   >
-                    {s.clientId}
+                    {service.clientId}
                   </div>
                 </td>
-                <td>
-                  {s.status === "ACTIVE" ? (
-                    <span className="status-pill status-pill--success">
-                      Active
-                    </span>
-                  ) : (
-                    <span className="status-pill status-pill--danger">
-                      Inactive
-                    </span>
-                  )}
-                </td>
+                <td>Unavailable</td>
                 <td
                   style={{
                     fontFamily: "var(--mono)",
@@ -487,13 +326,13 @@ export default function AdminServices() {
                     color: "var(--fg-muted)",
                   }}
                 >
-                  {s.url}
+                  <span style={{ overflowWrap: "anywhere" }}>{service.redirectUri}</span>
                 </td>
                 <td>
                   <button
                     type="button"
                     className="admin-action-link"
-                    onClick={() => setActiveDrawerServiceId(s.id)}
+                    onClick={() => setActiveDrawerService(toDrawerService(service))}
                   >
                     Action
                   </button>
@@ -511,7 +350,20 @@ export default function AdminServices() {
                     padding: "var(--space-6)",
                   }}
                 >
-                  No services match your current search or filter criteria.
+                  {!result ? (
+                    <span role="status">Loading services…</span>
+                  ) : !result.data ? (
+                    <span role="alert">
+                      Could not load services.{" "}
+                      <button type="button" className="link-btn" onClick={() => setAttempt((value) => value + 1)}>
+                        Retry
+                      </button>
+                    </span>
+                  ) : search || dateFilter ? (
+                    "No services match your current search or filter criteria."
+                  ) : (
+                    "No OIDC apps registered for this tenant."
+                  )}
                 </td>
               </tr>
             )}
@@ -520,8 +372,9 @@ export default function AdminServices() {
       </div>
 
       <AdminPagination
-        totalItems={filteredServices.length}
-        page={page}
+        windowPages
+        totalItems={settled?.data?.total ?? 0}
+        page={result?.data?.page ?? page}
         pageSize={pageSize}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
@@ -529,36 +382,14 @@ export default function AdminServices() {
 
       <CreateServiceModal
         isOpen={isCreateOpen}
-        tenantName={currentTenant.name}
-        existingClientIds={services.map((s) => s.clientId)}
+        tenantName={tenantName}
+        existingClientIds={pageIds}
         onClose={() => setIsCreateOpen(false)}
-        onCreate={handleCreateService}
-      />
-
-      <SecretOneTimeModal
-        service={createdSecretPayload?.service ?? null}
-        oneTimeSecret={createdSecretPayload?.oneTimeSecret ?? null}
-        onClose={() => setCreatedSecretPayload(null)}
       />
 
       <ClientConfigDrawer
         service={activeDrawerService}
-        onClose={() => setActiveDrawerServiceId(null)}
-        onSave={handleSaveServiceConfig}
-      />
-
-      <BulkServiceStatusDialog
-        services={bulkStatusDialog.services}
-        targetStatus={bulkStatusDialog.targetStatus}
-        skippedCount={bulkStatusDialog.skippedCount}
-        onCancel={() =>
-          setBulkStatusDialog({
-            services: [],
-            targetStatus: "INACTIVE",
-            skippedCount: 0,
-          })
-        }
-        onConfirm={handleConfirmBulkStatus}
+        onClose={() => setActiveDrawerService(null)}
       />
     </div>
   );
