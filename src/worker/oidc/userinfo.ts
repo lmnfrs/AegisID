@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { OIDC_ACCESS_AUDIENCE, verifyAccessToken } from "../lib/jwt";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { EMAIL_SCOPE_BIT, OPENID_SCOPE_BIT, PROFILE_SCOPE_BIT, issuerFor, readStoredOidcScopeMask } from "./shared";
+import { EMAIL_SCOPE_ID, OPENID_SCOPE_BIT, PROFILE_SCOPE_ID, findOidcClient, issuerFor, readStoredOidcScopeMask, scopeBitForId, scopeSlotsMask } from "./shared";
 
 export const userinfo = new Hono<{ Bindings: Env }>();
 
@@ -48,11 +48,24 @@ userinfo.on(["GET", "POST"], "/userinfo", async (c) => {
     if (!verified.ok) return invalidToken(c);
     const { claims } = verified;
 
-    const scopeMask = readStoredOidcScopeMask(claims.scope);
+    const client = claims.client_uuid !== undefined
+      ? await findOidcClient(c.env.DB, tenantId, claims.client_uuid, "client_uuid")
+      : claims.client_id !== undefined
+        ? await findOidcClient(c.env.DB, tenantId, claims.client_id)
+        : null;
+    if (!client) return invalidToken(c);
+
+    // Old tokens used catalog IDs as slots, even if a public client ID was reused.
+    const scopeSlots = claims.client_uuid === undefined
+      ? client.scopeSlots.filter(({ slot, scopeId }) => slot === scopeId)
+      : client.scopeSlots;
+    const enabledMask = claims.client_uuid === undefined ? scopeSlotsMask(scopeSlots) : client.scopeMask;
+    const scopeMask = readStoredOidcScopeMask(claims.scope, scopeSlots);
     if (scopeMask === null || (scopeMask & OPENID_SCOPE_BIT) === 0n) {
       c.header("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="1"');
       return c.json({ error: "insufficient_scope" }, 403);
     }
+    if ((scopeMask & enabledMask) !== scopeMask) return invalidToken(c);
 
     const user = await c.env.DB
       .prepare("SELECT username, email, email_verified_at FROM users WHERE tenant_id = ? AND id = ?")
@@ -61,8 +74,8 @@ userinfo.on(["GET", "POST"], "/userinfo", async (c) => {
     if (!user) return invalidToken(c);
 
     const body: UserinfoResponse = { sub: claims.sub };
-    if ((scopeMask & PROFILE_SCOPE_BIT) !== 0n) body.preferred_username = user.username;
-    if ((scopeMask & EMAIL_SCOPE_BIT) !== 0n && user.email !== null) {
+    if ((scopeMask & scopeBitForId(scopeSlots, PROFILE_SCOPE_ID)) !== 0n) body.preferred_username = user.username;
+    if ((scopeMask & scopeBitForId(scopeSlots, EMAIL_SCOPE_ID)) !== 0n && user.email !== null) {
       body.email = user.email;
       body.email_verified = user.email_verified_at !== null;
     }

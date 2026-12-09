@@ -16,6 +16,7 @@ export type AccessClaims = {
   jti: string;
   scope?: string;
   client_id?: string;
+  client_uuid?: string;
 };
 
 type PrivateJwk = JsonWebKey & { kid?: string };
@@ -71,6 +72,7 @@ export async function signAccessToken(
     ttlSeconds?: number;
     scope?: string;
     clientId?: string;
+    clientUuid?: string;
   },
 ): Promise<{ token: string; expiresAt: number }> {
   const jwk = parsePrivateJwk(env);
@@ -92,6 +94,7 @@ export async function signAccessToken(
   if (input.username !== undefined) payload.preferred_username = input.username;
   if (input.scope !== undefined) payload.scope = input.scope;
   if (input.clientId !== undefined) payload.client_id = input.clientId;
+  if (input.clientUuid !== undefined) payload.client_uuid = input.clientUuid;
 
   const signingInput = `${encodeJson(header)}.${encodeJson(payload)}`;
   const signature = await crypto.subtle.sign(
@@ -155,6 +158,9 @@ export async function verifyAccessToken(
       return { ok: false, error: "Invalid claims" };
     }
     if (claims.client_id !== undefined && typeof claims.client_id !== "string") {
+      return { ok: false, error: "Invalid claims" };
+    }
+    if (claims.client_uuid !== undefined && typeof claims.client_uuid !== "string") {
       return { ok: false, error: "Invalid claims" };
     }
 

@@ -176,9 +176,20 @@ curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=a
 
 `POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, and `redirectUri`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
 
-Include optional `scopeIds` to restrict the app's allowlist. Send distinct numeric IDs and include `0` (`openid`). The other supported IDs are `1` (`profile`) and `2` (`email`). Omit `scopeIds` to allow all three.
+Include optional `scopeIds` to set the app's allowlist. These are catalog IDs. Send distinct IDs and include `0` (`openid`). The other supported IDs are `1` (`profile`) and `2` (`email`). Omit the list to use `[0, 1, 2]`. The app gets `openid` in slot `0`, then the remaining scopes in request order.
 
-On success, `201` returns `{ ok: true, service }`. Each service in the GET and POST responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, `createdAt` (Unix milliseconds), and `scopeIds` in ID order. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
+On success, `201` returns `{ ok: true, service }`. Each service in the GET and POST responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, and `createdAt` (Unix milliseconds). `scopeIds` lists the enabled catalog IDs in ID order. `scopeSlots` lists the enabled `{ slot, scopeId }` assignments in slot order. Use `slot` to construct the app's [scope mask](../oidc/README.md#scope-mask).
+
+For example, submitting `"scopeIds": [0, 2]` returns these scope fields:
+
+```json
+{
+  "scopeIds": [0, 2],
+  "scopeSlots": [{ "slot": 0, "scopeId": 0 }, { "slot": 1, "scopeId": 2 }]
+}
+```
+
+This app sends `scope=5` to request sign-in and email. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
 
 ---
 

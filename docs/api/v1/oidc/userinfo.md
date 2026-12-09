@@ -28,7 +28,7 @@ Claims:
 | `email` | `scope` has the `email` bit set and the user has an email | The email address. |
 | `email_verified` | Same as `email` | `true` when `email_verified_at` is set, otherwise `false`. |
 
-The values come from the `users` row at request time. A `profile` or `email` change is visible on the next call. The `scope` and `sub` come from the token.
+The values come from the `users` row at request time. The signed access token supplies `scope`, `sub`, and `client_uuid`. UserInfo checks the mask against the app's enabled slots and uses those slots to decide which claims to return.
 
 **Response: errors**
 
@@ -56,7 +56,7 @@ curl -i http://localhost:5173/t/acme/api/v1/oidc/userinfo \
   -H 'Authorization: Bearer <access token>'
 ```
 
-Example response for a token with mask `15`, which grants all three scopes.
+Example response for a token with mask `15` on an app that uses the default three-slot mapping.
 
 ```json
 {"sub":"<user id>","preferred_username":"alice","email":"alice@example.com","email_verified":true}

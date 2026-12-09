@@ -52,7 +52,9 @@ services.post("/services", bodyLimit({
     new Set(scopeIds).size !== scopeIds.length || !scopeIds.includes(0)) {
     return c.json({ ok: false, error: "Scope IDs must be distinct supported IDs and include openid" }, 400, NO_STORE);
   }
-  scopeIds.sort((a, b) => a - b);
+  const orderedScopeIds = [0, ...scopeIds.filter((id) => id !== 0)];
+  const scopeSlots = orderedScopeIds.map((scopeId, slot) => ({ slot, scopeId }));
+  const sortedScopeIds = [...scopeIds].sort((a, b) => a - b);
 
   const createdAt = Date.now();
   const clientUuid = crypto.randomUUID();
@@ -64,14 +66,14 @@ services.post("/services", bodyLimit({
         "ON CONFLICT (tenant_id, client_id) DO NOTHING",
       ).bind(tenantId, clientId, name, redirectUri, createdAt, clientUuid),
       c.env.DB.prepare(
-        "DELETE FROM oidc_client_scopes WHERE changes() = 1 AND tenant_id = ? AND client_uuid = ? " +
-        "AND scope_id NOT IN (SELECT value FROM json_each(?))",
-      ).bind(tenantId, clientUuid, JSON.stringify(scopeIds)),
+        "INSERT INTO oidc_client_scopes (tenant_id, client_uuid, scope_id, scope_slot, enabled) " +
+        "SELECT ?, ?, value, CAST(key AS INTEGER), 1 FROM json_each(?) WHERE changes() = 1",
+      ).bind(tenantId, clientUuid, JSON.stringify(orderedScopeIds)),
     ]);
     if (result.meta.changes === 0) {
       return c.json({ ok: false, error: "Client ID already exists" }, 409, NO_STORE);
     }
-    return c.json({ ok: true, service: { clientId, clientUuid, name, redirectUri, createdAt, scopeIds } }, 201, NO_STORE);
+    return c.json({ ok: true, service: { clientId, clientUuid, name, redirectUri, createdAt, scopeIds: sortedScopeIds, scopeSlots } }, 201, NO_STORE);
   } catch (error) {
     console.error(JSON.stringify({ msg: "admin service creation failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
@@ -86,7 +88,7 @@ type ServicePageRow = {
   name: string;
   redirect_uri: string;
   created_at: number;
-  scope_ids: string;
+  scope_slots: string;
 };
 
 services.get("/services", async (c) => {
@@ -138,24 +140,28 @@ services.get("/services", async (c) => {
         OFFSET (SELECT (page - 1) * ? FROM pagination)
       )
       SELECT p.total, p.page, c.client_id, c.client_uuid, c.name, c.redirect_uri, c.created_at,
-             (SELECT json_group_array(scope_id) FROM (
-               SELECT scope_id FROM oidc_client_scopes
-               WHERE tenant_id = ? AND client_uuid = c.client_uuid ORDER BY scope_id
-             )) AS scope_ids
+             (SELECT json_group_array(json_object('slot', scope_slot, 'scopeId', scope_id)) FROM (
+               SELECT scope_slot, scope_id FROM oidc_client_scopes
+               WHERE tenant_id = ? AND client_uuid = c.client_uuid AND enabled = 1 ORDER BY scope_slot
+             )) AS scope_slots
       FROM pagination p LEFT JOIN page_services c ON 1 = 1
       ORDER BY c.created_at DESC, c.client_id ASC
     `).bind(...bindings, page, pageSize, pageSize, ...bindings, pageSize, pageSize, tenantId).all<ServicePageRow>();
 
     return c.json({
       ok: true,
-      services: results.filter((service) => service.client_id !== null).map((service) => ({
-        clientId: service.client_id,
-        clientUuid: service.client_uuid,
-        name: service.name,
-        redirectUri: service.redirect_uri,
-        createdAt: service.created_at,
-        scopeIds: JSON.parse(service.scope_ids) as number[],
-      })),
+      services: results.filter((service) => service.client_id !== null).map((service) => {
+        const scopeSlots = JSON.parse(service.scope_slots) as { slot: number; scopeId: number }[];
+        return {
+          clientId: service.client_id,
+          clientUuid: service.client_uuid,
+          name: service.name,
+          redirectUri: service.redirect_uri,
+          createdAt: service.created_at,
+          scopeIds: scopeSlots.map((scope) => scope.scopeId).sort((a, b) => a - b),
+          scopeSlots,
+        };
+      }),
       total: results[0].total,
       page: results[0].page,
       pageSize,

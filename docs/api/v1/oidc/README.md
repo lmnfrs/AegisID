@@ -62,15 +62,19 @@ const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64ur
 
 AegisID uses a custom `scope` format on `/authorize`, in the `/token` response, and in access-token claims. Send a 128-bit unsigned mask as lowercase hexadecimal text with no `0x` prefix or leading zeroes. Standard OAuth clients that send space-separated names must adapt to this format.
 
-Each scope ID has two bits, starting at bit `2 × ID` from the least significant end. `00` selects no access, `01` selects read, `10` selects write, and `11` selects both. The current scopes support read only. Requests with unknown or write bits return `invalid_scope`.
+Each app slot has two bits, starting at bit `2 × slot` from the least significant end. `00` selects no access, `01` selects read, `10` selects write, and `11` selects both. The current scopes support read only. Authorization rejects unassigned, disabled, and write bits with `invalid_scope`. Slot `0` is reserved for `openid` and its read bit is required for sign-in.
 
-| Scope | ID | Read mask |
-| --- | --- | --- |
-| `openid` | `0` | `1` |
-| `profile` | `1` | `4` |
-| `email` | `2` | `10` |
+`scope=5` requests slots `0` and `1`. For an app registered with `scopeIds: [0, 2]`, that means `openid` and `email`. For an app registered with `[0, 1]`, it means `openid` and `profile`. Read the `scopeSlots` array returned by the [admin API](../admin/README.md#oidc-apps) to build the mask. Token exchange rechecks the app's enabled slots. UserInfo resolves the granted slots using the app UUID in the signed access token.
 
-For example, `scope=5` requests `openid` and `profile`, and `scope=15` requests all three. The `openid` bit is required, so the empty mask `0` cannot start a sign-in. Token exchange rechecks the app's current allowlist before returning the mask saved with the code.
+### Scope data structure
+
+| Table | Fields and keys |
+| --- | --- |
+| `oidc_clients` | `(tenant_id, client_uuid)` identifies the app. The public `client_id` is unique within its tenant. |
+| `oidc_scopes` | `scope_id` is the catalog key. `name` is unique. The current IDs are `0` for `openid`, `1` for `profile`, and `2` for `email`. |
+| `oidc_client_scopes` | `(tenant_id, client_uuid, scope_id)` identifies an assignment. `scope_slot` is unique within the app and ranges from `0` to `63`. `enabled` controls whether the app can use it. |
+
+Migration `0011` assigns existing scopes to slots equal to their catalog IDs, preserving their existing masks. New apps assign slot `0` to `openid` and fill the next slots in registration order. Assigned slots keep their meaning for the life of the app. Disable an assignment with `enabled = 0` to keep the slot reserved. Check specific slots since a disabled slot can leave a gap.
 
 ## Endpoints
 
@@ -113,8 +117,9 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 | --- | --- |
 | `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token`, including the `profile` requirement for `preferred_username` |
 | `aud` | `aegisid-oidc-access` |
-| `scope` | The granted hexadecimal mask as text. For example, `"15"` grants all three scopes. |
+| `scope` | The granted hexadecimal mask as text, interpreted using the app's slots. |
 | `client_id` | The `client_id` the code was issued to. |
+| `client_uuid` | The stable UUID of the app that received the grant. |
 
 `userinfo` is the only route that accepts the `aegisid-oidc-access` audience. No other route checks this token.
 
