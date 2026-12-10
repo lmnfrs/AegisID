@@ -19,9 +19,9 @@
     "@fortawesome/react-fontawesome": "^3.5.0",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
-    "datatables.net-dt": "^3.1.8",
+    "datatables.net-dt": "^3.1.7",
     "datatables.net-react": "^2.0.1",
-    "hono": "^5.0.1",
+    "hono": "^5.0.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -29,12 +29,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.2",
-    "@types/node": "^26.6.12",
+    "@cloudflare/vite-plugin": "^2.0.1",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "cf": "^1.1.0",
+    "cf": "^1.0.0",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.2"
