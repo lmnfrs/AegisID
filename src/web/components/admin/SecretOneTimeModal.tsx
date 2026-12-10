@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { OidcService } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
@@ -17,10 +18,10 @@ export default function SecretOneTimeModal({
   const [copiedField, setCopiedField] = useState<'id' | 'secret' | null>(null);
   const [confirmedSaved, setConfirmedSaved] = useState(false);
 
-  useEffect(() => {
+  useResetOnChange([service, oneTimeSecret], () => {
     setCopiedField(null);
     setConfirmedSaved(false);
-  }, [service, oneTimeSecret]);
+  });
 
   if (!service || !oneTimeSecret) return null;
 

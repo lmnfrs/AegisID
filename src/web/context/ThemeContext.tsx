@@ -1,16 +1,9 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-
-export type ThemeMode = 'auto' | 'light' | 'dark';
-
-interface ThemeContextValue {
-  theme: ThemeMode;
-  isDark: boolean;
-  setTheme: (mode: ThemeMode) => void;
-}
+import { ThemeContext } from './theme';
+import type { ThemeMode } from './theme';
 
 const THEME_STORAGE_KEY = 'aegisid-theme';
-const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -69,12 +62,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error('useTheme must be used inside a <ThemeProvider>');
-  }
-  return ctx;
 }

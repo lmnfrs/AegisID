@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { RecoveryRequestItem } from '../../context/mock/AdminContext';
@@ -20,10 +21,10 @@ export default function RecoveryDecisionDialog({
   const [note, setNote] = useState('');
   const [confirmedReproofing, setConfirmedReproofing] = useState(false);
 
-  useEffect(() => {
+  useResetOnChange([request, decision], () => {
     setNote('');
     setConfirmedReproofing(false);
-  }, [request, decision]);
+  });
 
   if (!request || !decision) return null;
 

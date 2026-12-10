@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
 import { useAdmin } from '../../context/mock/AdminContext';
@@ -26,11 +26,6 @@ export default function AdminRecoveryRequests() {
     decision: 'APPROVED' | 'REJECTED';
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    setPendingDecision(null);
-    setPage(1);
-  }, [me.tenantId]);
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

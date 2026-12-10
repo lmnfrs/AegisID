@@ -3,9 +3,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useSessionMe } from "../../context/sessionMe";
 import type { OidcService } from "../../context/mock/AdminContext";
 import AdminPagination from "../../components/admin/AdminPagination";
-import CreateServiceModal, {
-  AVAILABLE_OIDC_SCOPES,
-} from "../../components/admin/CreateServiceModal";
+import CreateServiceModal from "../../components/admin/CreateServiceModal";
+import { AVAILABLE_OIDC_SCOPES } from "../../lib/oidcScopes";
 import type { CreateServiceInput } from "../../components/admin/CreateServiceModal";
 import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
 import { ICONS } from "../../lib/icons";

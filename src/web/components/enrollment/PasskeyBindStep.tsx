@@ -1,17 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
+import { guessDeviceName } from '../../lib/deviceName';
 
 export default function PasskeyBindStep({ onSuccess }: { onSuccess: () => void }) {
   const { status, errorMessage, registerNewPasskey } = usePasskeyAuth();
-  const [deviceName, setDeviceName] = useState('Unknown Device');
-
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    if (ua.includes('Mac OS')) setDeviceName('MacBook / iMac');
-    else if (ua.includes('Windows')) setDeviceName('Windows PC');
-    else if (ua.includes('iPhone')) setDeviceName('iPhone');
-    else if (ua.includes('Android')) setDeviceName('Android Device');
-  }, []);
+  const [deviceName] = useState(guessDeviceName);
 
   const handleCreatePasskey = async () => {
     const isSuccess = await registerNewPasskey(deviceName);

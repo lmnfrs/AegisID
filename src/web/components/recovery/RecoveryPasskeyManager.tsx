@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
+import { guessDeviceName } from '../../lib/deviceName';
 import BrandLogo from '../BrandLogo';
 
 // recoveryToken: short-lived recovery JWT from POST /recover. Held in memory only; wired up
@@ -11,15 +12,7 @@ interface RecoveryPasskeyManagerProps {
 
 export default function RecoveryPasskeyManager({ onFinish }: RecoveryPasskeyManagerProps) {
   const { status, errorMessage, registerNewPasskey } = usePasskeyAuth();
-  const [deviceName, setDeviceName] = useState('Unknown Device');
-
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    if (ua.includes('Mac OS')) setDeviceName('MacBook / iMac');
-    else if (ua.includes('Windows')) setDeviceName('Windows PC');
-    else if (ua.includes('iPhone')) setDeviceName('iPhone');
-    else if (ua.includes('Android')) setDeviceName('Android Device');
-  }, []);
+  const [deviceName] = useState(guessDeviceName);
 
   const handleRecover = async () => {
     // 1. Call backend API to revoke all old passkeys for the user

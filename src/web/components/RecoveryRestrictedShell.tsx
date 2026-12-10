@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useResetOnChange } from '../hooks/useResetOnChange';
 
 const RECOVERY_TIMEOUT_SECONDS = 600; 
 
@@ -22,11 +23,13 @@ export default function RecoveryRestrictedShell({
 }: Props) {
   const [secondsLeft, setSecondsLeft] = useState(RECOVERY_TIMEOUT_SECONDS);
 
+  // Hiding the banner resets the countdown for the next time it shows.
+  useResetOnChange([showRestrictedBanner], () => {
+    if (!showRestrictedBanner) setSecondsLeft(RECOVERY_TIMEOUT_SECONDS);
+  });
+
   useEffect(() => {
-    if (!showRestrictedBanner) {
-      setSecondsLeft(RECOVERY_TIMEOUT_SECONDS);
-      return;
-    }
+    if (!showRestrictedBanner) return;
 
     const timerId = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));

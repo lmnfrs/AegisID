@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ICONS } from '../../lib/icons';
+import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 
-export const AVAILABLE_OIDC_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;
 
 export type CreateServiceInput = {
   name: string;

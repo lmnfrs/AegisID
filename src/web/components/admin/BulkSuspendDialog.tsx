@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUser } from '../../context/mock/AdminContext';
@@ -22,10 +23,10 @@ export default function BulkSuspendDialog({
   const [reason, setReason] = useState('');
   const [confirmedImpact, setConfirmedImpact] = useState(false);
 
-  useEffect(() => {
+  useResetOnChange([users], () => {
     setReason('');
     setConfirmedImpact(false);
-  }, [users]);
+  });
 
   if (users.length === 0) return null;
 

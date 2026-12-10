@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUserRole } from '../../context/mock/AdminContext';
@@ -24,14 +25,14 @@ export default function CreateUserModal({
   const [role, setRole] = useState<ManagedUserRole>('USER');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useResetOnChange([isOpen], () => {
     if (isOpen) {
       setName('');
       setEmail('');
       setRole('USER');
       setError(null);
     }
-  }, [isOpen]);
+  });
 
   if (!isOpen) return null;
 

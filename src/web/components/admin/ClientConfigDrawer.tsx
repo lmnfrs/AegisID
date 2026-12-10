@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { OidcService } from '../../context/mock/AdminContext';
-import { AVAILABLE_OIDC_SCOPES } from './CreateServiceModal';
+import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 import { ICONS } from '../../lib/icons';
 
 interface ClientConfigDrawerProps {
@@ -41,7 +42,7 @@ export default function ClientConfigDrawer({
   const [copiedClientId, setCopiedClientId] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useResetOnChange([service], () => {
     if (service) {
       setName(service.name);
       setUrl(service.url);
@@ -54,7 +55,7 @@ export default function ClientConfigDrawer({
       setCopiedClientId(false);
       setError(null);
     }
-  }, [service]);
+  });
 
   if (!service) return null;
 

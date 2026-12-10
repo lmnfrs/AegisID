@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnChange } from '../../hooks/useResetOnChange';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUser } from '../../context/mock/AdminContext';
 import { ICONS } from '../../lib/icons';
@@ -18,9 +19,9 @@ export default function ApproveEnrollmentDialog({
 }: ApproveEnrollmentDialogProps) {
   const [confirmedProofing, setConfirmedProofing] = useState(false);
 
-  useEffect(() => {
+  useResetOnChange([users], () => {
     setConfirmedProofing(false);
-  }, [users]);
+  });
 
   if (users.length === 0) return null;
 
