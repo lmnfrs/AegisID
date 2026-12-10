@@ -13,21 +13,21 @@ AegisID: self-hosted, multi-tenant OIDC identity provider with passkey-only logi
 
 Package manager is pnpm (version pinned in `packageManager`).
 
-- `pnpm dev`: Vite dev server at http://localhost:5173 with the Worker running inside it via `@cloudflare/vite-plugin`. Use this for daily work, not `wrangler dev`.
-- `pnpm build`: `tsc -b` then `vite build`. This is the only type-check; there are no `types`/`typecheck` scripts.
+- `pnpm dev`: Vite dev server at http://localhost:5173 with the Worker running inside it via `@cloudflare/vite-plugin`. Use this for daily work, not `cf dev`.
+- `pnpm build`: `cf workers types`, `tsc -b`, then `vite build`. This is the only type-check; there are no `types`/`typecheck` scripts.
 - `pnpm lint`: Oxlint (config in `.oxlintrc.json`).
-- `pnpm cf-typegen`: `wrangler types`, regenerates `worker-configuration.d.ts`. Rerun after changing bindings or vars.
-- `pnpm preview` / `pnpm deploy`: build, then `wrangler dev` / `wrangler deploy`.
+- `pnpm cf-typegen`: `cf workers types`, regenerates `.cloudflare/types/index.d.ts` (gitignored; `pnpm build` runs it first). Rerun after changing bindings or vars, or before editor type-checking on a fresh clone.
+- `pnpm preview` / `pnpm deploy`: `cf dev` / `cf deploy` (both build the project themselves).
 - No test runner is configured yet.
 - Local config: copy `.dev.vars.example` to `.dev.vars` (gitignored) before first use.
-- Local D1: `pnpm exec wrangler d1 migrations apply DB --local` applies `migrations/` to the local database used by `pnpm dev`.
+- Local D1: `pnpm exec cf d1 migrations apply 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local` applies `migrations/` to the local database used by `pnpm dev`.
 - If `pnpm install` reports `ERR_PNPM_IGNORED_BUILDS`, run `pnpm approve-builds` and allow `esbuild` and `workerd` (`pnpm-workspace.yaml` already sets `allowBuilds`).
 
 ## Architecture
 
 One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https://<host>/t/{slug}`.
 
-- `src/worker/index.ts`: Hono app (Worker entry, set as `main` in `wrangler.jsonc`). Tenant routes hang off `new Hono().basePath("/t/:slug")` and are mounted on the root app.
+- `src/worker/index.ts`: Hono app (Worker entry, set as `main` in `cloudflare.config.ts`). Tenant routes hang off `new Hono().basePath("/t/:slug")` and are mounted on the root app.
 - Dev routes are mounted only when `showDev` (`import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true"`). They have NO auth:
   - `/t/:slug/api/v1/email/*`: `src/worker/dev/email.ts`
   - `/t/:slug/api/v1/dev/auth/*`: `src/worker/dev/webauthn.ts`
@@ -37,13 +37,13 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 - Rate limiting: `authRateLimit` in `src/worker/lib/ratelimit.ts` (binding `AUTH_LIMITER`, 10/min per tenant + IP, fails open) guards `register/options` and `login/options`. Apply it to any new public auth route. See `docs/adr/0005-rate-limiting.md`.
 - Turnstile: `requireTurnstile(action)` in `src/worker/lib/turnstile.ts` verifies the `cf-turnstile-response` header server side (secret `TURNSTILE_SECRET`, var `TURNSTILE_HOSTNAMES`). It runs after `authRateLimit` on recovery and passkey options routes. Apply it to any new public auth route; see `docs/adr/0007-turnstile-bot-protection.md`.
 - Production login and OIDC: `/t/:slug/api/v1/login/{options,verify,logout}` (`src/worker/login/index.ts`) set and clear the cookie session (`src/worker/lib/session.ts`). The cookie is scoped to `Path=/t/<slug>`, so each tenant has its own. Signed-in user routes are under the `dash` router (`/t/:slug/api/v1/dash`, `src/worker/dash/index.ts`), guarded by `requireSession`; new cookie-session routes must be added under `dash` so the guard applies. Admin routes go under the `admin` router (`/t/:slug/api/v1/admin`, `src/worker/admin/index.ts`), which applies `requireSession` then `requireAdmin`. The role is `users.role`, read per request in `getSession`. `/t/:slug/api/v1/oidc/{authorize,token,userinfo}` (`src/worker/oidc/`, userinfo in `src/worker/oidc/userinfo.ts`) is an authorization code flow with PKCE, plus a userinfo endpoint. It is partial and not conformance-tested. Apply `authRateLimit` and `requireTurnstile` to new public auth routes. See `docs/adr/0003-oidc-endpoint-paths.md` and `docs/adr/0008-pkce-and-sessions.md`. Passkey add/rename/revoke live in `src/worker/dash/passkeys.ts`; adding needs step-up: `src/worker/dash/stepup.ts` opens a 5 minute window on the session and sensitive dash routes add `requireStepUp` from `src/worker/lib/stepup.ts` after `authRateLimit` (see `docs/api/v1/dash/stepup.md`) (`docs/adr/0009-passkey-management.md`).
-- Types: use the global `Env` from generated `worker-configuration.d.ts`. There is no hand-written Bindings type.
+- Types: use the global `Env` from generated `.cloudflare/types/index.d.ts`. There is no hand-written Bindings type.
 - `src/web/`: React SPA built by Vite, served as static assets.
-- Routing split lives in `wrangler.jsonc` `assets`: `run_worker_first` lists the paths the Worker must answer (`/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/dev/*`); everything else falls to static assets, and `not_found_handling: "single-page-application"` returns the SPA for unknown paths (`/t/{slug}/login`, `/t/{slug}/enroll`, `/t/{slug}/recovery`, `/t/{slug}/dash/*`; every tenant page lives under `/t/{slug}/`). A new Worker-handled route must be added to `run_worker_first` or the SPA will swallow it.
+- Routing split lives in `cloudflare.config.ts` `worker.assets`: `runWorkerFirst` lists the paths the Worker must answer (`/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/dev/*`); everything else falls to static assets, and `notFoundHandling: "single-page-application"` returns the SPA for unknown paths (`/t/{slug}/login`, `/t/{slug}/enroll`, `/t/{slug}/recovery`, `/t/{slug}/dash/*`; every tenant page lives under `/t/{slug}/`). A new Worker-handled route must be added to `runWorkerFirst` or the SPA will swallow it.
 - SPA: react-router-dom v7 `BrowserRouter` in `src/web/App.tsx`. `/` (Home) is public. All dev pages are children of the dev-gated `/dev` route, rendered in `DevLayout`'s `<Outlet />`, and each is lazy-loaded with `React.lazy`. The route, nav, and index entries come from `src/web/pages/dev/devPages.ts`. Internal links use `<Link>`/`<NavLink>`, never `<a href>`. Sign-in (`usePasskeyAuth`) calls the production `/t/:slug/api/v1/login` routes (`USE_REAL_LOGIN`); registration is still a mock.
 - UI: shared components live in `src/web/components/ui.tsx`; import them in one statement from `'../components/ui'`.
 - `DataTable` lives in its own module `src/web/components/DataTable.tsx`. Keep it out of `ui.tsx`, and import it only from lazy-loaded pages so DataTables never lands in the main bundle.
-- WebAuthn config: `RP_NAME`/`RP_ID`/`RP_ORIGIN` in `wrangler.jsonc` `"vars"` (production) and `"previews.vars"`. Previews run on `<branch>.aegis.lmnfrs.org`; their `RP_ORIGIN` is `https://*.aegis.lmnfrs.org`, which `expectedOrigin()` in `webauthn.ts` resolves per request to exactly one DNS label. Locally, `.dev.vars` overrides `vars`.
+- WebAuthn config: `RP_NAME`/`RP_ID`/`RP_ORIGIN` in `cloudflare.config.ts` `env` (production branch) and its `ctx.isPreview` branch. Previews run on `<branch>.aegis.lmnfrs.org`; their `RP_ORIGIN` is `https://*.aegis.lmnfrs.org`, which `expectedOrigin()` in `webauthn.ts` resolves per request to exactly one DNS label. Locally, `.dev.vars` overrides `vars`.
 - Database: Cloudflare D1 is bound as `DB`; migrations live in `migrations/`. Schema starts in `migrations/0001_init.sql` (tenants, users, credentials, webauthn_challenges); later files add recovery, OIDC and `users.role` (`user` or `admin`, default `user`, read on the server only).
   - tenants, users and webauthn_challenges use UUID TEXT ids. credentials are keyed by `(tenant_id, id)`, where `id` is the WebAuthn credential ID.
   - `tenants.slug` and `users.username` (unique per tenant) are unique columns, not keys. Tenant-scoped child rows carry `tenant_id`.
@@ -51,15 +51,15 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 
 ## Gotchas
 
-- `tsconfig.app.json` covers `src/web` only (`lib: DOM`, `types: ["vite/client"]`). `tsconfig.worker.json` covers `src/worker` and `worker-configuration.d.ts`. `pnpm build` checks both.
+- `tsconfig.app.json` covers `src/web` only (`lib: DOM`, `types: ["vite/client"]`). `tsconfig.worker.json` covers `src/worker` and `.cloudflare/types/index.d.ts`. `pnpm build` checks both.
 - `erasableSyntaxOnly` and `verbatimModuleSyntax` are on: no enums/namespaces/parameter properties; use `import type` for types.
-- `previews.*` bindings and vars are NOT inherited from the top level: repeat every binding and var under `"previews"`.
+- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit from the production branch: repeat every binding and var there.
 - Never edit a migration that has been applied anywhere; add a new numbered one.
 - `RP_ID` is effectively permanent: changing it invalidates every registered passkey.
 - Dev routes have no auth: never build or deploy with `VITE_SHOW_DEV=true` on a public origin.
 - Session routes need `Content-Type: application/json` on every non-GET request (`requireSession` returns 415 otherwise). This is the CSRF guard for cookie routes.
-- New Worker paths outside `run_worker_first` get swallowed by the SPA fallback. Future OIDC endpoints must be covered too; see `docs/adr/0003-oidc-endpoint-paths.md`.
+- New Worker paths outside `runWorkerFirst` get swallowed by the SPA fallback. Future OIDC endpoints must be covered too; see `docs/adr/0003-oidc-endpoint-paths.md`.
 - React StrictMode (`src/web/main.tsx`) double-runs effects in dev, so pages must not fetch from D1 on mount. Dev pages load tenants on user action via the cache in `src/web/lib/tenants.ts`.
 - `DataTable.use(DT)` needs an inline oxlint `rules-of-hooks` disable (false positive: `use` is not a React hook).
-- Security-sensitive areas (auth, OIDC, crypto, database access, migrations) need maintainer review. Secrets use `wrangler secret put` or the gitignored `.dev.vars`; never commit them.
+- Security-sensitive areas (auth, OIDC, crypto, database access, migrations) need maintainer review. Secrets use `cf workers secrets update` or the gitignored `.dev.vars`; never commit them.
 - Commits are SSH-signed via Secretive. If signing fails with "No private key found", set `SSH_AUTH_SOCK` to the Secretive socket for that command.

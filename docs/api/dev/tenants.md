@@ -19,8 +19,8 @@ Base URL used in the examples: `http://localhost:5173`.
 ## Mounting and availability
 
 - `src/worker/index.ts` mounts the router with `app.route("/api/v1/dev/tenants", devTenants)`.
-- The mount is conditional: `const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true";`. When `showDev` is false, these routes are not registered. This file does not define the response for an unregistered path. `wrangler.jsonc` sets `assets.not_found_handling` to `"single-page-application"`, but that setting was not traced for these paths.
-- `wrangler.jsonc` lists `"/api/v1/dev/*"` in `assets.run_worker_first`, so requests under `/api/v1/dev/` are routed to the Worker rather than served as static assets. This pattern covers both `/api/v1/dev/tenants` and `/api/v1/dev/tenants/:slug/users`.
+- The mount is conditional: `const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true";`. When `showDev` is false, these routes are not registered. This file does not define the response for an unregistered path. `cloudflare.config.ts` sets `assets.notFoundHandling` to `"single-page-application"`, but that setting was not traced for these paths.
+- `cloudflare.config.ts` lists `"/api/v1/dev/*"` in `assets.runWorkerFirst`, so requests under `/api/v1/dev/` are routed to the Worker rather than served as static assets. This pattern covers both `/api/v1/dev/tenants` and `/api/v1/dev/tenants/:slug/users`.
 
 ## Storage
 

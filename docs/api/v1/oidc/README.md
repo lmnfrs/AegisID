@@ -27,10 +27,10 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 
 - **Issuer.** The issuer is `<origin>/t/<slug>`, for example `http://localhost:5173/t/acme`. The Worker computes the origin from `RP_ORIGIN`.
 - **Client registration.** A client must exist in the `oidc_clients` table before `authorize` accepts it. The client is public: there is no secret, and `token` does not read `client_secret`. Each client has exactly one `redirect_uri`. Both `authorize` and `token` compare it as an exact string.
-- **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Operators can also add a row directly with Wrangler, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
+- **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Operators can also add a row directly with the `cf` CLI, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
 
   ```sh
-  pnpm exec wrangler d1 execute DB --local --command "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+  pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local --sql "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.

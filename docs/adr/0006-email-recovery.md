@@ -30,6 +30,6 @@ Sign-in is by passkey only. A user who loses every passkey has no way back into 
 - The passkey register routes do not yet accept the recovery token. Today register is dev-only, so the recovery token has no effect on a production route until that follow-up lands.
 - `TOTP_ENC_KEY` loss makes every TOTP secret unreadable, and recovery then fails for those users. Key rotation is not supported.
 - `POST /recover/request` timing may reveal whether an address exists, since a send costs more time than no send. The response body does not reveal it.
-- `TOTP_ENC_KEY` must be set as a secret in production and in previews with `wrangler secret put`.
+- `TOTP_ENC_KEY` must be set as a secret in production and in previews with `cf workers secrets update`.
 - Recovery routes use `authRateLimit` (ADR 0005). Its per-IP, per-slug limit is approximate.
 - This ADR does not claim OIDC conformance.

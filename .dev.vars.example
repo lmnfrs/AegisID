@@ -11,7 +11,7 @@ JWT_PRIVATE_JWK=
 TOTP_ENC_KEY=
 
 # Cloudflare Turnstile (ADR 0007). TURNSTILE_SECRET is the secret key from the Turnstile widget.
-# Set it in production and previews with `wrangler secret put TURNSTILE_SECRET`. Never commit it.
+# Set it in production and previews with `cf workers secrets update TURNSTILE_SECRET --worker aegisid --text <value>`. Never commit it.
 # TURNSTILE_HOSTNAMES lists the hostnames the token must be issued for (localhost only here).
 TURNSTILE_SECRET=
 TURNSTILE_HOSTNAMES=localhost

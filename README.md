@@ -33,7 +33,7 @@ Only what the code uses today:
 - [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/): bound as `EMAIL`
 - [SimpleWebAuthn](https://simplewebauthn.dev) (`@simplewebauthn/server` and `@simplewebauthn/browser`, v14): passkey registration and sign-in
 - [DataTables](https://datatables.net) (`datatables.net-react`, `datatables.net-dt`): tables on the dev pages
-- [TypeScript](https://www.typescriptlang.org), [Oxlint](https://oxc.rs) and [Wrangler](https://developers.cloudflare.com/workers/wrangler/)
+- [TypeScript](https://www.typescriptlang.org), [Oxlint](https://oxc.rs) and [cf](https://developers.cloudflare.com/workers/)
 - [pnpm](https://pnpm.io): package manager
 
 ## Architecture
@@ -49,7 +49,7 @@ One Worker serves one origin. Tenants are separated by path: `/t/{slug}/...`. Th
 | `/`, `/dev/*` | SPA (static assets) | Home page and dev pages |
 | Any other path | SPA (static assets) | Falls back to the SPA page |
 
-In [wrangler.jsonc](wrangler.jsonc), `run_worker_first` lists the paths that go to the Worker before the static-assets lookup. `not_found_handling: "single-page-application"` returns the SPA for every other unknown path. A new Worker route must be added to `run_worker_first`, or the SPA will answer it.
+In [cloudflare.config.ts](cloudflare.config.ts), `runWorkerFirst` lists the paths that go to the Worker before the static-assets lookup. `notFoundHandling: "single-page-application"` returns the SPA for every other unknown path. A new Worker route must be added to `runWorkerFirst`, or the SPA will answer it.
 
 ## Local development
 
@@ -63,16 +63,16 @@ git clone https://github.com/lmnfrs/AegisID.git
 cd AegisID
 pnpm install
 cp .dev.vars.example .dev.vars
-pnpm exec wrangler d1 migrations apply DB --local
+pnpm exec cf d1 migrations apply 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local
 pnpm dev
 ```
 
 Then open <http://localhost:5173/dev>.
 
 - `pnpm install` may fail with `ERR_PNPM_IGNORED_BUILDS`. If it does, run `pnpm approve-builds` and allow `esbuild` and `workerd`. This is already set in `pnpm-workspace.yaml`. Both packages need native binaries. esbuild is the JavaScript bundler. workerd is the Workers runtime used locally.
-- `.dev.vars` sets `RP_NAME`, `RP_ID` and `RP_ORIGIN` for local work. It also needs `JWT_PRIVATE_JWK`, the access token signing key: run `node scripts/gen-jwt-key.mjs` and add the output as `JWT_PRIVATE_JWK='<json>'`. Without it, sign-in on `/dev/webauthn` and `/dev/token` fail with a 500. Run `pnpm cf-typegen` after adding it. Values in `.dev.vars` override the `vars` in `wrangler.jsonc`. `.dev.vars` is gitignored. `.dev.vars.example` is not secret and is committed.
+- `.dev.vars` sets `RP_NAME`, `RP_ID` and `RP_ORIGIN` for local work. It also needs `JWT_PRIVATE_JWK`, the access token signing key: run `node scripts/gen-jwt-key.mjs` and add the output as `JWT_PRIVATE_JWK='<json>'`. Without it, sign-in on `/dev/webauthn` and `/dev/token` fail with a 500. Run `pnpm cf-typegen` after adding it. Values in `.dev.vars` override the `vars` in `cloudflare.config.ts`. `.dev.vars` is gitignored. `.dev.vars.example` is not secret and is committed.
 - Passkeys work locally only at <http://localhost:5173>. Do not use `127.0.0.1` or a LAN IP. The passkey origin must match `RP_ORIGIN`.
-- `pnpm dev` is the daily command. Do not use `wrangler dev` for daily work.
+- `pnpm dev` is the daily command. Do not use `cf dev` for daily work.
 - The `EMAIL` binding is set to `remote: true`. The email test sends real mail, even in local development.
 
 ### Scripts
@@ -80,11 +80,11 @@ Then open <http://localhost:5173/dev>.
 | Script | What it does |
 | --- | --- |
 | `pnpm dev` | Start the Vite dev server with the Worker at <http://localhost:5173> |
-| `pnpm build` | Type-check with `tsc -b`, then build with Vite. This is the only type-check. |
+| `pnpm build` | Generate Worker types with `cf workers types`, type-check with `tsc -b`, then build with Vite. This is the only type-check. |
 | `pnpm lint` | Run Oxlint (config in `.oxlintrc.json`) |
-| `pnpm cf-typegen` | Run `wrangler types` to regenerate `worker-configuration.d.ts`. Run it after you change bindings or `vars` |
-| `pnpm preview` | Build, then run `wrangler dev` on the build |
-| `pnpm deploy` | Build, then run `wrangler deploy` |
+| `pnpm cf-typegen` | Run `cf workers types` to regenerate `.cloudflare/types/index.d.ts`. Run it after you change bindings or `vars` |
+| `pnpm preview` | Run `cf dev` |
+| `pnpm deploy` | Run `cf deploy`, which builds first |
 
 No test runner is configured yet.
 
@@ -114,7 +114,7 @@ migrations/       D1 SQL migrations (0001_init.sql)
 scripts/          gen-jwt-key.mjs (generates the JWT signing key)
 docs/             Design decisions. See docs/README.md
 public/           Static files
-wrangler.jsonc    Worker, assets, D1, email and vars config
+cloudflare.config.ts  Worker, assets, D1, email and vars config
 vite.config.ts    Vite with the React and Cloudflare plugins
 ```
 
@@ -128,7 +128,7 @@ Design decisions are recorded in [docs/README.md](docs/README.md).
 
 The target is Cloudflare Workers Builds from the `main` branch. <!-- TODO(maintainer): document the exact build and deploy commands set in the Cloudflare dashboard. They are not recorded in this repo. -->
 
-Secrets are set with `wrangler secret put <NAME>` and are never committed. Local secrets go in `.dev.vars`, which is gitignored. Before the first deploy, and for previews, generate a key with `node scripts/gen-jwt-key.mjs` and run `pnpm exec wrangler secret put JWT_PRIVATE_JWK`. Do not reuse the local key.
+Secrets are set with `cf workers secrets update <NAME> --worker aegisid --text <value>` and are never committed. Local secrets go in `.dev.vars`, which is gitignored. Before the first deploy, and for previews, generate a key with `node scripts/gen-jwt-key.mjs` and run `pnpm exec cf workers secrets update JWT_PRIVATE_JWK --worker aegisid --text '<json>'`. Do not reuse the local key.
 
 ## Contributing
 

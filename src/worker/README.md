@@ -1,21 +1,21 @@
 # Worker (src/worker)
 
-One Hono app is the Worker entry (`main` in `wrangler.jsonc` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
+One Hono app is the Worker entry (`main` in `cloudflare.config.ts` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
 Production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The [OIDC endpoints](#oidc-endpoints) provide an authorization code flow with PKCE, discovery, and JWKS. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
 
 ## Which requests reach the Worker
 
-Only paths in `assets.run_worker_first` (`wrangler.jsonc`) reach the Worker:
+Only paths in `assets.runWorkerFirst` (`cloudflare.config.ts`) reach the Worker:
 
 - `/t/*/api/*`
 - `/t/*/.well-known/*`
 - `/healthz`
 - `/api/v1/dev/*`
 
-Everything else goes to static assets. Because `not_found_handling` is `"single-page-application"`, an unknown path returns `index.html` with status 200.
+Everything else goes to static assets. Because `notFoundHandling` is `"single-page-application"`, an unknown path returns `index.html` with status 200.
 
-A new route outside these prefixes fails quietly: clients get HTML. Add its prefix to `run_worker_first` in the same change. OIDC endpoints live under `/t/{slug}/api/v1/oidc` and are covered by `/t/*/api/*` ([ADR 0003](../../docs/adr/0003-oidc-endpoint-paths.md)).
+A new route outside these prefixes fails quietly: clients get HTML. Add its prefix to `runWorkerFirst` in the same change. OIDC endpoints live under `/t/{slug}/api/v1/oidc` and are covered by `/t/*/api/*` ([ADR 0003](../../docs/adr/0003-oidc-endpoint-paths.md)).
 
 ## Route layout
 
@@ -40,10 +40,10 @@ t.route("/api/v1/thing", thing);
 
 ## Bindings and config
 
-- `Env` is a global interface generated into `worker-configuration.d.ts`. Run `pnpm cf-typegen` after you change a binding or var. Do not edit that file by hand.
-- `DB` is D1. `EMAIL` is `send_email` with `remote: true`, so the dev email test sends real mail, even locally.
+- `Env` is a global interface generated into `.cloudflare/types/index.d.ts`. Run `pnpm cf-typegen` after you change a binding or var. Do not edit that file by hand.
+- `DB` is D1. `EMAIL` is `bindings.sendEmail` with `dev: { remote: true }`, so the dev email test sends real mail, even locally.
 - Vars: `RP_NAME`, `RP_ID`, `RP_ORIGIN`.
-- The `previews` block does not inherit `vars`, `d1_databases` or `send_email`. Repeat each one there. Previews use a separate D1 database.
+- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit anything from the production branch. Repeat each var and binding there. Previews use a separate D1 database.
 - `.dev.vars` (gitignored) overrides `vars` locally. Start from `.dev.vars.example`.
 - `RP_ID` is effectively permanent. See [ADR 0001](../../docs/adr/0001-rp-id.md).
 
@@ -56,7 +56,7 @@ t.route("/api/v1/thing", thing);
 - Idempotent create: `INSERT ... ON CONFLICT DO NOTHING`, then either check `meta.changes` (409 in `dev/tenants.ts`) or `SELECT` again (`getOrCreateUser` in `dev/webauthn.ts`).
 - Single-use rows: `DELETE ... RETURNING` (see `takeChallenge`).
 - Never edit an applied migration. Add a new numbered file, such as `migrations/0002_*.sql`.
-- Apply locally with `pnpm exec wrangler d1 migrations apply DB --local`. The repo has no remote migration step. Deploy steps are still a TODO in `README.md`.
+- Apply locally with `pnpm exec cf d1 migrations apply 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local`. The repo has no remote migration step. Deploy steps are still a TODO in `README.md`.
 
 ## Responses and errors
 
@@ -150,15 +150,15 @@ Library: `@simplewebauthn/server` v14, used in `dev/webauthn.ts`.
 ## Type-checking
 
 - `pnpm build` runs `tsc -b`, then `vite build`. This is the only type check.
-- `tsconfig.worker.json`: lib ES2023, no DOM, `types: ["vite/client"]` for `import.meta.env`. It includes `worker-configuration.d.ts`, so runtime types such as `D1Database` come from there.
+- `tsconfig.worker.json`: lib ES2023, no DOM, `types: ["vite/client"]` for `import.meta.env`. It includes `.cloudflare/types/index.d.ts`, so runtime types such as `D1Database` come from there.
 - `verbatimModuleSyntax` and `erasableSyntaxOnly` are on. Use `import type` for types. No enums, namespaces or parameter properties.
 - `noUnusedLocals` and `noUnusedParameters` are on.
 
 ## Gotchas
 
-- A route missing from `run_worker_first` returns the SPA's HTML with status 200.
+- A route missing from `runWorkerFirst` returns the SPA's HTML with status 200.
 - `/api/v1/dev/*` always reaches the Worker. In production its routes are not mounted, so requests get a 404.
 - `/t/:slug/api/v1/health` does not check that the tenant exists. Do not copy it.
-- Previews need every var and binding repeated under `previews`.
+- Previews need every var and binding repeated in the `ctx.isPreview` branch.
 - Changing `RP_ID` after users register passkeys makes those passkeys unusable.
 - Auth, OIDC, crypto, database access and migrations need maintainer review ([AGENTS.md](../../AGENTS.md)).

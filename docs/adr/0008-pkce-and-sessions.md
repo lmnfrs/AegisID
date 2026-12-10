@@ -55,10 +55,10 @@ The cookie is now scoped per tenant. This section replaces the cookie rules in t
 
 ## Registering a client
 
-There is no admin API yet. Add a client with Wrangler. Use `--local` for the local database and `--remote` for the deployed D1 database.
+There is no admin API yet. Add a client with the `cf` CLI. Use `--local` for the local database and `--remote` for the deployed D1 database.
 
 ```sh
-pnpm exec wrangler d1 execute DB --local --command "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local --sql "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
 ```
 
 - `tenant_id` is the tenant's UUID (`tenants.id`), not the slug.

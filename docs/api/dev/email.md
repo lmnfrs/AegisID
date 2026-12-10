@@ -45,7 +45,7 @@ No auth middleware, rate limiter, or access check is applied to the email route 
 
 ### POST /t/:slug/api/v1/email/test
 
-Sends one fixed welcome message to the address given in the request body. The message is sent through the `EMAIL` `send_email` binding.
+Sends one fixed welcome message to the address given in the request body. The message is sent through the `EMAIL` `bindings.sendEmail` binding.
 
 **Path parameters**
 
@@ -107,7 +107,7 @@ Status codes not listed above are not produced by this handler.
 **Side effects**
 
 - Each request that passes validation calls `c.env.EMAIL.send(...)` once. This sends a real email to `to`.
-- The `EMAIL` binding is declared in `wrangler.jsonc` under `send_email` with `"remote": true`, both at the top level and under `previews`. The send therefore goes to the remote binding, not a local stub, in both local development and deployed environments.
+- The `EMAIL` binding is declared in `cloudflare.config.ts` as `bindings.sendEmail` with `dev: { remote: true }`, in both the production and `ctx.isPreview` branches. The send therefore goes to the remote binding, not a local stub, in both local development and deployed environments.
 - No database writes. No rate limiting is applied in this handler.
 
 **Examples**

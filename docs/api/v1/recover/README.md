@@ -223,7 +223,7 @@ Migration `migrations/0002_recovery.sql`.
 | `TURNSTILE_HOSTNAMES` | Var | Allowed hostnames. `aegis.lmnfrs.org` in production, `*.aegis.lmnfrs.org` in previews, `localhost` in `.dev.vars.example`. |
 | `JWT_PRIVATE_JWK` | Secret | Signs and verifies tokens. |
 | `RP_NAME`, `RP_ORIGIN` | Var | `otpauth` issuer and link origin. |
-| `EMAIL` | Binding | `send_email`, used for all mail. |
+| `EMAIL` | Binding | `bindings.sendEmail`, used for all mail. |
 | `AUTH_LIMITER` | Binding | Rate limit. |
 
-`/t/*/api/*` is already in `run_worker_first`, so these routes reach the Worker.
+`/t/*/api/*` is already in `runWorkerFirst`, so these routes reach the Worker.

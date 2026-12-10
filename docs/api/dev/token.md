@@ -248,7 +248,7 @@ node scripts/gen-jwt-key.mjs
 The script prints one line of JSON to standard output. Its `kid` is the SHA-256 thumbprint of the public part. Store the output as follows (from the script's own comments):
 
 - Local development: add it to `.dev.vars` as `JWT_PRIVATE_JWK='<json>'`.
-- Production: run `pnpm exec wrangler secret put JWT_PRIVATE_JWK`.
+- Production: run `pnpm exec cf workers secrets update JWT_PRIVATE_JWK --worker aegisid --text '<json>'`.
 
 Never commit the output. Never paste a real key into documentation, issues or logs.
 

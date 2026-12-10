@@ -9,7 +9,7 @@
 
 ## Decision
 
-- Use the Workers Rate Limiting binding `AUTH_LIMITER` (`ratelimits` in `wrangler.jsonc`): 10 requests per 60 seconds. The binding is repeated under `previews` with its own `namespace_id` so counters do not mix.
+- Use the Workers Rate Limiting binding `AUTH_LIMITER` (`bindings.rateLimit` in `cloudflare.config.ts`): 10 requests per 60 seconds. The binding is repeated in the `ctx.isPreview` branch with its own `namespace` so counters do not mix.
 - The middleware is `authRateLimit` in `src/worker/lib/ratelimit.ts`. The key is `{slug}:{cf-connecting-ip}`. A limited request gets `429` and `Retry-After: 60`.
 - It runs before any D1 access, so slug scanning is throttled too.
 - Applied to `register/options` and `login/options` only. `verify` routes are not limited: challenges are single-use and expire after 5 minutes, and a shared IP should not be throttled mid-flow.

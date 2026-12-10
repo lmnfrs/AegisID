@@ -6,8 +6,8 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 
 - `index.html` (repo root) loads `/src/web/main.tsx`. `main.tsx` renders `<App />` inside `StrictMode`.
 - `App.tsx` wraps the routes in `BrowserRouter`. Move between pages with `<Link>` or `<NavLink>`. Never use `<a href>` for an internal link.
-- A refresh or a direct visit to an SPA path gets `index.html` back. `not_found_handling: "single-page-application"` in `wrangler.jsonc` does this.
-- Paths listed in `assets.run_worker_first` go to the Worker instead: `/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/dev/*`. A new Worker route must be added there, or the SPA answers it. See [../worker/README.md](../worker/README.md).
+- A refresh or a direct visit to an SPA path gets `index.html` back. `notFoundHandling: "single-page-application"` in `cloudflare.config.ts` does this.
+- Paths listed in `assets.runWorkerFirst` go to the Worker instead: `/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/dev/*`. A new Worker route must be added there, or the SPA answers it. See [../worker/README.md](../worker/README.md).
 
 ## Routing
 
