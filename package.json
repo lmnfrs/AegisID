@@ -10,7 +10,8 @@
     "cf-typegen": "wrangler types",
     "lint": "oxlint",
     "preview": "pnpm run build && wrangler dev",
-    "deploy": "pnpm run build && wrangler deploy"
+    "deploy": "pnpm run build && wrangler deploy",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
+    "@cloudflare/vitest-pool-workers": "0.23.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -37,6 +39,7 @@
     "oxlint": "^1.95.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.0",
+    "vitest": "4.1.12",
     "wrangler": "^4.169.0"
   }
 }
