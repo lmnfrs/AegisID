@@ -1,7 +1,7 @@
 // Recovery requests remain mock data and are not an authorization source.
 import { createContext, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { usePortal } from './PortalContext';
+import { useSessionMe } from '../sessionMe';
 
 export type ManagedUserRole = 'ADMIN' | 'USER';
 export type ManagedUserStatus = 'ACTIVE' | 'PENDING_ENROLLMENT';
@@ -140,9 +140,9 @@ export function resolveSuspendTargets(
 const AdminContext = createContext<AdminContextValue | null>(null);
 
 export function AdminProvider({ children }: { children: ReactNode }) {
-  const { currentTenant } = usePortal();
+  const me = useSessionMe();
   const [dataByTenant, setDataByTenant] = useState<Record<string, TenantAdminState>>(INITIAL_ADMIN_DATA);
-  const tenantKey = currentTenant.slug;
+  const tenantKey = me.tenantSlug;
   const currentState = dataByTenant[tenantKey] ?? EMPTY_ADMIN_STATE;
   const resolveRecoveryRequest: AdminContextValue['resolveRecoveryRequest'] = (requestId, decision) => {
     setDataByTenant((prev) => {

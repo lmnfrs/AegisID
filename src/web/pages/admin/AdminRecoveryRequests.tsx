@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { usePortal } from '../../context/mock/PortalContext';
+import { useSessionMe } from '../../context/sessionMe';
 import { useAdmin } from '../../context/mock/AdminContext';
 import type { RecoveryRequestItem } from '../../context/mock/AdminContext';
 import AdminPagination from '../../components/admin/AdminPagination';
@@ -10,7 +10,7 @@ import { ICONS } from '../../lib/icons';
 type RecoveryStatusFilter = 'ALL' | RecoveryRequestItem['status'];
 
 export default function AdminRecoveryRequests() {
-  const { currentTenant } = usePortal();
+  const me = useSessionMe();
   const { recoveryRequests, pendingRecoveryCount, resolveRecoveryRequest } = useAdmin();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,7 +30,7 @@ export default function AdminRecoveryRequests() {
   useEffect(() => {
     setPendingDecision(null);
     setPage(1);
-  }, [currentTenant.id]);
+  }, [me.tenantId]);
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -87,7 +87,7 @@ export default function AdminRecoveryRequests() {
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Recovery Request</h1>
         <p>
-          Review and verify assisted account recovery requests in {currentTenant.name} ({pendingRecoveryCount} pending).
+          Review and verify assisted account recovery requests in {me.tenantName} ({pendingRecoveryCount} pending).
         </p>
       </div>
 

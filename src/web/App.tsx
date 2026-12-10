@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { Fragment, lazy, Suspense } from 'react';
+import type { ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { DevLayout } from './pages/dev/DevLayout';
 import { devPages } from './pages/dev/devPages';
@@ -10,7 +11,7 @@ import VerifyEmail from './pages/VerifyEmail';
 import Login from './pages/Login';
 import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
-import { PortalProvider } from './context/mock/PortalContext';
+import { useSessionMe } from './context/sessionMe';
 import UserPortalShell from './components/portal/UserPortalShell';
 import RequireSession from './components/portal/RequireSession';
 import DashProfile from './pages/dash/DashProfile';
@@ -34,6 +35,12 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 // Single gate for every dev route: dev server, or an explicit VITE_SHOW_DEV=true build.
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
+// Remounts the portal subtree when the signed-in tenant or user changes so no state carries across accounts.
+function SessionBoundary({ children }: { children: ReactNode }) {
+  const me = useSessionMe();
+  return <Fragment key={JSON.stringify([me.tenantSlug, me.tenantId, me.userId])}>{children}</Fragment>;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -52,11 +59,11 @@ export default function App() {
               <Route path="stepup" element={<StepUp />} />
               <Route
                 element={
-                  <PortalProvider>
+                  <SessionBoundary>
                     <AdminProvider>
                       <UserPortalShell />
                     </AdminProvider>
-                  </PortalProvider>
+                  </SessionBoundary>
                 }
               >
                 {/* User Portal */}
