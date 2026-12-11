@@ -21,7 +21,7 @@
     "@simplewebauthn/server": "^14.2.0",
     "datatables.net-dt": "^3.1.7",
     "datatables.net-react": "^2.0.1",
-    "hono": "^5.0.0",
+    "hono": "^5.0.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
