@@ -55,10 +55,11 @@ The cookie is now scoped per tenant. This section replaces the cookie rules in t
 
 ## Registering a client
 
-There is no admin API yet. Add a client with the `cf` CLI. Use `--local` for the local database and `--remote` for the deployed D1 database.
+There is no admin API yet. Add a client with SQL. `cf d1 query` has no `--local` mode, so use `sqlite3` on the local state file (created by `pnpm dev`), and `cf d1 query` without `--local` for the deployed D1 database.
 
 ```sh
-pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local --sql "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+# deployed: pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --sql "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
 ```
 
 - `tenant_id` is the tenant's UUID (`tenants.id`), not the slug.

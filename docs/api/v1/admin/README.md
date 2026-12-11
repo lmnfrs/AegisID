@@ -205,10 +205,10 @@ This app sends `scope=5` to request sign-in and email. Invalid requests return `
 There is no admin API for roles yet. Set the role with SQL. The tenant is identified by `tenants.id`, the UUID, not by the slug.
 
 ```sh
-pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local --sql "UPDATE users SET role='admin' WHERE tenant_id = '<tenant uuid>' AND username = '<name>'"
+sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "UPDATE users SET role='admin' WHERE tenant_id = '<tenant uuid>' AND username = '<name>'"
 ```
 
-Use `--remote` instead of `--local` for the deployed D1 database. To demote a user, set `role='user'` in the same statement.
+For the deployed D1 database, run `pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --sql "..."` (`cf d1 query` has no `--local` mode). To demote a user, set `role='user'` in the same statement.
 
 After the update, the user's next request to an admin route succeeds without a new sign-in. The user's existing session cookie stays valid until it expires.
 

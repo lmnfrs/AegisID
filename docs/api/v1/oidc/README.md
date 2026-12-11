@@ -30,7 +30,7 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 - **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Operators can also add a row directly with the `cf` CLI, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
 
   ```sh
-  pnpm exec cf d1 query 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local --sql "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
+  sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
