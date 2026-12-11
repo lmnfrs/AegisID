@@ -14,15 +14,18 @@ Examples use the local origin `http://localhost:5173` and the tenant slug `acme`
 | --- | --- | --- | --- | --- |
 | POST | `/recover/request` | Public | `authRateLimit`, `requireTurnstile("recover_request")` | Email a recovery link |
 | POST | `/recover` | Public | `authRateLimit`, `requireTurnstile("recover")` | Exchange link token and TOTP code for a recovery token |
+| POST | `/recover/passkey/options` | Recovery token | `authRateLimit`, `requireTurnstile("recover_passkey_options")`, `requireToken(RECOVERY_AUDIENCE, "register_passkey")` | Registration options for the new passkey |
+| POST | `/recover/passkey/verify` | Recovery token | `authRateLimit`, `requireTurnstile("recover_passkey_verify")`, `requireToken(RECOVERY_AUDIENCE, "register_passkey")` | Register the new passkey, retire all others |
 | POST | `/email/verify` | Public | `authRateLimit`, `requireTurnstile("email_verify")` | Consume an email verification link |
 
 All three accept and return JSON. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
 
 ## Current status
 
-- `POST /recover` returns a recovery token (audience `aegisid-recovery`, scope `register_passkey`). **No route in `src/worker` accepts that audience or scope yet.** `requireToken` (`src/worker/lib/auth.ts`) is not called by any route. Nothing consumes the recovery token on the server side.
-- Recovery does not revoke or remove any passkey.
-- The SPA passkey step of the recovery page is mocked; it does not call the API with the recovery token.
+- `POST /recover` returns a recovery token (audience `aegisid-recovery`, scope `register_passkey`) and stores its `jti` in `recovery_grants`. Only `/recover/passkey/options` and `/recover/passkey/verify` accept it.
+- The recovery token is single use: `/recover/passkey/verify` succeeds only while the grant row exists, and deletes it in the same D1 batch that registers the new passkey.
+- A successful verify **deletes every other credential and every session of the user**, records a `passkey_recovered` event, and emails a notice. If the user has no email on file, no notice is sent.
+- Not tested end to end yet: there is no test runner. Verify manually with a virtual authenticator.
 
 ## Recovery flow
 
@@ -163,6 +166,35 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/recover \
   -H 'cf-turnstile-response: <turnstile token>' \
   -d '{"token":"<token from link>","code":"123456"}'
 ```
+
+---
+
+## POST /t/:slug/api/v1/recover/passkey/options
+
+Recovery token. Returns WebAuthn registration options for the new passkey.
+
+**Headers:** `Authorization: Bearer <recovery token>`, `cf-turnstile-response` (action `recover_passkey_options`). **Body:** `{}`.
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `200` | `{"ok": true, "challengeId": "<id>", "options": {...}}` | Grant is live. Existing credentials are listed in `excludeCredentials`. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | Token missing, invalid, wrong audience, scope, tenant or user; or the grant is spent or expired. |
+| `403` / `429` | as above | Turnstile failed / rate limit. |
+
+## POST /t/:slug/api/v1/recover/passkey/verify
+
+Recovery token. Verifies the attestation, then in **one D1 batch**: inserts the new credential (only while the grant is live), deletes the user's other credentials and sessions, records `passkey_recovered`, and deletes the grant.
+
+**Headers:** `Authorization: Bearer <recovery token>`, `cf-turnstile-response` (action `recover_passkey_verify`).
+
+**Body:** `{"challengeId": string, "response": <RegistrationResponseJSON>, "nickname": string (1-64 chars)}`
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `200` | `{"ok": true}` | New passkey stored; old credentials and sessions removed. |
+| `400` | `nickname must be 1-64 characters`, `response is required`, `Unknown, expired or already used challenge`, `Registration not verified` | Bad input or failed verification. A failed verification does not spend the grant, so the user can retry within the token's 10 minutes. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | As for options, or the grant was spent between the check and the batch. |
+| `409` | `Passkey already registered` | Credential ID already exists. |
 
 ---
 
