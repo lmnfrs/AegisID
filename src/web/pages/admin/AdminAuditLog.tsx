@@ -162,6 +162,7 @@ export default function AdminAuditLog() {
                 <option value="sign_in">Sign in</option>
                 <option value="oidc_authorized">OIDC authorized</option>
                 <option value="oidc_client_registered">OIDC client registered</option>
+                <option value="passkey_recovered">Passkey recovered</option>
               </select>
             </label>
             <label className="filter-control">

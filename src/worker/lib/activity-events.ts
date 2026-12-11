@@ -3,7 +3,7 @@ import { errorMessage } from "./webauthn-db";
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" };
 const DAY_MS = 86_400_000;
-const EVENT_KINDS = ["sign_in", "oidc_authorized", "oidc_client_registered"] as const;
+const EVENT_KINDS = ["sign_in", "oidc_authorized", "oidc_client_registered", "passkey_recovered"] as const;
 
 type EventPageRow = {
   page: number;
@@ -67,7 +67,8 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
       OR instr(lower(service_name), lower(?)) > 0 OR instr(lower(kind), lower(?)) > 0
       OR instr(CASE kind WHEN 'sign_in' THEN 'sign in'
         WHEN 'oidc_authorized' THEN 'oidc authorized'
-        WHEN 'oidc_client_registered' THEN 'oidc client registered' ELSE '' END, lower(?)) > 0)`);
+        WHEN 'oidc_client_registered' THEN 'oidc client registered'
+        WHEN 'passkey_recovered' THEN 'passkey recovered' ELSE '' END, lower(?)) > 0)`);
     bindings.push(search, search, search, search, search, search, search);
   }
 

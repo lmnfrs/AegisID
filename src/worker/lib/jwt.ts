@@ -74,7 +74,7 @@ export async function signAccessToken(
     clientId?: string;
     clientUuid?: string;
   },
-): Promise<{ token: string; expiresAt: number }> {
+): Promise<{ token: string; expiresAt: number; jti: string }> {
   const jwk = parsePrivateJwk(env);
   if (!jwk.kid) throw new Error("JWT_PRIVATE_JWK has no kid");
 
@@ -106,6 +106,7 @@ export async function signAccessToken(
   return {
     token: `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`,
     expiresAt: exp * 1000,
+    jti: payload.jti,
   };
 }
 

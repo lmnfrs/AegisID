@@ -4,7 +4,7 @@ import { tenantPathFor } from '../lib/tenantPath';
 
 export interface ActivityEvent {
   id: string;
-  kind: 'sign_in' | 'oidc_authorized' | 'oidc_client_registered';
+  kind: 'sign_in' | 'oidc_authorized' | 'oidc_client_registered' | 'passkey_recovered';
   createdAt: number;
   country: string | null;
   passkeyName: string | null;
@@ -28,6 +28,7 @@ export const AUDIT_ACTION_LABELS: Record<ActivityEvent['kind'], string> = {
   sign_in: 'Sign in',
   oidc_authorized: 'OIDC authorized',
   oidc_client_registered: 'OIDC client registered',
+  passkey_recovered: 'Passkey recovered',
 };
 
 export function useActivityEvents(path: '/api/v1/dash/activity' | '/api/v1/admin/audit', params: URLSearchParams) {

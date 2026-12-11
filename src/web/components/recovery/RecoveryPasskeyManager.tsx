@@ -1,31 +1,70 @@
-import { useState } from 'react';
-import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
+import { useRef, useState } from 'react';
 import { guessDeviceName } from '../../lib/deviceName';
+import { RecoveryPasskeyFailure, registerRecoveryPasskey } from '../../lib/recoveryPasskey';
+import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 import BrandLogo from '../BrandLogo';
+import Turnstile from '../Turnstile';
+import type { TurnstileHandle } from '../Turnstile';
 
-// recoveryToken: short-lived recovery JWT from POST /recover. Held in memory only; wired up
-// when passkey registration is implemented.
+// recoveryToken: short-lived recovery JWT from POST /recover. Held in memory only. The server
+// accepts it once: the new passkey replaces every old one and ends the user's sessions.
 interface RecoveryPasskeyManagerProps {
+  slug: string;
   recoveryToken: string;
   onFinish: () => void;
+  onExpired: () => void;
 }
 
-export default function RecoveryPasskeyManager({ onFinish }: RecoveryPasskeyManagerProps) {
-  const { status, errorMessage, registerNewPasskey } = usePasskeyAuth();
+type Status = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
+
+const MESSAGES = {
+  bot_check: TURNSTILE_BOT_CHECK_FAILED,
+  rate_limited: 'Too many requests. Please wait a moment and try again.',
+  cancelled: 'You cancelled the Passkey registration or your device does not support it.',
+  duplicate: 'This device already has a registered Passkey. Use a different authenticator.',
+  failed: 'Cannot register Passkey. Please try again.',
+} as const;
+
+export default function RecoveryPasskeyManager({ slug, recoveryToken, onFinish, onExpired }: RecoveryPasskeyManagerProps) {
+  const [status, setStatus] = useState<Status>('idle');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deviceName] = useState(guessDeviceName);
+  const [optionsToken, setOptionsToken] = useState<string | null>(null);
+  const [verifyToken, setVerifyToken] = useState<string | null>(null);
+  const optionsRef = useRef<TurnstileHandle>(null);
+  const verifyRef = useRef<TurnstileHandle>(null);
 
   const handleRecover = async () => {
-    // 1. Call backend API to revoke all old passkeys for the user
-    const isSuccess = await registerNewPasskey(`${deviceName} (Recovered)`);
-
-    if (isSuccess) {
-      window.setTimeout(() => {
-        onFinish();
-      }, 1500);
+    if (!optionsToken || !verifyToken) return;
+    setStatus('waiting');
+    setErrorMessage(null);
+    try {
+      await registerRecoveryPasskey({
+        slug,
+        recoveryToken,
+        optionsTurnstile: optionsToken,
+        verifyTurnstile: verifyToken,
+        nickname: `${deviceName} (Recovered)`,
+      });
+      setStatus('success');
+    } catch (err) {
+      const kind = err instanceof RecoveryPasskeyFailure ? err.kind : 'failed';
+      if (kind === 'expired') {
+        onExpired();
+        return;
+      }
+      setStatus('error');
+      setErrorMessage(MESSAGES[kind]);
+    } finally {
+      // Both Turnstile tokens are single use.
+      optionsRef.current?.reset();
+      verifyRef.current?.reset();
+      setOptionsToken(null);
+      setVerifyToken(null);
     }
   };
 
-  const isBusy = status === 'waiting' || status === 'verifying_server';
+  const isBusy = status === 'waiting';
 
   return (
     <div className="card stack" style={{ maxWidth: '420px', width: '100%', margin: '0 auto', textAlign: 'center' }}>
@@ -49,9 +88,33 @@ export default function RecoveryPasskeyManager({ onFinish }: RecoveryPasskeyMana
         </div>
       )}
 
+      {status !== 'success' && (
+        <>
+          <Turnstile
+            ref={optionsRef}
+            action="recover_passkey_options"
+            onToken={setOptionsToken}
+            onError={() => setErrorMessage(TURNSTILE_LOAD_ERROR)}
+            onExpired={() => setOptionsToken(null)}
+          />
+          <Turnstile
+            ref={verifyRef}
+            action="recover_passkey_verify"
+            onToken={setVerifyToken}
+            onError={() => setErrorMessage(TURNSTILE_LOAD_ERROR)}
+            onExpired={() => setVerifyToken(null)}
+          />
+        </>
+      )}
+
       <div style={{ marginTop: 'var(--space-2)' }}>
         {(status === 'idle' || status === 'error') && (
-          <button type="button" className="btn btn--primary btn--block" onClick={handleRecover}>
+          <button
+            type="button"
+            className="btn btn--primary btn--block"
+            onClick={handleRecover}
+            disabled={!optionsToken || !verifyToken}
+          >
             Delete lost Passkeys &amp; Add new Passkey
           </button>
         )}
@@ -59,7 +122,7 @@ export default function RecoveryPasskeyManager({ onFinish }: RecoveryPasskeyMana
         {isBusy && (
           <button type="button" className="btn btn--primary btn--block" disabled aria-busy="true">
             <span className="spinner" />
-            {status === 'waiting' ? 'Waiting for Verification...' : 'Revoking old passkeys & saving...'}
+            Waiting for Verification...
           </button>
         )}
 

@@ -1,5 +1,10 @@
 import { Hono } from "hono";
 import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+} from "@simplewebauthn/server";
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import {
   RECOVERY_AUDIENCE,
   RECOVERY_TOKEN_TTL_SECONDS,
   signAccessToken,
@@ -7,9 +12,15 @@ import {
 import { sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requireToken } from "../lib/auth";
 import { requireTurnstile } from "../lib/turnstile";
 import { verifyTotp } from "../lib/totp";
-import { toBytes } from "../lib/webauthn-db";
+import {
+  credentialsOf,
+  saveChallenge,
+  takeChallenge,
+  toBytes,
+} from "../lib/webauthn-db";
 import {
   createToken,
   decryptUserSecret,
@@ -111,6 +122,10 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
     const tenantId = await findTenantId(c.env.DB, slug);
     if (!tenantId) return fail();
 
+    // An unresolved wildcard origin would put `*` in the token issuer. Fail before any attempt is spent.
+    const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
+    if (origin.includes("*")) return fail();
+
     const row = await c.env.DB
       .prepare(
         "SELECT id, user_id FROM recovery_tokens " +
@@ -162,8 +177,7 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
 
     await c.env.DB.prepare("DELETE FROM recovery_tokens WHERE id = ?").bind(row.id).run();
 
-    const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
-    const { token, expiresAt } = await signAccessToken(c.env, {
+    const { token, expiresAt, jti } = await signAccessToken(c.env, {
       issuer: `${origin}/t/${slug}`,
       audience: RECOVERY_AUDIENCE,
       userId: row.user_id,
@@ -171,6 +185,15 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
       ttlSeconds: RECOVERY_TOKEN_TTL_SECONDS,
       scope: "register_passkey",
     });
+
+    // The JWT alone cannot be revoked. The grant row makes it single use: the passkey
+    // replacement below only succeeds while this row exists, and deletes it.
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM recovery_grants WHERE expires_at <= ?").bind(Date.now()),
+      c.env.DB
+        .prepare("INSERT INTO recovery_grants (jti, tenant_id, user_id, expires_at) VALUES (?, ?, ?, ?)")
+        .bind(jti, tenantId, row.user_id, expiresAt),
+    ]);
 
     if (user.email) {
       try {
@@ -191,6 +214,180 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
     return fail();
   }
 });
+
+const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
+const NICKNAME_MAX = 64;
+
+// Recovery passkey registration. Authorized by the recovery JWT from POST /recover (Bearer),
+// never by a cookie. The JWT must name a live row in recovery_grants for this tenant and user.
+const recoveryToken = requireToken(RECOVERY_AUDIENCE, "register_passkey");
+
+function grantIsLive(db: D1Database, jti: string, tenantId: string, userId: string) {
+  return db
+    .prepare(
+      "SELECT 1 AS live FROM recovery_grants WHERE jti = ? AND tenant_id = ? AND user_id = ? AND expires_at > ?",
+    )
+    .bind(jti, tenantId, userId, Date.now())
+    .first();
+}
+
+recover.post(
+  "/recover/passkey/options",
+  authRateLimit,
+  requireTurnstile("recover_passkey_options"),
+  recoveryToken,
+  async (c) => {
+    const unauthorized = () => c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
+    const slug = c.req.param("slug") ?? "";
+    if (!validSlug(slug)) return unauthorized();
+    const claims = c.get("claims");
+
+    try {
+      const tenantId = await findTenantId(c.env.DB, slug);
+      if (!tenantId || !(await grantIsLive(c.env.DB, claims.jti, tenantId, claims.sub))) return unauthorized();
+
+      const user = await c.env.DB
+        .prepare("SELECT username, user_handle FROM users WHERE tenant_id = ? AND id = ?")
+        .bind(tenantId, claims.sub)
+        .first<{ username: string; user_handle: unknown }>();
+      if (!user) return unauthorized();
+
+      // Old credentials stay excluded: a lost authenticator cannot be re-added as the new one.
+      const existing = await credentialsOf(c.env.DB, tenantId, claims.sub);
+      const options = await generateRegistrationOptions({
+        rpName: c.env.RP_NAME,
+        rpID: c.env.RP_ID,
+        userName: user.username,
+        userID: toBytes(user.user_handle),
+        attestationType: "none",
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        excludeCredentials: existing,
+      });
+      const challengeId = await saveChallenge(c.env.DB, tenantId, options.challenge, "register", claims.sub);
+      return c.json({ ok: true, challengeId, options }, 200, NO_STORE);
+    } catch (error) {
+      console.error(JSON.stringify({ msg: "recovery passkey options failed", error: errorMessage(error) }));
+      return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+    }
+  },
+);
+
+// Registers the new passkey and retires everything else in ONE batch: the insert only happens
+// while the grant is live, and the deletes only happen once the new credential exists. A replayed
+// or raced token inserts nothing and changes nothing.
+recover.post(
+  "/recover/passkey/verify",
+  authRateLimit,
+  requireTurnstile("recover_passkey_verify"),
+  recoveryToken,
+  async (c) => {
+    const unauthorized = () => c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
+    const slug = c.req.param("slug") ?? "";
+    if (!validSlug(slug)) return unauthorized();
+    const claims = c.get("claims");
+
+    const body = await readBody(c.req.raw);
+    const nickname = typeof body.nickname === "string" ? body.nickname.trim() : "";
+    if (nickname.length < 1 || nickname.length > NICKNAME_MAX) {
+      return c.json({ ok: false, error: `nickname must be 1-${NICKNAME_MAX} characters` }, 400, NO_STORE);
+    }
+    if (!isObject(body.response)) return c.json({ ok: false, error: "response is required" }, 400, NO_STORE);
+    const response = body.response as unknown as RegistrationResponseJSON;
+
+    try {
+      const tenantId = await findTenantId(c.env.DB, slug);
+      if (!tenantId || !(await grantIsLive(c.env.DB, claims.jti, tenantId, claims.sub))) return unauthorized();
+
+      const stored = await takeChallenge(c.env.DB, body.challengeId, tenantId, "register");
+      if (!stored || stored.userId !== claims.sub) {
+        return c.json({ ok: false, error: "Unknown, expired or already used challenge" }, 400, NO_STORE);
+      }
+      const result = await verifyRegistrationResponse({
+        response,
+        expectedChallenge: stored.challenge,
+        expectedOrigin: expectedOrigin(c.env.RP_ORIGIN, c.req.url),
+        expectedRPID: c.env.RP_ID,
+        requireUserVerification: true,
+      }).catch(() => null);
+      if (!result?.verified) {
+        return c.json({ ok: false, error: "Registration not verified" }, 400, NO_STORE);
+      }
+
+      const { credential } = result.registrationInfo;
+      const now = Date.now();
+      const userName = (
+        await c.env.DB
+          .prepare("SELECT username FROM users WHERE tenant_id = ? AND id = ?")
+          .bind(tenantId, claims.sub)
+          .first<{ username: string }>()
+      )?.username;
+      if (!userName) return unauthorized();
+
+      const newExists = "EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ? AND id = ?)";
+      let batch: D1Result[];
+      try {
+        batch = await c.env.DB.batch([
+          c.env.DB
+            .prepare(
+              "INSERT INTO credentials (id, tenant_id, user_id, public_key, counter, transports, created_at, nickname) " +
+                "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (" +
+                "SELECT 1 FROM recovery_grants WHERE jti = ? AND tenant_id = ? AND user_id = ? AND expires_at > ?)",
+            )
+            .bind(
+              credential.id, tenantId, claims.sub, credential.publicKey, credential.counter,
+              credential.transports ? JSON.stringify(credential.transports) : null, now, nickname,
+              claims.jti, tenantId, claims.sub, now,
+            ),
+          c.env.DB
+            .prepare(`DELETE FROM credentials WHERE tenant_id = ? AND user_id = ? AND id != ? AND ${newExists}`)
+            .bind(tenantId, claims.sub, credential.id, tenantId, claims.sub, credential.id),
+          c.env.DB
+            .prepare(`DELETE FROM sessions WHERE tenant_id = ? AND user_id = ? AND ${newExists}`)
+            .bind(tenantId, claims.sub, tenantId, claims.sub, credential.id),
+          c.env.DB
+            .prepare(
+              "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
+                `created_at, passkey_name) SELECT ?, ?, ?, ?, ?, 'passkey_recovered', ?, ? WHERE ${newExists}`,
+            )
+            .bind(crypto.randomUUID(), tenantId, claims.sub, userName, claims.sub, now, nickname,
+              tenantId, claims.sub, credential.id),
+          c.env.DB.prepare("DELETE FROM recovery_grants WHERE jti = ?").bind(claims.jti),
+        ]);
+      } catch (error) {
+        if (/UNIQUE|constraint/i.test(errorMessage(error))) {
+          return c.json({ ok: false, error: "Passkey already registered" }, 409, NO_STORE);
+        }
+        throw error;
+      }
+      // No row inserted means the grant was spent or expired between the check and the batch.
+      if (batch[0].meta.changes !== 1) return unauthorized();
+
+      const email = (
+        await c.env.DB
+          .prepare("SELECT email FROM users WHERE tenant_id = ? AND id = ?")
+          .bind(tenantId, claims.sub)
+          .first<{ email: string | null }>()
+      )?.email;
+      if (email) {
+        try {
+          await sendMail(
+            c.env,
+            email,
+            "Your passkeys were replaced",
+            "A recovery just replaced all passkeys on your account with a new one and signed out your sessions. If this was not you, contact your administrator right away.",
+          );
+        } catch (error) {
+          console.error(JSON.stringify({ msg: "recovery passkey notice failed", error: errorMessage(error) }));
+        }
+      }
+      return c.json({ ok: true }, 200, NO_STORE);
+    } catch (error) {
+      console.error(JSON.stringify({ msg: "recovery passkey verify failed", error: errorMessage(error) }));
+      return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+    }
+  },
+);
+
 
 // Public: consumes an email verification link and sets users.email. The emailed link token
 // alone authorizes this. Possession of the link proves ownership of the mailbox, because the

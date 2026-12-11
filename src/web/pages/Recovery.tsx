@@ -83,7 +83,12 @@ export default function Recovery() {
       )}
 
       {currentStep === 'PASSKEY' && recoveryToken && (
-        <RecoveryPasskeyManager recoveryToken={recoveryToken} onFinish={handleFinish} />
+        <RecoveryPasskeyManager
+          slug={slug}
+          recoveryToken={recoveryToken}
+          onFinish={handleFinish}
+          onExpired={handleSessionExpired}
+        />
       )}
     </RecoveryRestrictedShell>
   );
