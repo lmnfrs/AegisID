@@ -1,0 +1,55 @@
+# Tenant Administration
+
+## Purpose
+
+Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*` guarded by `requireSession` and `requireAdmin`: admin access verification, paginated user directory with secret redaction, OIDC app management, and planned user/enrollment/assisted-recovery workflows.
+
+## Requirements
+
+### Requirement: Admin Access Check and Tenant-Scoped User Directory with Secret Redaction
+`GET /admin/ping` MUST confirm admin role (`{ ok: true, role: "admin" }`). `GET /admin/users` MUST return paginated users strictly within `session.tenantId` with search/date/role/status filters and non-sensitive auth metadata (`passkeyCount`, `totpEnabled`, `lastLoginAt`, `activeAdminCount`), never exposing TOTP ciphertexts or raw public keys. (Governs `BR-02`, `BR-03`, `BR-04`, `US-A01`; Status: Implemented)
+
+#### Scenario: AC-A01.4 — Sensitive credential redaction in admin user responses
+- **WHEN** a tenant admin calls `GET /t/:slug/api/v1/admin/users`
+- **THEN** the Worker returns paginated user rows scoped to `session.tenantId` with `Cache-Control: no-store`, including only `status`, `totpEnabled`, `passkeyCount`, and `lastLoginAt`, and omitting `totp_secret_enc` and raw `public_key` bytes
+
+### Requirement: Tenant-Scoped User Provisioning, Disabling, and Role Assignment
+Tenant admins MUST be able to provision new users, edit profile metadata, suspend/disable accounts (`users.status = 'suspended'`) while retaining `activity_events`, and change `users.role` (`admin` | `user`) strictly within their tenant, writing audit events for each mutation. (Governs `BR-03`, `BR-04`, `BR-07`, `BR-16`, `US-A01`; Status: Planned — schema columns exist; backend mutation endpoints not yet implemented)
+
+#### Scenario: AC-A01.2 — Account creation and suspension within tenant
+- **WHEN** a tenant admin creates a user or suspends an existing user within their tenant
+- **THEN** the new user starts without passkeys (`pending_enrollment`), suspended users (`status = 'suspended'`) are blocked from signing in, and historic audit logs remain intact
+
+#### Scenario: AC-A01.3 — Tenant role assignment and audit trail
+- **WHEN** a tenant admin updates a same-tenant user's role between `admin` and `user`
+- **THEN** the updated role persists in `users.role`, applies on the next request, and writes an audit event
+
+### Requirement: Admin Enrollment Approval and Assisted Recovery Initiation
+Tenant admins MUST be able to approve first-time enrollment for same-tenant pending users (issuing a single-use SHA-256-hashed enrollment link) and initiate assisted recovery for same-tenant users after re-proofing (issuing a scoped recovery grant without changing active account status), logging both actions. (Governs `BR-02`, `BR-07`, `BR-09`, `BR-10`, `BR-11`, `BR-12`, `US-A02`, `US-A03`; Status: Planned — backend endpoints not yet implemented)
+
+#### Scenario: AC-A02.1 — Validate tenant scope and pending status before enrollment approval
+- **WHEN** a tenant admin invokes enrollment approval for a user
+- **THEN** the server MUST confirm the user belongs to `session.tenantId` and has not completed passkey enrollment
+
+#### Scenario: AC-A02.2 — Enrollment magic link generation and audit logging
+- **WHEN** enrollment approval succeeds
+- **THEN** the server MUST create a ≥128-bit random token stored only as SHA-256 hash with expiration, email the activation link, and write an audit event
+
+#### Scenario: AC-A03.1 — Tenant scope check for assisted recovery
+- **WHEN** a tenant admin initiates assisted recovery after organizational re-proofing
+- **THEN** the server MUST verify `user.tenant_id == admin.tenant_id` before issuing a recovery grant
+
+#### Scenario: AC-A03.2 — Scoped assisted recovery issuance and audit logging
+- **WHEN** assisted recovery is initiated for a valid same-tenant user
+- **THEN** the server MUST issue a scoped single-use recovery grant (credential replacement only, no SSO), preserve active account status, and record an audit event
+
+### Requirement: Tenant OIDC Application Registration and Listing
+`GET /admin/services` MUST list paginated tenant OIDC clients with `scopeIds` and `scopeSlots`. `POST /admin/services` MUST enforce an 8 KiB limit, validate `name`, `clientId`, strict `redirectUri`, and `scopeIds` (including `openid`), reject duplicates (`409`), initialize `clientUuid` and `oidc_client_scopes`, and log `oidc_client_registered`. (Governs `BR-02`, `BR-04`, `BR-06`, `BR-16`, `BR-19`, `US-A04`; Status: Partial)
+
+#### Scenario: AC-A04.1 — Tenant-scoped OIDC client listing and creation
+- **WHEN** a tenant admin calls `GET` or `POST /t/:slug/api/v1/admin/services`
+- **THEN** all operations stay within `session.tenantId`, duplicate `clientId` returns HTTP `409`, and creation atomically inserts `oidc_clients`, `oidc_client_scopes`, and an `oidc_client_registered` audit event
+
+#### Scenario: AC-A04.2 — Strict redirect URI and scope configuration validation
+- **WHEN** a tenant admin submits an invalid `redirectUri` (wildcard, fragment, credentials, or non-loopback HTTP) or `scopeIds` omitting `openid` (`0`)
+- **THEN** the Worker rejects the request with HTTP `400` without storing the client

@@ -7,7 +7,14 @@ AegisID: self-hosted, multi-tenant OIDC identity provider with passkey-only logi
 - Implemented: Worker `/healthz` and `/t/:slug/api/v1/health`; public home page at `/`.
 - Dev-only tooling under `/dev`: tenants and users lists, passkey test on D1, token issue and verify, email test. Not for production.
 - `docs/adr/` holds architecture decision records; index in `docs/README.md`.
+- `openspec/` holds the repository's OpenSpec specifications (`openspec/specs/<capability>/spec.md`), configuration (`openspec/config.yaml`), and the Business Rule – User Story – Acceptance Criteria traceability matrix (`openspec/traceability-matrix.md`). Project-scoped OpenSpec skills are committed for Antigravity, Codex, and Claude Code (`.agents/skills/`, `.claude/skills/`).
 - The scope spec is `information_en.md`, which is NOT in the repo (a copy lives outside it). The design targets NIST SP 800-63B-4 AAL2. Never write code, docs or comments that claim AAL2 compliance or OIDC conformance. License is AGPL-3.0.
+
+## Specifications (OpenSpec)
+
+- Authoritative behavior specs live in `openspec/specs/<capability>/spec.md`, written in English and reconciled to the actual codebase and accepted ADRs (`Implemented`, `Partial`, or `Planned`).
+- Before changing behavior or adding features, read the affected capability specs and `openspec/traceability-matrix.md`, then use the OpenSpec workflow (`openspec-propose` → review → `openspec-apply-change` → `openspec-archive-change`).
+- Keep `openspec/traceability-matrix.md` synchronized whenever a change adds, updates, or implements any `BR-*`, `US-*`, or `AC-*` item, and run `openspec validate --all --strict` before committing.
 
 ## Commands
 
