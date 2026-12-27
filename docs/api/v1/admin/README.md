@@ -196,7 +196,7 @@ Creates a user with no passkey. The user appears as `pending_enrollment` until t
 
 Emails the user a link `<origin>/t/<slug>/enroll#token=<token>`, valid for 24 hours. Send `{}` as the body. Calling it again replaces the invitation, so only the newest link is valid. The raw token is never returned, stored or logged.
 
-The routes that accept this token are not built yet.
+The token is accepted by [`POST /enroll/start`](../enroll/README.md#post-enrollstart). The enrollment page in the SPA is still a prototype and does not call it yet.
 
 | Status | Body | Condition |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ The routes that accept this token are not built yet.
 
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, user creations and invitations. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 

@@ -5,6 +5,7 @@ import { devTenants } from "./dev/tenants";
 import { devToken } from "./dev/token";
 import { recover } from "./recover";
 import { login } from "./login";
+import { enroll } from "./enroll";
 import { dash } from "./dash";
 import { admin } from "./admin";
 import { oidc } from "./oidc";
@@ -27,6 +28,7 @@ t.get("/api/v1/health", (c) =>
 // Production routes: recovery and TOTP enrollment. Not dev-gated.
 t.route("/api/v1", recover);
 t.route("/api/v1/login", login);
+t.route("/api/v1/enroll", enroll);
 t.route("/api/v1/dash", dash);
 t.route("/api/v1/admin", admin);
 t.route("/api/v1/oidc", oidc);

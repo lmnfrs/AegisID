@@ -28,6 +28,10 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/login/options` | [Login](api/v1/login/README.md) |
 | POST | `/t/:slug/api/v1/login/verify` | [Login](api/v1/login/README.md) |
 | POST | `/t/:slug/api/v1/login/logout` | [Login](api/v1/login/README.md) |
+| POST | `/t/:slug/api/v1/enroll/start` | [Enrollment](api/v1/enroll/README.md) |
+| POST | `/t/:slug/api/v1/enroll/passkey/options` | [Enrollment](api/v1/enroll/README.md) |
+| POST | `/t/:slug/api/v1/enroll/passkey/verify` | [Enrollment](api/v1/enroll/README.md) |
+| POST | `/t/:slug/api/v1/enroll/complete` | [Enrollment](api/v1/enroll/README.md) |
 | POST | `/t/:slug/api/v1/recover/request` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/email/verify` | [Recovery](api/v1/recover/README.md) |

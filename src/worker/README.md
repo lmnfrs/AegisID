@@ -20,7 +20,7 @@ A new route outside these prefixes fails quietly: clients get HTML. Add its pref
 ## Route layout
 
 - Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
-- Tenant sub-app (`t`): health, recovery, login, dashboard, admin, OIDC, and discovery routes. The [API index](../../docs/README.md#api-reference) lists their full paths and dev-only routes.
+- Tenant sub-app (`t`): health, enrollment, recovery, login, dashboard, admin, OIDC, and discovery routes. The [API index](../../docs/README.md#api-reference) lists their full paths and dev-only routes.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
 To add a tenant route, export a Hono instance from a module and mount it:
