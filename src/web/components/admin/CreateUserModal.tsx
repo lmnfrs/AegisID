@@ -3,34 +3,38 @@ import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUserRole } from '../../context/mock/AdminContext';
+import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
+import { createAdminUser } from '../../lib/adminUsers';
 import { ICONS } from '../../lib/icons';
 
 interface CreateUserModalProps {
   isOpen: boolean;
+  tenantSlug: string;
   tenantName: string;
-  existingEmails: string[];
   onClose: () => void;
-  onCreate: (payload: { name: string; email: string; role: ManagedUserRole }) => void;
+  onCreated: (name: string) => void;
 }
 
 export default function CreateUserModal({
   isOpen,
+  tenantSlug,
   tenantName,
-  existingEmails,
   onClose,
-  onCreate,
+  onCreated,
 }: CreateUserModalProps) {
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<ManagedUserRole>('USER');
-  const [error, setError] = useState<string | null>(null);
+  const { isBusy, needsConfirm, error, setError, submit, reset } = useStepUpSubmit(tenantSlug);
 
   useResetOnChange([isOpen], () => {
     if (isOpen) {
       setName('');
+      setUsername('');
       setEmail('');
       setRole('USER');
-      setError(null);
+      reset();
     }
   });
 
@@ -39,10 +43,11 @@ export default function CreateUserModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const cleanName = name.trim();
+    const cleanUsername = username.trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanName || !cleanEmail) {
-      setError('Please enter both full name and email address.');
+    if (!cleanName || !cleanUsername || !cleanEmail) {
+      setError('Please enter a full name, username and email address.');
       return;
     }
 
@@ -51,14 +56,15 @@ export default function CreateUserModal({
       return;
     }
 
-    if (existingEmails.some((existing) => existing.toLowerCase() === cleanEmail)) {
-      setError('A user with this email already exists in this tenant.');
-      return;
-    }
-
-    // TODO: Call API POST /t/:slug/api/admin/users 
-    onCreate({ name: cleanName, email: cleanEmail, role });
-    onClose();
+    void submit(async () => {
+      await createAdminUser(tenantSlug, {
+        username: cleanUsername,
+        fullName: cleanName,
+        email: cleanEmail,
+        role: role === 'ADMIN' ? 'admin' : 'user',
+      });
+      onCreated(cleanName);
+    });
   };
 
   return (
@@ -68,7 +74,7 @@ export default function CreateUserModal({
       aria-modal="true"
       aria-labelledby="create-user-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isBusy) onClose();
       }}
     >
       <div className="modal">
@@ -76,7 +82,7 @@ export default function CreateUserModal({
           <h2 id="create-user-title" className="modal__title">
             Add User to {tenantName}
           </h2>
-          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={onClose}>
+          <button type="button" className="inline-icon-btn" aria-label="Close modal" disabled={isBusy} onClick={onClose}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
@@ -95,6 +101,7 @@ export default function CreateUserModal({
               type="text"
               className="input"
               placeholder="e.g. Nguyen Minh Anh"
+              maxLength={120}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
@@ -102,6 +109,28 @@ export default function CreateUserModal({
               }}
               required
               autoFocus
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="new-user-username" className="field__label">
+              Username
+            </label>
+            <input
+              id="new-user-username"
+              type="text"
+              className="input"
+              placeholder="e.g. anh.nm"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={64}
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (error) setError(null);
+              }}
+              required
             />
           </div>
 
@@ -139,18 +168,24 @@ export default function CreateUserModal({
           </div>
 
           {error && (
-            <div className="alert alert--error" style={{ fontSize: '13px' }}>
+            <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
               {error}
             </div>
           )}
 
+          {needsConfirm && (
+            <div className="alert alert--info" role="status" style={{ fontSize: '13px' }}>
+              Creating a user needs a recent passkey check. Confirm with your passkey to continue.
+            </div>
+          )}
+
           <div className="modal__footer">
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" disabled={isBusy} onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary">
+            <button type="submit" className="btn btn--primary" disabled={isBusy} aria-busy={isBusy}>
               <FontAwesomeIcon icon={ICONS.add} />
-              <span>Create User</span>
+              <span>{isBusy ? 'Creating...' : needsConfirm ? 'Confirm with Passkey' : 'Create User'}</span>
             </button>
           </div>
         </form>

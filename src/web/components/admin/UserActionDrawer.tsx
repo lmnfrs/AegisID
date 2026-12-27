@@ -150,6 +150,14 @@ export default function UserActionDrawer({
             <button
               type="button"
               className="btn btn--primary btn--block"
+              disabled={isDisabled || !user.email}
+              title={
+                isDisabled
+                  ? "A disabled user cannot be invited."
+                  : user.email
+                    ? undefined
+                    : "This user has no email address."
+              }
               onClick={() => onRequestApproveEnrollment(user)}
             >
               <FontAwesomeIcon icon={ICONS.contact} />

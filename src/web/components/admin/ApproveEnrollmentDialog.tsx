@@ -1,32 +1,34 @@
 import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
+import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUser } from '../../context/mock/AdminContext';
+import { inviteAdminUser } from '../../lib/adminUsers';
 import { ICONS } from '../../lib/icons';
 
 interface ApproveEnrollmentDialogProps {
-  users: ManagedUser[];
-  skippedCount?: number;
+  tenantSlug: string;
+  user: ManagedUser | null;
   onCancel: () => void;
-  onConfirm: (userIds: string[]) => void;
+  onSent: (user: ManagedUser) => void;
 }
 
-export default function ApproveEnrollmentDialog({
-  users,
-  skippedCount = 0,
-  onCancel,
-  onConfirm,
-}: ApproveEnrollmentDialogProps) {
+export default function ApproveEnrollmentDialog({ tenantSlug, user, onCancel, onSent }: ApproveEnrollmentDialogProps) {
   const [confirmedProofing, setConfirmedProofing] = useState(false);
+  const { isBusy, needsConfirm, error, submit, reset } = useStepUpSubmit(tenantSlug);
 
-  useResetOnChange([users], () => {
+  useResetOnChange([user], () => {
     setConfirmedProofing(false);
+    reset();
   });
 
-  if (users.length === 0) return null;
+  if (!user) return null;
 
-  const isBulk = users.length > 1;
-  const firstUser = users[0];
+  const handleSend = () =>
+    void submit(async () => {
+      await inviteAdminUser(tenantSlug, user.id);
+      onSent(user);
+    });
 
   return (
     <div
@@ -35,58 +37,27 @@ export default function ApproveEnrollmentDialog({
       aria-modal="true"
       aria-labelledby="approve-enroll-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget && !isBusy) onCancel();
       }}
     >
-      <div className="modal" style={{ maxWidth: isBulk ? '520px' : '460px' }}>
+      <div className="modal" style={{ maxWidth: '460px' }}>
         <div className="modal__header">
           <h2 id="approve-enroll-title" className="modal__title">
-            {isBulk
-              ? `Approve Enrollment for ${users.length} Users`
-              : 'Approve First-Time Enrollment'}
+            Approve First-Time Enrollment
           </h2>
-          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={onCancel}>
+          <button type="button" className="inline-icon-btn" aria-label="Close modal" disabled={isBusy} onClick={onCancel}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
 
         <div className="stack">
-          {isBulk ? (
-            <>
-              <p style={{ margin: 0, fontSize: '14px' }}>
-                Issue individual single-use Enrollment Magic Links (valid for 10 minutes) to the following{' '}
-                <b>{users.length}</b> pending users:
-              </p>
-
-              <ul className="bulk-recipient-list" aria-label="Selected pending users">
-                {users.map((u) => (
-                  <li key={u.id} className="bulk-recipient-list__item">
-                    <span style={{ fontWeight: 600 }}>{u.name}</span>
-                    <code style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--fg-muted)' }}>
-                      {u.email}
-                    </code>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p style={{ margin: 0, fontSize: '14px' }}>
-              Issue a single-use Enrollment Magic Link (valid for 10 minutes) for <b>{firstUser.name}</b> (
-              <code>{firstUser.email}</code>)?
-            </p>
-          )}
-
-          {skippedCount > 0 && (
-            <div className="alert alert--info" style={{ fontSize: '13px' }}>
-              <FontAwesomeIcon icon={ICONS.warning} style={{ marginTop: '2px', flexShrink: 0 }} />
-              <span>
-                <b>{skippedCount}</b> selected user(s) are already Active or Suspended and will be automatically skipped.
-              </span>
-            </div>
-          )}
+          <p style={{ margin: 0, fontSize: '14px' }}>
+            Email a single-use enrollment link (valid for 24 hours) to <b>{user.name}</b> (<code>{user.email}</code>)?
+            Any link sent earlier stops working.
+          </p>
 
           <div className="alert alert--info" style={{ fontSize: '13px' }}>
-            Each issued enrollment link will be logged individually in the Tenant Audit Log under your Administrator account.
+            Each issued enrollment link is recorded in the Tenant Audit Log under your Administrator account.
           </div>
 
           <label
@@ -109,25 +80,37 @@ export default function ApproveEnrollmentDialog({
               style={{ marginTop: '2px' }}
             />
             <span>
-              {isBulk
-                ? `I confirm that I have verified the real-world identity of all ${users.length} listed users according to organization proofing procedures.`
-                : "I confirm that I have verified this user's real-world identity according to organization proofing procedures."}
+              I confirm that I have verified this user&apos;s real-world identity according to organization proofing
+              procedures.
             </span>
           </label>
+
+          {error && (
+            <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+              {error}
+            </div>
+          )}
+
+          {needsConfirm && (
+            <div className="alert alert--info" role="status" style={{ fontSize: '13px' }}>
+              Sending a link needs a recent passkey check. Confirm with your passkey to continue.
+            </div>
+          )}
         </div>
 
         <div className="modal__footer">
-          <button type="button" className="btn" onClick={onCancel}>
+          <button type="button" className="btn" disabled={isBusy} onClick={onCancel}>
             Cancel
           </button>
           <button
             type="button"
             className="btn btn--primary"
-            disabled={!confirmedProofing}
-            onClick={() => onConfirm(users.map((u) => u.id))}
+            disabled={!confirmedProofing || isBusy}
+            aria-busy={isBusy}
+            onClick={handleSend}
           >
             <FontAwesomeIcon icon={ICONS.contact} />
-            <span>{isBulk ? `Approve & Send (${users.length})` : 'Approve & Send Link'}</span>
+            <span>{isBusy ? 'Sending...' : needsConfirm ? 'Confirm with Passkey' : 'Approve & Send Link'}</span>
           </button>
         </div>
       </div>

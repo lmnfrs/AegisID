@@ -95,6 +95,8 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/dash/stepup/options \
 
 Anything else falls back to `/t/<slug>/dash/profile`. Pages that need the window redirect here when `GET /stepup` says closed or when a call returns `403` with the message above. The helpers are in `src/web/lib/stepup.ts` (`safeNext`, `stepUpPath`, `getStepUpExpiry`, `confirmWithPasskey`).
 
+The admin create-user and invitation dialogs do not redirect. They run the same passkey check in place through `useStepUpSubmit` (`src/web/hooks/useStepUpSubmit.ts`), so the form keeps its input.
+
 ## Protecting a new route
 
 1. Mount the route under the `dash` router so `requireSession` runs first.

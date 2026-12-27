@@ -138,12 +138,9 @@ export default function AdminUsers() {
   const [activeDrawerUserId, setActiveDrawerUserId] = useState<string | null>(
     null,
   );
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
-  const [approveDialog, setApproveDialog] = useState<{
-    users: ManagedUser[];
-    skippedCount: number;
-  }>({ users: [], skippedCount: 0 });
+  const [inviteTarget, setInviteTarget] = useState<ManagedUser | null>(null);
 
   const [suspendDialog, setSuspendDialog] = useState<BulkSuspendPreview>({
     eligibleUsers: [],
@@ -192,7 +189,7 @@ export default function AdminUsers() {
   const eligiblePendingSelected = useMemo(
     () =>
       selectedUsers.filter(
-        (u) => u.status === "PENDING_ENROLLMENT" && !u.disabled,
+        (u) => u.status === "PENDING_ENROLLMENT" && !u.disabled && u.email,
       ),
     [selectedUsers],
   );
@@ -228,16 +225,22 @@ export default function AdminUsers() {
     updateFilters({});
   };
 
-  const actionUnavailable = () => setNotice("User management actions are not available yet.");
+  const actionUnavailable = () => setNotice({ kind: "error", text: "This action is not available yet." });
 
-  const handleCreateUser = () => {
+  const handleUserCreated = (name: string) => {
     setIsCreateOpen(false);
-    actionUnavailable();
+    setNotice({
+      kind: "success",
+      text: `${name} was created. To let them set up their account, open Action and issue an enrollment link.`,
+    });
+    table.current?.dt()?.ajax.reload();
   };
 
-  const handleConfirmApprove = () => {
-    setApproveDialog({ users: [], skippedCount: 0 });
-    actionUnavailable();
+  const handleInvitationSent = (user: ManagedUser) => {
+    setInviteTarget(null);
+    setActiveDrawerUserId(null);
+    setSelectedUsers([]);
+    setNotice({ kind: "success", text: `Enrollment link sent to ${user.email}. It is valid for 24 hours.` });
   };
 
   const handleConfirmBulkSuspend = () => {
@@ -257,15 +260,16 @@ export default function AdminUsers() {
 
       {notice && (
         <div
-          className="alert alert--error"
+          className={`alert alert--${notice.kind}`}
+          role={notice.kind === "error" ? "alert" : "status"}
           style={{ justifyContent: "space-between", alignItems: "center" }}
         >
           <div
             className="row"
             style={{ gap: "var(--space-2)", fontSize: "13px" }}
           >
-            <FontAwesomeIcon icon={ICONS.warning} />
-            <span>{notice}</span>
+            <FontAwesomeIcon icon={notice.kind === "error" ? ICONS.warning : ICONS.check} />
+            <span>{notice.text}</span>
           </div>
           <button
             type="button"
@@ -374,19 +378,15 @@ export default function AdminUsers() {
               type="button"
               className="btn btn--primary"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled={eligiblePendingSelected.length === 0}
+              disabled={eligiblePendingSelected.length !== 1}
               title={
                 eligiblePendingSelected.length === 0
                   ? "Only users in Pending enrollment status can receive an enrollment link."
-                  : "Approve and send enrollment links to selected pending users"
+                  : eligiblePendingSelected.length > 1
+                    ? "Enrollment links are sent one user at a time. Select a single pending user."
+                    : "Approve and send an enrollment link to the selected pending user"
               }
-              onClick={() =>
-                setApproveDialog({
-                  users: eligiblePendingSelected,
-                  skippedCount:
-                    selectedUsers.length - eligiblePendingSelected.length,
-                })
-              }
+              onClick={() => setInviteTarget(eligiblePendingSelected[0] ?? null)}
             >
               <FontAwesomeIcon icon={ICONS.contact} />
               <span>Approve &amp; Send ({eligiblePendingSelected.length})</span>
@@ -463,10 +463,10 @@ export default function AdminUsers() {
       {/* Modals & Drawer */}
       <CreateUserModal
         isOpen={isCreateOpen}
+        tenantSlug={me.tenantSlug}
         tenantName={me.tenantName}
-        existingEmails={users.map((u) => u.email)}
         onClose={() => setIsCreateOpen(false)}
-        onCreate={handleCreateUser}
+        onCreated={handleUserCreated}
       />
 
       <UserActionDrawer
@@ -479,18 +479,16 @@ export default function AdminUsers() {
           activeAdminCount <= 1
         }
         onClose={() => setActiveDrawerUserId(null)}
-        onRequestApproveEnrollment={(target) =>
-          setApproveDialog({ users: [target], skippedCount: 0 })
-        }
+        onRequestApproveEnrollment={setInviteTarget}
         onToggleRole={actionUnavailable}
         onToggleSuspend={actionUnavailable}
       />
 
       <ApproveEnrollmentDialog
-        users={approveDialog.users}
-        skippedCount={approveDialog.skippedCount}
-        onCancel={() => setApproveDialog({ users: [], skippedCount: 0 })}
-        onConfirm={handleConfirmApprove}
+        tenantSlug={me.tenantSlug}
+        user={inviteTarget}
+        onCancel={() => setInviteTarget(null)}
+        onSent={handleInvitationSent}
       />
 
       <BulkSuspendDialog

@@ -51,3 +51,38 @@ export function loadAdminUsers(slug: string, tenantId: string, userId: string, q
   pending.set(key, request);
   return request;
 }
+
+export interface NewAdminUser {
+  username: string;
+  fullName: string;
+  email: string;
+  role: 'admin' | 'user';
+}
+
+// Errors carry the server's message. These routes return safe, specific text for 502 and 503 too.
+async function post(slug: string, path: string, body: unknown): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(tenantPathFor(slug, `/api/v1/admin${path}`), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Network error. Check your connection and try again.');
+  }
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+  if (!res.ok || data?.ok !== true) {
+    throw new Error(res.status !== 500 && data?.error ? data.error : 'Something went wrong. Please try again.');
+  }
+}
+
+export function createAdminUser(slug: string, user: NewAdminUser): Promise<void> {
+  return post(slug, '/users', user);
+}
+
+// Emails a new enrollment link. Any earlier link for this user stops working.
+export function inviteAdminUser(slug: string, userId: string): Promise<void> {
+  return post(slug, `/users/${encodeURIComponent(userId)}/invitation`, {});
+}
