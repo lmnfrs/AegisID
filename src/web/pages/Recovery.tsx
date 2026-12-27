@@ -21,6 +21,7 @@ export default function Recovery() {
   const [magicToken] = useState<string | null>(readMagicTokenFromHash);
   const [currentStep, setCurrentStep] = useState<RecoveryStep>(() => (magicToken ? 'TOTP' : 'EMAIL'));
   const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [expiredNotice, setExpiredNotice] = useState(false);
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function Recovery() {
 
   const handleSessionExpired = useCallback(() => {
     setRecoveryToken(null);
+    setExpiresAt(null);
     setExpiredNotice(true);
     setCurrentStep('EMAIL');
   }, []);
@@ -55,7 +57,7 @@ export default function Recovery() {
 
   return (
     <RecoveryRestrictedShell
-      showRestrictedBanner={currentStep === 'PASSKEY'}
+      expiresAt={expiresAt}
       onSessionExpired={handleSessionExpired}
     >
       {expiredNotice && currentStep === 'EMAIL' && (
@@ -75,8 +77,10 @@ export default function Recovery() {
         <TotpChallengeInput
           slug={slug}
           magicToken={magicToken}
-          onSuccess={(token) => {
+          onSuccess={(token, deadline) => {
             setRecoveryToken(token);
+            setExpiresAt(deadline);
+            setExpiredNotice(false);
             setCurrentStep('PASSKEY');
           }}
         />
@@ -88,6 +92,8 @@ export default function Recovery() {
           recoveryToken={recoveryToken}
           onFinish={handleFinish}
           onExpired={handleSessionExpired}
+          // Stops the countdown and hides the banner; the success screen stays on the current step.
+          onRegistered={() => setExpiresAt(null)}
         />
       )}
     </RecoveryRestrictedShell>

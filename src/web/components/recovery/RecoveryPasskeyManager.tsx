@@ -13,6 +13,7 @@ interface RecoveryPasskeyManagerProps {
   recoveryToken: string;
   onFinish: () => void;
   onExpired: () => void;
+  onRegistered: () => void;
 }
 
 type Status = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
@@ -25,7 +26,13 @@ const MESSAGES = {
   failed: 'Cannot register Passkey. Please try again.',
 } as const;
 
-export default function RecoveryPasskeyManager({ slug, recoveryToken, onFinish, onExpired }: RecoveryPasskeyManagerProps) {
+export default function RecoveryPasskeyManager({
+  slug,
+  recoveryToken,
+  onFinish,
+  onExpired,
+  onRegistered,
+}: RecoveryPasskeyManagerProps) {
   const [status, setStatus] = useState<Status>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deviceName] = useState(guessDeviceName);
@@ -47,6 +54,7 @@ export default function RecoveryPasskeyManager({ slug, recoveryToken, onFinish, 
         nickname: `${deviceName} (Recovered)`,
       });
       setStatus('success');
+      onRegistered();
     } catch (err) {
       const kind = err instanceof RecoveryPasskeyFailure ? err.kind : 'failed';
       if (kind === 'expired') {

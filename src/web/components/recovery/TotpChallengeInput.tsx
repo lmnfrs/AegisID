@@ -10,7 +10,7 @@ const MAX_TOTP_ATTEMPTS = 5;
 interface TotpChallengeInputProps {
   slug: string;
   magicToken: string;
-  onSuccess: (recoveryToken: string) => void;
+  onSuccess: (recoveryToken: string, expiresAt: number) => void;
 }
 
 export default function TotpChallengeInput({ slug, magicToken, onSuccess }: TotpChallengeInputProps) {
@@ -35,12 +35,33 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
         headers: { 'Content-Type': 'application/json', 'cf-turnstile-response': turnstileToken },
         body: JSON.stringify({ token: magicToken, code: submittedCode }),
       });
+      // Captured before reading the body so the server-clock offset is not skewed by body parsing.
+      const receivedAt = Date.now();
       const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; token?: string; error?: string }
+        | { ok?: boolean; token?: string; expiresAt?: number; error?: string }
         | null;
 
-      if (res.ok && body?.ok && typeof body.token === 'string') {
-        onSuccess(body.token);
+      if (res.ok) {
+        // The server has already consumed the link token, so a malformed success must not count as a wrong code.
+        if (
+          body?.ok &&
+          typeof body.token === 'string' &&
+          typeof body.expiresAt === 'number' &&
+          Number.isFinite(body.expiresAt)
+        ) {
+          // The grant expiry is server-clock time. Shift it by the server's Date header so a wrong client clock
+          // does not shorten or extend the countdown.
+          const serverNow = Date.parse(res.headers.get('Date') ?? '');
+          const deadline = Number.isFinite(serverNow)
+            ? receivedAt + (body.expiresAt - serverNow)
+            : body.expiresAt;
+          onSuccess(body.token, deadline);
+          return;
+        }
+
+        setCode('');
+        setIsLocked(true);
+        setErrorMessage('Unexpected server response. Please request a new recovery link.');
         return;
       }
 
