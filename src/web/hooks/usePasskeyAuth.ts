@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
-import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import type {
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/browser';
+import { startAuthentication } from '@simplewebauthn/browser';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 
 export type BiometricStatus = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
 
@@ -23,22 +20,9 @@ export interface LoginResult {
   tenantSlug: string;
 }
 
-export interface RegisterPasskeyOptions {
-  tenantSlug?: string;
-  username?: string;
-  displayName?: string;
-  // Required once USE_MOCK_WEBAUTHN is false; single use.
-  turnstileToken?: string;
-}
-
 export interface LoginPasskeyOptions {
   tenantSlug?: string;
 }
-
-// FLAG: DEMO FOR TEST. Registration is still mocked: enrollment and recovery need a username source
-// and a server route that accepts the recovery token. Before flipping this to false, callers must
-// render <Turnstile action="passkey_register"> and pass its token via opts.turnstileToken.
-const USE_MOCK_WEBAUTHN = true;
 
 // Sign-in calls the production routes under /t/:slug/api/v1/login (cookie session, no Turnstile).
 export const USE_REAL_LOGIN = true;
@@ -72,36 +56,6 @@ function randomBase64Url(byteLength = 32): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function createMockRegistrationOptions(params: {
-  tenantSlug: string;
-  username: string;
-  displayName: string;
-}): PublicKeyCredentialCreationOptionsJSON {
-  return {
-    challenge: randomBase64Url(32),
-    rp: {
-      name: `AegisID (${params.tenantSlug})`,
-      id: window.location.hostname,
-    },
-    user: {
-      id: randomBase64Url(16),
-      name: params.username,
-      displayName: params.displayName,
-    },
-    pubKeyCredParams: [
-      { alg: -7, type: 'public-key' },
-      { alg: -257, type: 'public-key' },
-    ],
-    timeout: 60000,
-    attestation: 'none',
-    excludeCredentials: [],
-    authenticatorSelection: {
-      residentKey: 'required',
-      userVerification: 'required',
-    },
-  };
-}
-
 function createMockAuthenticationOptions(): PublicKeyCredentialRequestOptionsJSON {
   return {
     challenge: randomBase64Url(32),
@@ -132,103 +86,6 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
     setStatus('idle');
     setErrorMessage(null);
     setErrorKind(null);
-  };
-
-  const registerNewPasskey = async (nickname: string, opts?: RegisterPasskeyOptions) => {
-    const tenantSlug = resolveTenantSlug(opts?.tenantSlug ?? defaultTenantSlug);
-    const username = opts?.username?.trim() || 'Silverhand1234@gmail.com';
-    const displayName = opts?.displayName?.trim() || username;
-    const turnstileToken = opts?.turnstileToken;
-
-    try {
-      setStatus('waiting');
-      setErrorMessage(null);
-      setErrorKind(null);
-
-      let optionsJSON: PublicKeyCredentialCreationOptionsJSON;
-      let challengeId: string | undefined;
-
-      if (USE_MOCK_WEBAUTHN) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        optionsJSON = createMockRegistrationOptions({
-          tenantSlug: tenantSlug ?? 'demo',
-          username,
-          displayName,
-        });
-      } else {
-        if (!turnstileToken) {
-          setStatus('error');
-          setErrorKind('generic');
-          setErrorMessage('Bot check required');
-          return false;
-        }
-        if (!tenantSlug) {
-          setStatus('error');
-          setErrorKind('generic');
-          setErrorMessage('Open this page from your organization (/t/<slug>/...).');
-          return false;
-        }
-        const optionsRes = await fetch(`/t/${encodeURIComponent(tenantSlug)}/api/v1/dev/auth/register/options`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ username, displayName }),
-        });
-        if (!optionsRes.ok) throw new Error('Failed to fetch registration options from server');
-        const data = (await optionsRes.json()) as {
-          challengeId?: string;
-          options?: PublicKeyCredentialCreationOptionsJSON;
-        } & Partial<PublicKeyCredentialCreationOptionsJSON>;
-        challengeId = data.challengeId;
-        optionsJSON = data.options ?? (data as PublicKeyCredentialCreationOptionsJSON);
-      }
-
-      const attestationResponse = await startRegistration({ optionsJSON });
-
-      setStatus('verifying_server');
-
-      if (USE_MOCK_WEBAUTHN) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      } else {
-        const verifyRes = await fetch(`/t/${encodeURIComponent(tenantSlug ?? '')}/api/v1/dev/auth/register/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            challengeId,
-            response: attestationResponse,
-            nickname,
-          }),
-        });
-        if (!verifyRes.ok) {
-          throw new Error('Backend did not accept the attestation response. Please try again.');
-        }
-      }
-
-      setStatus('success');
-      return true;
-    } catch (err: unknown) {
-      setStatus('error');
-      if (err instanceof Error) {
-        if (err.name === 'NotAllowedError') {
-          setErrorKind('cancelled');
-          setErrorMessage('You cancelled the Passkey registration or your device does not support it.');
-        } else if (err.name === 'InvalidStateError') {
-          setErrorKind('generic');
-          setErrorMessage('This device already has a registered Passkey.');
-        } else if (err.name === 'SecurityError') {
-          setErrorKind('security');
-          setErrorMessage('Security error: domain name is not valid.');
-        } else {
-          setErrorKind('generic');
-          setErrorMessage('WebAuthn error: ' + err.message);
-        }
-      } else {
-        setErrorKind('generic');
-        setErrorMessage('Cannot register Passkey. Please try again.');
-      }
-      return false;
-    }
   };
 
   // A tenant slug is required when USE_REAL_LOGIN is true.
@@ -386,7 +243,6 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
     errorMessage,
     errorKind,
     retryAfterSeconds,
-    registerNewPasskey,
     loginWithPasskey,
     resetStatus,
   };

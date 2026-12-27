@@ -196,7 +196,7 @@ Creates a user with no passkey. The user appears as `pending_enrollment` until t
 
 Emails the user a link `<origin>/t/<slug>/enroll#token=<token>`, valid for 24 hours. Send `{}` as the body. Calling it again replaces the invitation, so only the newest link is valid. The raw token is never returned, stored or logged.
 
-The token is accepted by [`POST /enroll/start`](../enroll/README.md#post-enrollstart). The enrollment page in the SPA is still a prototype and does not call it yet.
+The token is accepted by [`POST /enroll/start`](../enroll/README.md#post-enrollstart).
 
 | Status | Body | Condition |
 | --- | --- | --- |

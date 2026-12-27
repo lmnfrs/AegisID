@@ -1,66 +1,101 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useRef, useState } from 'react';
 import ExpiredLinkView from '../ExpiredLinkView';
+import Turnstile from '../Turnstile';
+import type { TurnstileHandle } from '../Turnstile';
+import { enrollmentErrorKind, startEnrollment } from '../../lib/enrollment';
+import type { EnrollmentError, EnrollmentSession, EnrollmentUser } from '../../lib/enrollment';
+import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
-interface EnrolledUser {
-  displayName: string;
-  email: string;
-  initials: string;
+interface MagicLinkVerifierProps {
+  slug: string;
+  linkToken: string;
+  // Set once the link has been accepted.
+  user: EnrollmentUser | null;
+  // True after a session ended and the wizard came back to this step.
+  restarted: boolean;
+  onStarted: (session: EnrollmentSession) => void;
 }
 
-type VerifyStatus = 'loading' | 'success' | 'expired';
+const FAILED = 'Cannot verify your link. Please try again.';
+const MESSAGES: Partial<Record<EnrollmentError, string>> = {
+  bot_check: TURNSTILE_BOT_CHECK_FAILED,
+  rate_limited: 'Too many requests. Please wait a minute and try again.',
+  network: 'Network error. Check your connection and try again.',
+};
 
-export default function MagicLinkVerifier({ onSuccess }: { onSuccess: () => void }) {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const last = words.length > 1 ? words[words.length - 1] : '';
+  return ((Array.from(words[0])[0] ?? '') + (Array.from(last)[0] ?? '')).toUpperCase();
+}
 
-  const [status, setStatus] = useState<VerifyStatus>('loading');
-  const [user, setUser] = useState<EnrolledUser | null>(null);
+export default function MagicLinkVerifier({ slug, linkToken, user, restarted, onStarted }: MagicLinkVerifierProps) {
+  const [isExpired, setIsExpired] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
+  // Each start invalidates the previous session, so never run two at once.
+  const isStarting = useRef(false);
 
-  useEffect(() => {
-    let isCancelled = false;
+  const handleTurnstileToken = async (turnstileToken: string) => {
+    if (isStarting.current) return;
+    isStarting.current = true;
+    setErrorMessage(null);
+    try {
+      onStarted(await startEnrollment(slug, linkToken, turnstileToken));
+    } catch (err) {
+      const kind = enrollmentErrorKind(err);
+      if (kind === 'unauthorized') setIsExpired(true);
+      else setErrorMessage(MESSAGES[kind] ?? FAILED);
+    } finally {
+      isStarting.current = false;
+    }
+  };
 
-    const verifyToken = async () => {
-      setStatus('loading');
+  if (isExpired) return <ExpiredLinkView purpose="enroll" slug={slug} />;
 
-      if (!token || token === 'expired') {
-        setStatus('expired');
-        return;
-      }
-
-      // FLAG: DEMO FOR TEST. REPLACE THIS MOCK WITH REAL BACKEND API CALL TO VERIFY TOKEN ----------------------------------------
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      if (isCancelled) return;
-
-      setUser({
-        displayName: 'Tiana Philips',
-        email: 'Silverhand1234@gmail.com',
-        initials: 'TP',
-      });
-      setStatus('success');
-      onSuccess();
-    };
-
-    void verifyToken();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [token, onSuccess]);
-
-  if (status === 'loading') {
+  if (!user) {
     return (
       <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
-        <div className="spinner spinner--lg" />
-        <p style={{ fontWeight: 600 }}>Verify the validity of the token in the URL...</p>
+        {restarted && (
+          <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+            Your setup session ended before it was complete, so you need to start again. If you already created a
+            Passkey, you can delete it from your device.
+          </div>
+        )}
+        {errorMessage ? (
+          <>
+            <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+              {errorMessage}
+            </div>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setErrorMessage(null);
+                // Turnstile tokens are single use. The reset issues a new one, which retries the link.
+                turnstileRef.current?.reset();
+              }}
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="spinner spinner--lg" />
+            <p style={{ fontWeight: 600 }}>Verifying your invitation link...</p>
+          </>
+        )}
+        <Turnstile
+          ref={turnstileRef}
+          action="enroll_start"
+          onToken={(turnstileToken) => void handleTurnstileToken(turnstileToken)}
+          onError={() => setErrorMessage(TURNSTILE_LOAD_ERROR)}
+        />
       </div>
     );
   }
 
-  if (status === 'expired' || !user) {
-    return <ExpiredLinkView purpose="enroll" />;
-  }
+  const displayName = user.fullName?.trim() || user.username;
 
   return (
     <div className="stack" style={{ alignItems: 'center' }}>
@@ -92,16 +127,16 @@ export default function MagicLinkVerifier({ onSuccess }: { onSuccess: () => void
             flexShrink: 0,
           }}
         >
-          {user.initials}
+          {initialsOf(displayName)}
         </div>
         <div>
-          <div style={{ fontWeight: 600 }}>{user.displayName}</div>
+          <div style={{ fontWeight: 600 }}>{displayName}</div>
           <div style={{ fontSize: '13px', color: 'var(--fg-muted)' }}>{user.email}</div>
         </div>
       </div>
 
       <p style={{ textAlign: 'center', marginTop: 'var(--space-4)', maxWidth: '400px' }}>
-        Hello <b>{user.displayName}</b>, your account is ready for activation. Follow the next steps to complete the setup process.
+        Hello <b>{displayName}</b>, your account is ready for activation. Follow the next steps to complete the setup process.
       </p>
     </div>
   );
