@@ -89,7 +89,9 @@ export default function CreateUserModal({
 
         <form onSubmit={handleSubmit} className="stack">
           <div className="alert alert--info" style={{ fontSize: '13px' }}>
-            New accounts start in <b>Pending enrollment</b> status and cannot sign in until an Admin approves enrollment and issues a single-use Magic Link.
+            <span>
+              New accounts start in <b>Pending enrollment</b> status and cannot sign in until an Admin approves enrollment and issues a single-use Magic Link.
+            </span>
           </div>
 
           <div className="field">
