@@ -46,6 +46,8 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/dash/stepup/verify` | [Step-up](api/v1/dash/stepup.md) |
 | GET | `/t/:slug/api/v1/admin/ping` | [Admin access check](api/v1/admin/README.md#get-tslugapiv1adminping) |
 | GET | `/t/:slug/api/v1/admin/users` | [Admin user list](api/v1/admin/README.md#get-tslugapiv1adminusers) |
+| POST | `/t/:slug/api/v1/admin/users` | [Create user](api/v1/admin/README.md#post-tslugapiv1adminusers) |
+| POST | `/t/:slug/api/v1/admin/users/:id/invitation` | [Enrollment invitation](api/v1/admin/README.md#post-tslugapiv1adminusersidinvitation) |
 | GET | `/t/:slug/api/v1/admin/audit` | [Tenant audit log](api/v1/admin/README.md#audit-log) |
 | GET, POST | `/t/:slug/api/v1/admin/services` | [Admin OIDC apps](api/v1/admin/README.md#oidc-apps) |
 | GET | `/t/:slug/api/v1/oidc/authorize` | [OIDC authorization](api/v1/oidc/authorize.md) |

@@ -10,6 +10,8 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/admin/ping` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Placeholder that proves the admin guard |
 | GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
+| POST | `/t/:slug/api/v1/admin/users` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Create a user |
+| POST | `/t/:slug/api/v1/admin/users/:id/invitation` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue or reissue an enrollment invitation |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
@@ -171,9 +173,47 @@ curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=a
 
 ---
 
+## POST /t/:slug/api/v1/admin/users
+
+Creates a user with no passkey. The user appears as `pending_enrollment` until they complete an invitation. The email is stored unverified. Design: [ADR 0010](../../../adr/0010-enrollment-invitations.md).
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `username` | string | 1-64 characters after trimming, no control characters. Unique in the tenant. |
+| `fullName` | string | 1-120 characters after trimming, no control characters. |
+| `email` | string | See [Email address rules](../recover/README.md#email-address-rules). Unique in the tenant. |
+| `role` | string | `user` or `admin`. |
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `201` | `{"ok": true, "user": {"id", "username", "fullName", "email", "role", "createdAt"}}` | Created. Records `user_created` in the same batch. |
+| `400` | `{"ok": false, "error": "<field message>"}` | A field is invalid. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `409` | `Username already exists` or `Email already exists` | Duplicate in this tenant. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+
+## POST /t/:slug/api/v1/admin/users/:id/invitation
+
+Emails the user a link `<origin>/t/<slug>/enroll#token=<token>`, valid for 24 hours. Send `{}` as the body. Calling it again replaces the invitation, so only the newest link is valid. The raw token is never returned, stored or logged.
+
+The routes that accept this token are not built yet.
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `200` | `{"ok": true, "expiresAt": <ms epoch>}` | Invitation stored and email accepted for sending. |
+| `403` / `429` | as above | Step-up window closed / rate limit. |
+| `404` | `Unknown user` | No such user in this tenant. |
+| `409` | `This user cannot be invited` | The user is suspended, already has a passkey, or has no email. |
+| `502` | `The invitation email could not be sent. Try again.` | Mail failed. The new invitation has already replaced the old one. |
+| `503` | `Email links are unavailable for this origin` | `RP_ORIGIN` does not resolve to one origin. |
+
+`user_invited` is recorded when the invitation is stored, even if the email then fails.
+
+---
+
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, and OIDC app registrations. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, user creations and invitations. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 
@@ -216,7 +256,7 @@ After the update, the user's next request to an admin route succeeds without a n
 
 ## Not implemented
 
-- Admin user creation, disabling, and role changes. User listing is implemented above.
+- Disabling users and changing roles.
 - OIDC app updates and deletion.
 - Recovery-request routes.
 - A role-change API. Roles are changed with SQL, as shown above.

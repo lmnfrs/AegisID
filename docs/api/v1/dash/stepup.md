@@ -17,6 +17,7 @@ Step-up is a short window on the signed-in session that opens after the user re-
 | `DELETE /dash/passkeys/:id` | Removing a passkey removes a way to sign in. |
 | `POST /dash/totp/enroll` and `POST /dash/totp/confirm` | TOTP is part of recovery. Enroll returns the plaintext secret. |
 | `POST /dash/email` | The recovery email decides where recovery links go. |
+| `POST /admin/users` and `POST /admin/users/:id/invitation` | A stolen admin cookie could otherwise create another account. |
 
 While the window is closed each of these returns, before running the handler:
 
