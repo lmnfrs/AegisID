@@ -11,8 +11,11 @@ import type { TurnstileHandle } from '../Turnstile';
 interface RecoveryPasskeyManagerProps {
   slug: string;
   recoveryToken: string;
+  // Client-clock epoch ms. Null once the passkey is registered.
+  expiresAt: number | null;
   onFinish: () => void;
   onExpired: () => void;
+  onBusyChange: (busy: boolean) => void;
   onRegistered: () => void;
 }
 
@@ -29,8 +32,10 @@ const MESSAGES = {
 export default function RecoveryPasskeyManager({
   slug,
   recoveryToken,
+  expiresAt,
   onFinish,
   onExpired,
+  onBusyChange,
   onRegistered,
 }: RecoveryPasskeyManagerProps) {
   const [status, setStatus] = useState<Status>('idle');
@@ -43,6 +48,7 @@ export default function RecoveryPasskeyManager({
 
   const handleRecover = async () => {
     if (!optionsToken || !verifyToken) return;
+    onBusyChange(true);
     setStatus('waiting');
     setErrorMessage(null);
     try {
@@ -57,13 +63,15 @@ export default function RecoveryPasskeyManager({
       onRegistered();
     } catch (err) {
       const kind = err instanceof RecoveryPasskeyFailure ? err.kind : 'failed';
-      if (kind === 'expired') {
+      // The countdown does not expire the session mid-request, so check the deadline here.
+      if (kind === 'expired' || (expiresAt !== null && Date.now() >= expiresAt)) {
         onExpired();
         return;
       }
       setStatus('error');
       setErrorMessage(MESSAGES[kind]);
     } finally {
+      onBusyChange(false);
       // Both Turnstile tokens are single use.
       optionsRef.current?.reset();
       verifyRef.current?.reset();

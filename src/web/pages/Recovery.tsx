@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import RecoveryEmailForm from '../components/recovery/RecoveryEmailForm';
@@ -23,6 +23,7 @@ export default function Recovery() {
   const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [expiredNotice, setExpiredNotice] = useState(false);
+  const registeringRef = useRef(false);
 
   useEffect(() => {
     if (window.location.hash) {
@@ -36,6 +37,13 @@ export default function Recovery() {
     setExpiredNotice(true);
     setCurrentStep('EMAIL');
   }, []);
+
+  // While a registration is in flight the server's answer decides: expiring here would unmount the
+  // passkey step and hide a success. The step checks the deadline itself if the attempt fails.
+  const handleTimerExpired = useCallback(() => {
+    if (registeringRef.current) return;
+    handleSessionExpired();
+  }, [handleSessionExpired]);
 
   const handleFinish = () => {
     navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/', { replace: true });
@@ -58,7 +66,7 @@ export default function Recovery() {
   return (
     <RecoveryRestrictedShell
       expiresAt={expiresAt}
-      onSessionExpired={handleSessionExpired}
+      onSessionExpired={handleTimerExpired}
     >
       {expiredNotice && currentStep === 'EMAIL' && (
         <div
@@ -90,8 +98,12 @@ export default function Recovery() {
         <RecoveryPasskeyManager
           slug={slug}
           recoveryToken={recoveryToken}
+          expiresAt={expiresAt}
           onFinish={handleFinish}
           onExpired={handleSessionExpired}
+          onBusyChange={(busy) => {
+            registeringRef.current = busy;
+          }}
           // Stops the countdown and hides the banner; the success screen stays on the current step.
           onRegistered={() => setExpiresAt(null)}
         />
