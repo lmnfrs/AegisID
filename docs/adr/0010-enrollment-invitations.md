@@ -1,6 +1,6 @@
 # 0010. Enrollment by admin invitation
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
@@ -77,11 +77,11 @@ Completion sets `email_verified_at` only if the invitation's address still equal
 - `safeNext` in `src/web/lib/stepup.ts` accepts only `/dash/` pages and must also accept `/admin/` pages of the same tenant.
 - This ADR does not claim AAL2 compliance.
 
-## Open questions
+## Resolved questions
 
-1. **Link lifetime.** This ADR proposes 24 hours. The prototype UI says 10 minutes, which is short for an email the invitee may not be expecting.
-2. **Username.** This ADR proposes that the admin enters it. The prototype form has no such field. The alternative is to use the email address, but usernames are limited to 64 characters at login and would go stale when an email changes.
-3. **Create and invite.** This ADR keeps them as two actions, as in the prototype. The alternative is to send the invitation when the user is created.
+1. **Link lifetime.** 24 hours. The prototype UI said 10 minutes, which is short for an email the invitee may not be expecting.
+2. **Username.** The admin enters it. Using the email address was rejected: usernames are limited to 64 characters at login and would go stale when an email changes.
+3. **Create and invite.** Two separate actions, as in the prototype, rather than sending the invitation when the user is created.
 
 ## Implementation order
 
