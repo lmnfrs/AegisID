@@ -35,6 +35,7 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/enroll/complete` | [Enrollment](api/v1/enroll/README.md) |
 | POST | `/t/:slug/api/v1/recover/request` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover` | [Recovery](api/v1/recover/README.md) |
+| POST | `/t/:slug/api/v1/recover/assisted` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverassisted) |
 | POST | `/t/:slug/api/v1/email/verify` | [Recovery](api/v1/recover/README.md) |
 | GET | `/t/:slug/api/v1/dash/me` | [Dashboard](api/v1/dash/README.md) |
 | GET | `/t/:slug/api/v1/dash/activity` | [Personal activity](api/v1/dash/README.md#activity-log) |
@@ -53,6 +54,9 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | GET | `/t/:slug/api/v1/admin/users` | [Admin user list](api/v1/admin/README.md#get-tslugapiv1adminusers) |
 | POST | `/t/:slug/api/v1/admin/users` | [Create user](api/v1/admin/README.md#post-tslugapiv1adminusers) |
 | POST | `/t/:slug/api/v1/admin/users/:id/invitation` | [Enrollment invitation](api/v1/admin/README.md#post-tslugapiv1adminusersidinvitation) |
+| POST | `/t/:slug/api/v1/admin/users/:id/recovery` | [Assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) |
+| GET | `/t/:slug/api/v1/admin/recoveries` | [Assisted recovery list](api/v1/admin/README.md#get-tslugapiv1adminrecoveries) |
+| POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | [Cancel assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminrecoveriesidcancel) |
 | GET | `/t/:slug/api/v1/admin/audit` | [Tenant audit log](api/v1/admin/README.md#audit-log) |
 | GET, POST | `/t/:slug/api/v1/admin/services` | [Admin OIDC apps](api/v1/admin/README.md#oidc-apps) |
 | GET | `/t/:slug/api/v1/oidc/authorize` | [OIDC authorization](api/v1/oidc/authorize.md) |

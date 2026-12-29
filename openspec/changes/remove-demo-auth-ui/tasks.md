@@ -11,3 +11,5 @@
 
 - [x] 2.1 Confirm `openspec/traceability-matrix.md` needs no change, because no listed item refers to the removed files
 - [x] 2.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`; verify all pass
+
+Tasks 1.1 and 1.4 are implemented. They stay open until the maintainer's browser check.

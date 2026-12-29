@@ -12,6 +12,9 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
 | POST | `/t/:slug/api/v1/admin/users` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Create a user |
 | POST | `/t/:slug/api/v1/admin/users/:id/invitation` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue or reissue an enrollment invitation |
+| POST | `/t/:slug/api/v1/admin/users/:id/recovery` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue an assisted recovery and email the link |
+| GET | `/t/:slug/api/v1/admin/recoveries` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List assisted recoveries and their status |
+| POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | Session cookie and `admin` role | `requireSession`, `requireAdmin`, `authRateLimit` | Cancel an assisted recovery that has not finished |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
@@ -211,9 +214,161 @@ The token is accepted by [`POST /enroll/start`](../enroll/README.md#post-enrolls
 
 ---
 
+## POST /t/:slug/api/v1/admin/users/:id/recovery
+
+Starts an assisted recovery ([ADR 0011](../../../adr/0011-assisted-recovery.md)). The server emails a link to the user's verified address. The link is `<origin>/t/<slug>/recovery#assist=<token>`. It works once, within 15 minutes, and the user exchanges it at [`POST /recover/assisted`](../recover/README.md#post-tslugapiv1recoverassisted). The email says that using the link replaces all passkeys and the authenticator app. The token is never returned or logged, so the admin cannot use the link. Send `{}` as the body.
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. Issuing needs an open [step-up](../dash/stepup.md) window.
+
+Only an active user in this tenant, with a verified email and at least one passkey, can be recovered. An admin cannot recover their own account. A user without a passkey gets an [invitation](#post-tslugapiv1adminusersidinvitation) instead.
+
+Issuing again cancels the user's earlier recovery if it is still `pending` or `opened`, and deletes its grant. No event is recorded for that cancellation.
+
+**Success `200`**
+
+```json
+{ "ok": true, "id": "<recovery uuid>", "expiresAt": 1796659500000 }
+```
+
+`id` is used by the list and cancel routes. `expiresAt` is the link expiry in Unix milliseconds, 15 minutes after the issue.
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | Step-up window closed. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | No such user in this tenant. |
+| `409` | `{"ok": false, "error": "This user cannot be recovered"}` | The user exists but is not eligible: the admin's own account, a suspended account, no verified email, or no passkey. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. No email is sent. |
+| `502` | `{"ok": false, "error": "The recovery email could not be sent. Try again."}` | Mail failed. The new recovery is cancelled and its grant deleted. An earlier recovery that this request cancelled stays cancelled. The `recovery_issued` event is kept. |
+| `503` | `{"ok": false, "error": "Email links are unavailable for this origin"}` | `RP_ORIGIN` does not resolve to one origin. Nothing is stored. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/recovery \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+---
+
+## GET /t/:slug/api/v1/admin/recoveries
+
+Returns one page of assisted recoveries for the tenant, newest first (`created_at` descending, then `id` descending). This route has no step-up and no rate limit. Query parameters are optional:
+
+| Parameter | Default | Accepted values and behavior |
+| --- | --- | --- |
+| `page` | `1` | Positive safe integer. Clamped to the last page, or `1` when there are no matches. |
+| `pageSize` | `10` | Integer from `1` through `100`. |
+| `status` | empty | Empty, or one of `pending`, `opened`, `completed`, `cancelled` or `expired`. Filters the derived status below. |
+| `q` | empty | Trimmed, at most 256 characters. Case-insensitive literal substring match on the user's username, full name and email, and on the name of the admin who issued the recovery. |
+
+Invalid values return `400` with `{"ok": false, "error": "Invalid recoveries query"}`.
+
+**Status.** Derived when the row is read. The first rule that matches applies:
+
+1. `completed`: `completed_at` is set.
+2. `cancelled`: `cancelled_at` is set.
+3. `opened`: `opened_at` is set and less than 10 minutes have passed since it. This is the lifetime of the grant.
+4. `expired`: `opened_at` is set and 10 minutes or more have passed.
+5. `pending`: not opened and the time is before `expiresAt`.
+6. `expired`: not opened and `expiresAt` has passed.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "total": 1,
+  "page": 1,
+  "pageSize": 10,
+  "recoveries": [
+    {
+      "id": "recovery-uuid",
+      "userId": "user-uuid",
+      "username": "alex",
+      "fullName": null,
+      "email": "alex@example.test",
+      "createdBy": "admin-user-uuid",
+      "createdByName": "sam",
+      "createdAt": 1796659200000,
+      "expiresAt": 1796660100000,
+      "openedAt": null,
+      "completedAt": null,
+      "cancelledAt": null,
+      "status": "pending"
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ok` | `true` | Successful response. |
+| `total` | integer | Number of matching recoveries across all pages. |
+| `page` | integer | Effective page after clamping. |
+| `pageSize` | integer | Requested page size. |
+| `recoveries` | array | Recoveries on the effective page, possibly empty. |
+| `recoveries[].id` | string | Recovery UUID. |
+| `recoveries[].userId`, `username`, `fullName`, `email` | string or `null` | The user the recovery is for. |
+| `recoveries[].createdBy`, `createdByName` | string | The admin who issued it, by ID and by username at the time. |
+| `recoveries[].createdAt`, `expiresAt` | integer | Unix milliseconds. `expiresAt` is the link expiry. |
+| `recoveries[].openedAt`, `completedAt`, `cancelledAt` | integer or `null` | Unix milliseconds. |
+| `recoveries[].status` | string | `pending`, `opened`, `completed`, `cancelled` or `expired`. |
+
+The response never contains the link token or its hash.
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `400` | `{"ok": false, "error": "Invalid recoveries query"}` | A query parameter is out of range or not allowed. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS 'http://localhost:5173/t/acme/api/v1/admin/recoveries?status=pending&pageSize=10' \
+  -H 'Cookie: aegis_session=<value>'
+```
+
+---
+
+## POST /t/:slug/api/v1/admin/recoveries/:id/cancel
+
+Cancels an assisted recovery that is `pending` or `opened`. Send `{}` as the body. Cancelling only removes access: the recovery's grants are deleted, so no passkey can be registered with them. It works after the link was opened, until the new passkey is stored or the 10-minute grant window ends. It needs no step-up. Each cancel records `recovery_cancelled`, which names the admin and the user.
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`.
+
+**Success `200`**
+
+```json
+{ "ok": true }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `404` | `{"ok": false, "error": "Unknown recovery"}` | No recovery with this ID in the tenant. |
+| `409` | `{"ok": false, "error": "This recovery is already finished"}` | The recovery is `completed`, `cancelled` or `expired`. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/recoveries/<recovery-id>/cancel \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+---
+
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 
@@ -266,5 +421,4 @@ After the update, the user's next request to an admin route succeeds without a n
 
 - Disabling users and changing roles.
 - OIDC app updates and deletion.
-- Recovery-request routes.
 - A role-change API. Roles are changed with SQL, as shown above.

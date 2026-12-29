@@ -111,6 +111,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `requireAdmin` (`lib/session.ts`) returns `403 {"ok": false, "error": "Forbidden"}` when `c.var.session.role` is not `admin`. Its errors use `Cache-Control: no-store`.
 - The role is `users.role` (`user` or `admin`). `getSession` reads it on every request, so a change applies to the next request.
 - `GET /ping` checks admin access and `GET /users` lists tenant users with filtering and pagination. Mount new admin routes on this router so both guards apply. See the [admin API](../../docs/api/v1/admin/README.md).
+- `recoveries.ts` (assisted recovery, [ADR 0011](../../docs/adr/0011-assisted-recovery.md)) adds `POST /users/:id/recovery` (step-up), `GET /recoveries` and `POST /recoveries/:id/cancel`. The link token is only emailed. The user exchanges it at `POST /recover/assisted` in `recover/index.ts`. See the [admin API](../../docs/api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) and the [recovery API](../../docs/api/v1/recover/README.md#post-tslugapiv1recoverassisted).
 
 
 ## OIDC endpoints

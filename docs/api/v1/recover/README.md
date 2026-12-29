@@ -14,17 +14,19 @@ Examples use the local origin `http://localhost:5173` and the tenant slug `acme`
 | --- | --- | --- | --- | --- |
 | POST | `/recover/request` | Public | `authRateLimit`, `requireTurnstile("recover_request")` | Email a recovery link |
 | POST | `/recover` | Public | `authRateLimit`, `requireTurnstile("recover")` | Exchange link token and TOTP code for a recovery token |
+| POST | `/recover/assisted` | Public | `authRateLimit`, `requireTurnstile("recover_assisted")` | Exchange an admin-issued link for a recovery token, without TOTP |
 | POST | `/recover/passkey/options` | Recovery token | `authRateLimit`, `requireTurnstile("recover_passkey_options")`, `requireToken(RECOVERY_AUDIENCE, "register_passkey")` | Registration options for the new passkey |
 | POST | `/recover/passkey/verify` | Recovery token | `authRateLimit`, `requireTurnstile("recover_passkey_verify")`, `requireToken(RECOVERY_AUDIENCE, "register_passkey")` | Register the new passkey, retire all others |
 | POST | `/email/verify` | Public | `authRateLimit`, `requireTurnstile("email_verify")` | Consume an email verification link |
 
-All three accept and return JSON. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
+All routes accept and return JSON. Other methods on these paths are not registered and get the default `404 Not Found` plain-text response.
 
 ## Current status
 
 - `POST /recover` returns a recovery token (audience `aegisid-recovery`, scope `register_passkey`) and stores its `jti` in `recovery_grants`. Only `/recover/passkey/options` and `/recover/passkey/verify` accept it.
 - The recovery token is single use: `/recover/passkey/verify` succeeds only while the grant row exists, and deletes it in the same D1 batch that registers the new passkey.
 - A successful verify **deletes every other credential and every session of the user**, records a `passkey_recovered` event, and emails a notice. If the user has no email on file, no notice is sent.
+- Assisted recovery (an admin-issued link, [ADR 0011](../../../adr/0011-assisted-recovery.md)) has the same flow except that it does not need TOTP. Its completion also removes TOTP. See [POST /recover/assisted](#post-tslugapiv1recoverassisted).
 - Not tested end to end yet: there is no test runner. Verify manually with a virtual authenticator.
 
 ## Recovery flow
@@ -32,6 +34,8 @@ All three accept and return JSON. Other methods on these paths are not registere
 1. A user has a verified email and confirmed TOTP. A signed-in user sets these up with the [dash routes](../dash/README.md): `POST /dash/email`, then the emailed link to `POST /email/verify`, then `POST /dash/totp/enroll` and `POST /dash/totp/confirm`.
 2. `POST /recover/request` with the email. If it matches, the server emails a link `<origin>/t/<slug>/recovery#token=<token>`. The token is in the URL fragment.
 3. `POST /recover` with the link token and a current TOTP code. On success the server returns a recovery token and emails the account a notice.
+
+**Assisted recovery.** A user who has lost both passkeys and TOTP can be sent a link by a tenant admin ([admin API](../admin/README.md#post-tslugapiv1adminusersidrecovery)). The link is `<origin>/t/<slug>/recovery#assist=<token>` and works once, within 15 minutes. The user exchanges it with `POST /recover/assisted` (no TOTP) and then registers a passkey with the same passkey routes.
 
 ## Common behavior
 
@@ -169,6 +173,58 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/recover \
 
 ---
 
+## POST /t/:slug/api/v1/recover/assisted
+
+Public. Exchanges an admin-issued link ([ADR 0011](../../../adr/0011-assisted-recovery.md)) for a recovery token. There is no TOTP step. The link works once.
+
+**Headers:** `cf-turnstile-response` (action `recover_assisted`).
+
+**Body**
+
+| Field | Type | Required | Validation |
+| --- | --- | --- | --- |
+| `token` | string | Yes | The raw token from the link fragment (`#assist=`). Non-string gives the generic failure. |
+
+**Responses**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `200` | `{"ok": true, "token": "<jwt>", "expiresAt": <ms epoch>}` | Link is valid and the grant was stored. |
+| `400` | `{"ok": false, "error": "Invalid or expired"}` | Every failure: bad slug, unknown tenant, `token` not a string, no matching link, link expired, already opened, completed or cancelled, user not active or without a verified email, unresolved wildcard origin, grant refused because the recovery was cancelled in the meantime, and any unexpected exception. |
+| `403` | `{"ok": false, "error": "Verification failed"}` | Turnstile failed. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+
+Unlike `POST /recover/request`, a bad slug or unknown tenant returns the generic `400` here, not `Invalid tenant slug` or `Unknown tenant`.
+
+**Processing order**
+
+1. Look up the link by hash, tenant, expiry and state, then mark it opened in one conditional `UPDATE`. The update only matches a link that is not opened, completed or cancelled and whose user is active with a verified email. Two requests cannot both succeed.
+2. Load the user and store a `recovery_grants` row with `assisted_recovery_id` set. The row is only inserted while the recovery is not cancelled.
+3. If the user has an email, send "Account recovery was used". A failure is logged and does not change the response.
+
+A link that is opened but fails later stays opened and cannot be used again. The admin must issue a new link.
+
+**Recovery token.** The same token as `POST /recover` (audience `aegisid-recovery`, scope `register_passkey`, 600 seconds, `iss` `<origin>/t/<slug>`). Its `jti` is the grant, and the grant lets `/recover/passkey/verify` register a passkey.
+
+**Side effects.** Marks the link opened. Sends the notice email. Writes no activity event.
+
+```sh
+curl -i -X POST http://localhost:5173/t/acme/api/v1/recover/assisted \
+  -H 'Content-Type: application/json' \
+  -H 'cf-turnstile-response: <turnstile token>' \
+  -d '{"token":"<token from link>"}'
+```
+
+### Assisted recovery cancellation
+
+Cancelling is automatic in these cases:
+
+- Issuing another assisted recovery for the same user cancels the earlier one if it is still pending or opened, and deletes its grants. No `recovery_cancelled` event is written for it.
+- Completing any recovery, self-service (`POST /recover/passkey/verify` with a self-service grant) or assisted, cancels the user's other open assisted recoveries. Open means pending, or opened less than 10 minutes ago. A grant row of a cancelled assisted recovery may remain until it expires, but the passkey routes reject it with `401`.
+- If the notification email cannot be sent when the recovery is issued, the new recovery is cancelled, its grants are deleted, and the admin route returns `502`. No `recovery_cancelled` event is written. The `recovery_issued` event stays.
+
+An admin can also cancel a recovery explicitly. It records `recovery_cancelled`. See the [admin API](../admin/README.md#post-tslugapiv1adminrecoveriesidcancel).
+
 ## POST /t/:slug/api/v1/recover/passkey/options
 
 Recovery token. Returns WebAuthn registration options for the new passkey.
@@ -184,6 +240,8 @@ Recovery token. Returns WebAuthn registration options for the new passkey.
 ## POST /t/:slug/api/v1/recover/passkey/verify
 
 Recovery token. Verifies the attestation, then in **one D1 batch**: inserts the new credential (only while the grant is live), deletes the user's other credentials and sessions, records `passkey_recovered`, and deletes the grant.
+
+**Assisted recovery.** When the grant was issued by `POST /recover/assisted`, the same batch also clears `totp_secret_enc`, `totp_enrolled_at` and `totp_last_step`, deletes any `pending_totp` row, deletes the user's other recovery grants, and sets `completed_at` on that assisted recovery. The user must set up TOTP again. The notice email then also says that the authenticator app was removed. Self-service recovery keeps TOTP. Either kind of completion cancels the user's other open assisted recoveries (see [cancellation](#assisted-recovery-cancellation)).
 
 **Headers:** `Authorization: Bearer <recovery token>`, `cf-turnstile-response` (action `recover_passkey_verify`).
 
@@ -243,6 +301,8 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/email/verify \
 Migration `migrations/0002_recovery.sql`.
 
 **`users`** gains nullable columns: `email TEXT`, `email_verified_at INTEGER`, `totp_secret_enc BLOB`, `totp_enrolled_at INTEGER`, `totp_last_step INTEGER`. Partial unique index `users_email_unique` on `(tenant_id, email) WHERE email IS NOT NULL`. Emails are stored lowercased by the application.
+
+Migration `migrations/0015_assisted_recoveries.sql` adds `assisted_recoveries` (one row per issued link, kept as history, with `token_hash`, `opened_at`, `completed_at` and `cancelled_at`) and a nullable `recovery_grants.assisted_recovery_id`. Self-service grants leave it `NULL`.
 
 **`recovery_tokens`**: `id TEXT PRIMARY KEY`, `tenant_id`, `user_id`, `token_hash BLOB NOT NULL UNIQUE`, `kind` (`recover` or `verify_email`), `email TEXT` (set for `verify_email`), `attempts INTEGER NOT NULL DEFAULT 0`, `expires_at INTEGER NOT NULL` (ms epoch). Foreign key `(tenant_id, user_id)` to `users` with `ON DELETE CASCADE`.
 
