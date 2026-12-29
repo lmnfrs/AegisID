@@ -10,6 +10,7 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../logi
 | --- | --- | --- | --- | --- |
 | GET | `/t/:slug/api/v1/dash/me` | Session cookie | `requireSession` | Read the signed-in user's profile |
 | GET | `/t/:slug/api/v1/dash/activity` | Session cookie | `requireSession` | List the user's recorded activity |
+| GET | `/t/:slug/api/v1/dash/contact` | Session cookie | `requireSession` | Read the tenant's Contact Us details |
 | GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
 | DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one). Needs step-up. |
@@ -146,6 +147,46 @@ curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
 | `status` | Optional `success` or `failed`. The current log records successful events. |
 
 The `200` response contains `{ ok: true, events, total, page, pageSize }`. Each event has `id`, `kind`, `createdAt` (Unix milliseconds), and nullable `country`, `passkeyName`, `authenticatorAttachment`, `serviceId` (app UUID), and `serviceName`. Invalid queries return `400`. Responses use `Cache-Control: no-store`.
+
+The events never include `ipAddress` or `userAgent`. Those fields are for admins only, in the [tenant audit log](../admin/README.md#audit-log).
+
+---
+
+## GET /t/:slug/api/v1/dash/contact
+
+Returns the Contact Us details that the tenant admin entered for the signed-in user's tenant. Any signed-in user can read them. Admins change them with [`PUT /admin/contact`](../admin/README.md#put-tslugapiv1admincontact).
+
+**Request.** No body. Send the cookie.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "contact": {
+    "email": "support@example.com",
+    "phone": "+32 2 123 45 67",
+    "url": "https://example.com/help",
+    "note": "Office hours are 9 to 17, Monday to Friday."
+  }
+}
+```
+
+Each field is `null` when it was never set or was cleared. The SPA shows the note as plain text and opens the link with `rel="noopener noreferrer"`. When all four are `null`, the Contact Us page says that the organization has not added contact details yet and asks the user to contact the administrator. Responses use `Cache-Control: no-store` and `Pragma: no-cache`.
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
+| `500` | `{"ok": false, "error": "Server error"}` | The D1 query throws. The error is logged on the server and not returned. |
+
+```sh
+curl -sS http://localhost:5173/t/acme/api/v1/dash/contact \
+  -H 'Cookie: aegis_session=<value>'
+```
+
+---
 
 ## Passkey routes
 

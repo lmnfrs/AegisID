@@ -35,6 +35,7 @@ Package manager is pnpm (version pinned in `packageManager`).
 One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https://<host>/t/{slug}`.
 
 - `src/worker/index.ts`: Hono app (Worker entry, set as `main` in `cloudflare.config.ts`). Tenant routes hang off `new Hono().basePath("/t/:slug")` and are mounted on the root app.
+- Daily job: `src/worker/index.ts` exports a `scheduled` handler that runs `clearOldRequestDetails` (`src/worker/scheduled.ts`). Its cron trigger is in `cloudflare.config.ts` for production only. It clears audit IP addresses and user agents after 90 days; events are kept (`docs/adr/0013-audit-request-details.md`).
 - Dev routes are mounted only when `showDev` (`import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === "true"`). They have NO auth:
   - `/t/:slug/api/v1/email/*`: `src/worker/dev/email.ts`
   - `/t/:slug/api/v1/dev/auth/*`: `src/worker/dev/webauthn.ts`
@@ -64,6 +65,7 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 - `erasableSyntaxOnly` and `verbatimModuleSyntax` are on: no enums/namespaces/parameter properties; use `import type` for types.
 - The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit from the production branch: repeat every binding and var there. Previews share the production D1 database, so preview code and migrations affect live data.
 - Never edit a migration that has been applied anywhere; add a new numbered one.
+- Every `INSERT INTO activity_events` must store request details with `requestDetails(c)` (`src/worker/lib/request-details.ts`), so each audit event records its IP address and user agent (ADR 0013).
 - `RP_ID` is effectively permanent: changing it invalidates every registered passkey.
 - Dev routes have no auth: never build or deploy with `VITE_SHOW_DEV=true` on a public origin.
 - Session routes need `Content-Type: application/json` on every non-GET request (`requireSession` returns 415 otherwise). This is the CSRF guard for cookie routes.

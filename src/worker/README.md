@@ -57,6 +57,7 @@ t.route("/api/v1/thing", thing);
 - Single-use rows: `DELETE ... RETURNING` (see `takeChallenge`).
 - Never edit an applied migration. Add a new numbered file, such as `migrations/0002_*.sql`.
 - Apply locally with `pnpm exec cf d1 migrations apply 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local`. The repo has no remote migration step. Deploy steps are still a TODO in `README.md`.
+- `migrations/0017_activity_request_details.sql` (IP address and user agent on `activity_events`) and `migrations/0018_tenant_contact.sql` (contact columns on `tenants`) must be applied before a Worker that uses them is deployed. Previews use the production database.
 
 ## Responses and errors
 
@@ -101,6 +102,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 `dash/index.ts` mounts at `/t/:slug/api/v1/dash` and is always on. Every route in the group is behind `requireSession` (`lib/session.ts`), which runs first through `dash.use("*", requireSession)`.
 
 - `requireSession` returns `400` for a bad slug, `415` for a non-GET request without `Content-Type: application/json`, and `401` for an unknown tenant, no cookie, an unknown or expired session, or another tenant's session. Its errors use `Cache-Control: no-store`. On success it sets `c.var.session` to `{ tenantId, userId, username, role }`.
+- `contact.ts` adds `GET /contact`, the tenant's Contact Us details. Any signed-in user can read them, and it needs no step-up. See the [dashboard API](../../docs/api/v1/dash/README.md#get-tslugapiv1dashcontact).
 - See the [dashboard API](../../docs/api/v1/dash/README.md) for profile, passkey management, step-up, TOTP, and email routes.
 - Add a new signed-in route to the `dash` router, not to a new Hono app, so the guard applies.
 
@@ -113,7 +115,16 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `GET /ping` checks admin access and `GET /users` lists tenant users with filtering and pagination. Mount new admin routes on this router so both guards apply. See the [admin API](../../docs/api/v1/admin/README.md).
 - `recoveries.ts` (assisted recovery, [ADR 0011](../../docs/adr/0011-assisted-recovery.md)) adds `POST /users/:id/recovery` (step-up), `GET /recoveries` and `POST /recoveries/:id/cancel`. The link token is only emailed. The user exchanges it at `POST /recover/assisted` in `recover/index.ts`. See the [admin API](../../docs/api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) and the [recovery API](../../docs/api/v1/recover/README.md#post-tslugapiv1recoverassisted).
 - `accounts.ts` (suspension and roles, [ADR 0012](../../docs/adr/0012-suspension-and-roles.md)): `POST /users/status` suspends or reactivates 1 to 50 users, and `POST /users/:id/role` grants or revokes admin. Both need step-up, refuse the acting admin as target and write only while the acting admin is still an active admin. Suspending deletes the users' sessions, codes, recovery links, grants and invitations, and cancels open assisted recoveries, in one batch. See the [admin API](../../docs/api/v1/admin/README.md#post-tslugapiv1adminusersstatus).
-- `services.ts` (OIDC apps, [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#update-2026-12-29-app-status-and-editing)): `GET /services` filters by `status`, and `POST /services` registers an app. `PATCH /services/:clientUuid` needs step-up and changes any subset of name, redirect URI, scopes and status in one batch. The batch checks the app's stored values, so a concurrent change returns `409`. Disabling an app or changing its redirect URI also deletes its unused authorization codes. See the [admin API](../../docs/api/v1/admin/README.md#patch-tslugapiv1adminservicesclientuuid).
+- `services.ts` (OIDC apps, [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md#update-2026-12-29-app-status-and-editing)): `GET /services` filters by `status`. `POST /services` registers an app and needs step-up, after `bodyLimit` and `authRateLimit`, like the edit route. `PATCH /services/:clientUuid` needs step-up and changes any subset of name, redirect URI, scopes and status in one batch. The batch checks the app's stored values, so a concurrent change returns `409`. Disabling an app or changing its redirect URI also deletes its unused authorization codes. See the [admin API](../../docs/api/v1/admin/README.md#patch-tslugapiv1adminservicesclientuuid).
+- `contact.ts` (Contact Us details) adds `PUT /contact`, which replaces the tenant's email, phone, link and note. It runs `bodyLimit` (8 KiB), `authRateLimit` and `requireStepUp`, and writes `tenant_contact_updated` in the same batch as the change, only when a value changes. See the [admin API](../../docs/api/v1/admin/README.md#put-tslugapiv1admincontact).
+
+## Request details and the daily job
+
+Design: [ADR 0013](../../docs/adr/0013-audit-request-details.md).
+
+- `lib/request-details.ts` exports `requestDetails(c)`, which returns `{ ip, userAgent }` for the request. The IP address comes only from `CF-Connecting-IP`. Every `INSERT INTO activity_events` must bind these two values, so search the code for `INTO activity_events` when you add an event. Never read `X-Forwarded-For`.
+- `index.ts` default-exports `{ fetch, scheduled }`, not the bare Hono app. The `scheduled` handler calls `clearOldRequestDetails` in `scheduled.ts`, which sets `ip_address` and `user_agent` to `NULL` for events older than 90 days. It deletes no events and runs as one statement, so a repeated run does no harm.
+- The cron trigger is in `cloudflare.config.ts` (`17 3 * * *`) and exists only in the production branch. Previews share the production database, so they must not have a second trigger.
 
 ## OIDC endpoints
 

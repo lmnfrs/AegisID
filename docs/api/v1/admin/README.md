@@ -19,8 +19,9 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | POST | `/t/:slug/api/v1/admin/users/:id/role` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Grant or revoke the admin role |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter registered OIDC apps |
-| POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
+| POST | `/t/:slug/api/v1/admin/services` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Register a public OIDC app |
 | PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Change an app's name, redirect URI, scopes or status |
+| PUT | `/t/:slug/api/v1/admin/contact` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Replace the tenant's Contact Us details |
 
 Every route in the `admin` router runs `requireSession`, then `requireAdmin`, before routing. This applies to other methods and unknown paths too. See [Guard order](#guard-order).
 
@@ -457,9 +458,13 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/role 
 
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations, enrollments and contact detail changes. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way. A contact details change records `tenant_contact_updated`, which you can filter by `kind` too.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
+
+Each event also has `ipAddress` and `userAgent`, or `null` when the request did not supply them. `ipAddress` is taken only from `CF-Connecting-IP`, and `X-Forwarded-For` is ignored. `userAgent` is client-supplied text, cut to 512 characters, with control characters removed. Both are personal data. A daily job sets both to `null` once an event is 90 days old. The event itself is kept. Search `q` does not match these two fields, and the CSV export includes them. Events recorded before this change have `null` values. See [ADR 0013](../../../adr/0013-audit-request-details.md).
+
+The [dashboard activity log](../dash/README.md#activity-log) never returns `ipAddress` or `userAgent`.
 
 ## OIDC apps
 
@@ -488,7 +493,7 @@ The response `service` includes:
 { "scopes": ["openid", "email"] }
 ```
 
-With this allowlist, `scope=openid email` is accepted. A request for `profile` returns `invalid_scope` on authorize. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
+With this allowlist, `scope=openid email` is accepted. A request for `profile` returns `invalid_scope` on authorize. Guards run in this order: `requireSession`, `requireAdmin`, `bodyLimit` (8 KiB), `authRateLimit`, `requireStepUp`. Registering needs an open [step-up](../dash/stepup.md) window, the same as editing an app. While the window is closed, the route returns `403` `Confirm with an existing passkey first` and stores no app and no event. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, bodies above 8192 bytes return `413`, and `429` is returned by the rate limit. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors. The registration event records the request's `ipAddress` and `userAgent` (see [Audit Log](#audit-log)).
 
 ---
 
@@ -553,6 +558,73 @@ curl -sS -X PATCH http://localhost:5173/t/acme/api/v1/admin/services/<client-uui
   -H 'Cookie: aegis_session=<value>' \
   -H 'Content-Type: application/json' \
   -d '{"status":"disabled"}'
+```
+
+---
+
+## PUT /t/:slug/api/v1/admin/contact
+
+Replaces the Contact Us details of this tenant: a support email, a phone number, a web link and a note. Users see them at [`GET /dash/contact`](../dash/README.md#get-tslugapiv1dashcontact). Every save replaces all four values. There is no partial update.
+
+Guards run in this order: `requireSession`, `requireAdmin`, `bodyLimit` (8 KiB), `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
+
+**Request body.** A JSON object with exactly four keys, `email`, `phone`, `url` and `note`. Each value is a string or `null`. A value that is `null` or an empty string after trimming clears the stored value.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `email` | string or `null` | Trimmed and lowercased. Same rules as [Email address rules](../recover/README.md#email-address-rules). |
+| `phone` | string or `null` | Trimmed. 3 to 32 characters, each a digit, a space, `+`, `(`, `)`, `.` or `-`. |
+| `url` | string or `null` | Trimmed. HTTPS only (`https://`, case-insensitive). At most 2048 characters. No whitespace, backslash or control character, and no credentials. Must name a host. |
+| `note` | string or `null` | Trimmed. At most 500 characters. Line breaks are allowed (CRLF is stored as LF). Tabs and other control characters are rejected. |
+
+The fields are checked in this order: body shape, `email`, `phone`, `url`, `note`. The first failure returns `400` and changes nothing.
+
+**Behavior.** Saving works as follows:
+
+- The four values are stored only if at least one of them differs from the stored value. In that case the `tenant_contact_updated` event is written in the same batch as the change. The event names the acting admin and holds no contact values. It also holds the request's `ipAddress` and `userAgent`.
+- Saving the values already stored returns `changed: false`. Nothing is written and no event is recorded.
+- Two admins saving at the same time: the later save wins. There is no version check.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "changed": true,
+  "contact": {
+    "email": "support@example.com",
+    "phone": "+32 2 123 45 67",
+    "url": "https://example.com/help",
+    "note": "Office hours are 9 to 17, Monday to Friday."
+  }
+}
+```
+
+`contact` holds the values as stored, after trimming. An unset value is `null`. Responses use `Cache-Control: no-store`.
+
+**Errors**
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Expected a JSON object"}` | The body is not a JSON object, for example invalid JSON or an array. |
+| `400` | `{"ok": false, "error": "Provide email, phone, url and note as text or null"}` | A key is missing or unknown, or a value is neither a string nor `null`. |
+| `400` | `{"ok": false, "error": "Email must be a valid address"}` | `email` is not a valid address. |
+| `400` | `{"ok": false, "error": "Phone must be 3 to 32 characters: digits, spaces, +, (), . or -"}` | `phone` fails the pattern. |
+| `400` | `{"ok": false, "error": "URL must be an HTTPS URL without spaces, backslashes or credentials, up to 2048 characters"}` | `url` fails a rule in the table above. |
+| `400` | `{"ok": false, "error": "Note must be 500 characters or fewer, without control characters"}` | `note` is too long or has a control character other than a line break. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | `requireSession` failure. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | The session user is not an admin. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `413` | `{"ok": false, "error": "Request body is too large"}` | Body above 8 KiB. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. The error is logged on the server and not returned. |
+
+```sh
+curl -sS -X PUT http://localhost:5173/t/acme/api/v1/admin/contact \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"support@example.com","phone":null,"url":null,"note":null}'
 ```
 
 ---
