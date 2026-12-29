@@ -171,35 +171,8 @@ export default function CreateServiceModal({
             </div>
 
             <div className="field">
-              <label htmlFor="service-client-type" className="field__label">
-                Client Type
-              </label>
-              <select
-                id="service-client-type"
-                className="input"
-                value="PUBLIC"
-                disabled
-              >
-                <option value="PUBLIC">Public Client (Browser SPA — PKCE S256 only, no secret)</option>
-                <option value="CONFIDENTIAL">Confidential Client (Backend / BFF — Client Secret + PKCE S256)</option>
-              </select>
-              <span className="field__hint">
-                Public clients use PKCE S256. Confidential clients are unavailable.
-              </span>
-            </div>
-
-            <div className="field">
-              <label htmlFor="service-url" className="field__label">
-                Application Base URL
-              </label>
-              <input
-                id="service-url"
-                type="url"
-                className="input"
-                placeholder="http://localhost:5174"
-                disabled
-              />
-              <span className="field__hint">Application base URLs are unavailable.</span>
+              <span className="field__label">Client Type</span>
+              <span>Public client (PKCE S256)</span>
             </div>
 
             <div className="field">
@@ -254,26 +227,6 @@ export default function CreateServiceModal({
                   </li>
                 </ul>
               )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="service-logout-uri" className="field__label">
-                Post-Logout Redirect URIs (for Global SSO Logout)
-              </label>
-              <div className="row" style={{ gap: 'var(--space-2)' }}>
-                <input
-                  id="service-logout-uri"
-                  type="url"
-                  className="input"
-                  placeholder="http://localhost:5174/"
-                  disabled
-                />
-                <button type="button" className="btn" disabled>
-                  <FontAwesomeIcon icon={ICONS.add} />
-                  <span>Add</span>
-                </button>
-              </div>
-              <span className="field__hint">Post-logout redirect URIs are unavailable.</span>
             </div>
 
             <div className="field">

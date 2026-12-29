@@ -6,6 +6,7 @@ import { requireStepUp } from "../lib/stepup";
 import { errorMessage } from "../lib/webauthn-db";
 import { SUPPORTED_SCOPES, scopeIdFor } from "../oidc/shared";
 import type { ScopeName } from "../oidc/shared";
+import { EVENT_ID } from "./accounts";
 
 export const services = new Hono<{ Bindings: Env }>();
 
@@ -16,6 +17,11 @@ const REDIRECT_URI_ERROR = "Redirect URI must be a valid HTTPS URL, or an HTTP U
 const SCOPES_ERROR = "Scopes must be distinct supported names and include openid";
 const PATCH_FIELDS = ["name", "redirectUri", "scopes", "status"];
 const PATCH_FIELDS_ERROR = "Provide name, redirectUri, scopes or status";
+const BULK_MAX = 50;
+const CLIENT_UUID_MAX = 64;
+// Every listed app belongs to the tenant. Binds: tenantId, idsJson, count.
+const ALL_IN_TENANT =
+  "(SELECT COUNT(*) FROM oidc_clients t WHERE t.tenant_id = ? AND t.client_uuid IN (SELECT value FROM json_each(?))) = ?";
 
 type ServiceStatus = "active" | "disabled";
 
@@ -132,6 +138,7 @@ services.get("/services", async (c) => {
   const date = query.date ?? "";
   const dateStart = date ? Date.parse(date) : 0;
   const status = query.status;
+  const scope = query.scope;
 
   if (
     (query.page !== undefined && !/^\d+$/.test(query.page)) ||
@@ -140,7 +147,8 @@ services.get("/services", async (c) => {
     !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
     (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(dateStart) ||
       new Date(dateStart).toISOString().slice(0, 10) !== date)) ||
-    (status !== undefined && status !== "active" && status !== "disabled")
+    (status !== undefined && status !== "active" && status !== "disabled") ||
+    (scope !== undefined && !isScopeName(scope))
   ) {
     return c.json({ ok: false, error: "Invalid services query" }, 400, NO_STORE);
   }
@@ -159,6 +167,11 @@ services.get("/services", async (c) => {
   if (status !== undefined) {
     filters.push("c.status = ?");
     bindings.push(status);
+  }
+  if (scope !== undefined) {
+    filters.push("EXISTS (SELECT 1 FROM oidc_client_scopes f WHERE f.tenant_id = c.tenant_id " +
+      "AND f.client_uuid = c.client_uuid AND f.scope_id = ? AND f.enabled = 1)");
+    bindings.push(scopeIdFor(scope));
   }
 
   const where = filters.join(" AND ");
@@ -205,6 +218,75 @@ services.get("/services", async (c) => {
     }, 200, NO_STORE);
   } catch (error) {
     console.error(JSON.stringify({ msg: "admin services list failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+  }
+});
+
+function parseClientUuids(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > BULK_MAX) return null;
+  const ids = value.filter(
+    (id): id is string => typeof id === "string" && id.length >= 1 && id.length <= CLIENT_UUID_MAX,
+  );
+  return ids.length === value.length && new Set(ids).size === ids.length ? ids : null;
+}
+
+services.post("/services/status", bodyLimit({
+  maxSize: 8192,
+  onError: (c) => c.json({ ok: false, error: "Request body is too large" }, 413, NO_STORE),
+}), authRateLimit, requireStepUp, async (c) => {
+  const input: unknown = await c.req.json().catch(() => null);
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return c.json({ ok: false, error: "Expected a JSON object" }, 400, NO_STORE);
+  }
+  const fields = input as Record<string, unknown>;
+  if (Object.keys(fields).some((key) => key !== "clientUuids" && key !== "status")) {
+    return c.json({ ok: false, error: "Provide only clientUuids and status" }, 400, NO_STORE);
+  }
+  const ids = parseClientUuids(fields.clientUuids);
+  if (!ids) return c.json({ ok: false, error: "Provide 1-50 distinct app IDs" }, 400, NO_STORE);
+  const status = fields.status;
+  if (status !== "active" && status !== "disabled") {
+    return c.json({ ok: false, error: "Status must be active or disabled" }, 400, NO_STORE);
+  }
+
+  const { tenantId, userId, username } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
+  const db = c.env.DB;
+  const idsJson = JSON.stringify(ids);
+  const gate = [tenantId, idsJson, ids.length];
+  const kind = status === "disabled" ? "oidc_client_disabled" : "oidc_client_enabled";
+  // The batch is one transaction. The statements run in order, so the status comparisons before the
+  // UPDATE see the status from before the batch. An unknown ID makes every write match nothing.
+  const statements: D1PreparedStatement[] = [
+    db.prepare(
+      "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name, ip_address, user_agent) " +
+      `SELECT ${EVENT_ID}, c.tenant_id, ?, ?, ?, ?, c.client_uuid, c.name, ?, ? FROM oidc_clients c ` +
+      `WHERE c.tenant_id = ? AND c.client_uuid IN (SELECT value FROM json_each(?)) AND c.status != ? AND ${ALL_IN_TENANT}`,
+    ).bind(userId, username, kind, Date.now(), ip, userAgent, tenantId, idsJson, status, ...gate),
+  ];
+  if (status === "disabled") {
+    statements.push(db.prepare(
+      "DELETE FROM auth_codes WHERE tenant_id = ? AND client_id IN (" +
+      "SELECT c.client_id FROM oidc_clients c WHERE c.tenant_id = ? AND c.status = 'active' " +
+      `AND c.client_uuid IN (SELECT value FROM json_each(?))) AND ${ALL_IN_TENANT}`,
+    ).bind(tenantId, tenantId, idsJson, ...gate));
+  }
+  statements.push(
+    db.prepare(
+      "UPDATE oidc_clients SET status = ? WHERE tenant_id = ? AND status != ? " +
+      `AND client_uuid IN (SELECT value FROM json_each(?)) AND ${ALL_IN_TENANT}`,
+    ).bind(status, tenantId, status, idsJson, ...gate),
+    db.prepare(`SELECT ${ALL_IN_TENANT} AS known`).bind(...gate),
+  );
+
+  try {
+    const results = await db.batch<{ known: number }>(statements);
+    if (!results[results.length - 1].results[0].known) {
+      return c.json({ ok: false, error: "Unknown app" }, 404, NO_STORE);
+    }
+    return c.json({ ok: true, changed: results[results.length - 2].meta.changes }, 200, NO_STORE);
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "admin service status change failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
   }
 });

@@ -13,7 +13,7 @@ export type OidcService = {
 export type NewService = { name: string; clientId: string; redirectUri: string; scopes: string[] };
 export type ServiceChanges = Partial<Pick<OidcService, 'name' | 'redirectUri' | 'scopes' | 'status'>>;
 
-type ServiceResponse = { ok?: boolean; error?: string; changed?: boolean; service?: OidcService };
+type ServiceResponse = { ok?: boolean; error?: string; changed?: boolean | number; service?: OidcService };
 
 // Errors carry the server's message. These routes return safe, specific text for 502 and 503 too.
 async function send(method: 'POST' | 'PATCH', slug: string, path: string, body: unknown): Promise<ServiceResponse> {
@@ -44,4 +44,11 @@ export async function updateService(slug: string, clientUuid: string, changes: S
   const data = await send('PATCH', slug, `/services/${encodeURIComponent(clientUuid)}`, changes);
   if (!data.service) throw new Error('Something went wrong. Please try again.');
   return data.service;
+}
+
+// Sets many apps to one status in one request. Returns how many changed. Apps already in that state are not counted.
+export async function setServicesStatus(slug: string, clientUuids: string[], status: ServiceStatus): Promise<number> {
+  const data = await send('POST', slug, '/services/status', { clientUuids, status });
+  if (typeof data.changed !== 'number') throw new Error('Something went wrong. Please try again.');
+  return data.changed;
 }

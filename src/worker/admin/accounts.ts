@@ -13,7 +13,7 @@ const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 const BULK_MAX = 50;
 const USER_ID_MAX = 64;
 // Same layout as the client ID in migration 0010.
-const EVENT_ID =
+export const EVENT_ID =
   "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || " +
   "substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))";
 // The acting admin is still an active admin of the tenant. Binds: tenantId, adminId.

@@ -5,6 +5,7 @@ import { createService } from "../../lib/adminServices";
 import type { OidcService, ServiceStatus } from "../../lib/adminServices";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal from "../../components/admin/CreateServiceModal";
+import BulkServiceStatusDialog from "../../components/admin/BulkServiceStatusDialog";
 import { AVAILABLE_OIDC_SCOPES } from "../../lib/oidcScopes";
 import type { CreateServiceInput } from "../../components/admin/CreateServiceModal";
 import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
@@ -37,13 +38,15 @@ export default function AdminServices() {
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<ServiceStatus | "">("");
+  const [scopeFilter, setScopeFilter] = useState<"" | (typeof AVAILABLE_OIDC_SCOPES)[number]>("");
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{ key: string; data: ServicesPage | null } | null>(null);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedServices, setSelectedServices] = useState<OidcService[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<ServiceStatus | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [activeDrawerService, setActiveDrawerService] = useState<OidcService | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,6 +56,7 @@ export default function AdminServices() {
   if (search) query.set("q", search);
   if (dateFilter) query.set("date", dateFilter);
   if (statusFilter) query.set("status", statusFilter);
+  if (scopeFilter) query.set("scope", scopeFilter);
 
   const servicesUrl = tenantPathFor(tenantSlug, "/api/v1/admin/services");
   const url = `${servicesUrl}?${query}`;
@@ -88,25 +92,36 @@ export default function AdminServices() {
     };
   }, [url, key]);
 
-  const pageIds = paginatedServices.map((service) => service.clientId);
+  const selectedIds = selectedServices.map((service) => service.clientUuid);
+  const pageIds = paginatedServices.map((service) => service.clientUuid);
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
 
+  // Selection holds the app objects, so it survives page changes and the bulk dialog can list them.
   const toggleSelectAllOnPage = () => {
-    setSelectedIds((prev) => allOnPageSelected
-      ? prev.filter((id) => !pageIds.includes(id))
-      : [...new Set([...prev, ...pageIds])]);
+    const pageIdSet = new Set(pageIds);
+    setSelectedServices((prev) => allOnPageSelected
+      ? prev.filter((service) => !pageIdSet.has(service.clientUuid))
+      : [...prev.filter((service) => !pageIdSet.has(service.clientUuid)), ...paginatedServices]);
   };
 
-  const toggleSelectRow = (clientId: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(clientId) ? prev.filter((id) => id !== clientId) : [...prev, clientId],
-    );
+  const toggleSelectRow = (service: OidcService) => {
+    setSelectedServices((prev) => prev.some((item) => item.clientUuid === service.clientUuid)
+      ? prev.filter((item) => item.clientUuid !== service.clientUuid)
+      : [...prev, service]);
+  };
+
+  // Changing the search, date, status, scope or page size clears the selection. A plain page change keeps it.
+  const handlePageSizeChange = (nextSize: number) => {
+    setSelectedServices([]);
+    setPageSize(nextSize);
   };
 
   const handleResetFilters = () => {
     setSearchQuery("");
     setDateFilter("");
     setStatusFilter("");
+    setScopeFilter("");
+    setSelectedServices([]);
     setPage(1);
   };
 
@@ -128,7 +143,20 @@ export default function AdminServices() {
 
   const handleServiceSaved = (service: OidcService) => {
     setActiveDrawerService(null);
+    setSelectedServices([]);
     setNotice(`Saved changes to ${service.name}.`);
+    setAttempt((value) => value + 1);
+  };
+
+  const handleBulkStatusDone = (target: ServiceStatus, changed: number) => {
+    const noun = changed === 1 ? "app" : "apps";
+    setBulkStatus(null);
+    setSelectedServices([]);
+    setNotice(changed === 0
+      ? "No apps needed a change."
+      : target === "disabled"
+        ? `Disabled ${changed} ${noun}.`
+        : `Enabled ${changed} ${noun}.`);
     setAttempt((value) => value + 1);
   };
 
@@ -191,6 +219,7 @@ export default function AdminServices() {
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
+              setSelectedServices([]);
               setPage(1);
             }}
           />
@@ -203,6 +232,7 @@ export default function AdminServices() {
             value={dateFilter}
             onChange={(e) => {
               setDateFilter(e.target.value);
+              setSelectedServices([]);
               setPage(1);
             }}
           />
@@ -214,6 +244,7 @@ export default function AdminServices() {
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value as ServiceStatus | "");
+              setSelectedServices([]);
               setPage(1);
             }}
           >
@@ -243,12 +274,16 @@ export default function AdminServices() {
             <label className="filter-control">
               <select
                 aria-label="Filter by scope"
-                disabled
-                title="Per-client scope settings are unavailable"
+                value={scopeFilter}
+                onChange={(e) => {
+                  setScopeFilter(e.target.value as "" | (typeof AVAILABLE_OIDC_SCOPES)[number]);
+                  setSelectedServices([]);
+                  setPage(1);
+                }}
               >
-                <option>All scopes</option>
+                <option value="">All scopes</option>
                 {AVAILABLE_OIDC_SCOPES.map((scope) => (
-                  <option key={scope}>{scope}</option>
+                  <option key={scope} value={scope}>{scope}</option>
                 ))}
               </select>
             </label>
@@ -275,7 +310,6 @@ export default function AdminServices() {
             <span>
               Selected <b>{selectedIds.length}</b> service(s)
             </span>
-            <span style={{ color: "var(--fg-muted)" }}>Bulk changes are unavailable. Change apps one at a time.</span>
           </div>
 
           <div className="admin-bulk-bar__actions">
@@ -283,27 +317,27 @@ export default function AdminServices() {
               type="button"
               className="btn btn--primary"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled
+              onClick={() => setBulkStatus("active")}
             >
               <FontAwesomeIcon icon={ICONS.check} />
-              <span>Activate</span>
+              <span>Enable</span>
             </button>
 
             <button
               type="button"
               className="btn btn--danger"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled
+              onClick={() => setBulkStatus("disabled")}
             >
               <FontAwesomeIcon icon={ICONS.ban} />
-              <span>Deactivate</span>
+              <span>Disable</span>
             </button>
 
             <button
               type="button"
               className="btn"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              onClick={() => setSelectedIds([])}
+              onClick={() => setSelectedServices([])}
             >
               Clear
             </button>
@@ -333,13 +367,13 @@ export default function AdminServices() {
           </thead>
           <tbody>
             {paginatedServices.map((service) => (
-              <tr key={service.clientId}>
+              <tr key={service.clientUuid}>
                 <td>
                   <input
                     type="checkbox"
                     aria-label={`Select ${service.name}`}
-                    checked={selectedIds.includes(service.clientId)}
-                    onChange={() => toggleSelectRow(service.clientId)}
+                    checked={selectedIds.includes(service.clientUuid)}
+                    onChange={() => toggleSelectRow(service)}
                   />
                 </td>
                 <td
@@ -409,7 +443,7 @@ export default function AdminServices() {
                         Retry
                       </button>
                     </span>
-                  ) : search || dateFilter || statusFilter ? (
+                  ) : search || dateFilter || statusFilter || scopeFilter ? (
                     "No services match your current search or filter criteria."
                   ) : (
                     "No OIDC apps registered for this tenant."
@@ -427,7 +461,7 @@ export default function AdminServices() {
         page={result?.data?.page ?? page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        onPageSizeChange={handlePageSizeChange}
       />
 
       {isCreateOpen && (
@@ -436,6 +470,16 @@ export default function AdminServices() {
           tenantName={tenantName}
           onClose={() => setIsCreateOpen(false)}
           onCreate={handleCreateService}
+        />
+      )}
+
+      {bulkStatus && (
+        <BulkServiceStatusDialog
+          tenantSlug={tenantSlug}
+          services={selectedServices}
+          status={bulkStatus}
+          onCancel={() => setBulkStatus(null)}
+          onDone={(changed) => handleBulkStatusDone(bulkStatus, changed)}
         />
       )}
 

@@ -173,27 +173,8 @@ export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSav
           </div>
 
           <div className="field">
-            <label htmlFor="edit-service-url" className="field__label">
-              Application URL
-            </label>
-            <input
-              id="edit-service-url"
-              type="url"
-              className="input"
-              placeholder="Unavailable"
-              disabled
-            />
-            <span className="field__hint">Application URL is unavailable.</span>
-          </div>
-
-          <div className="field">
-            <label htmlFor="edit-service-client-type" className="field__label">
-              Client Type
-            </label>
-            <select id="edit-service-client-type" className="input" value="public" disabled>
-              <option value="public">Public Client (PKCE S256)</option>
-            </select>
-            <span className="field__hint">Changing the client type is unavailable.</span>
+            <span className="field__label">Client Type</span>
+            <span>Public client (PKCE S256)</span>
           </div>
 
           <div className="field">
@@ -209,26 +190,6 @@ export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSav
               onChange={(e) => setRedirectUri(e.target.value)}
               required
             />
-          </div>
-
-          <div className="field">
-            <label htmlFor="edit-logout-uri" className="field__label">
-              Post-Logout Redirect URIs
-            </label>
-            <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <input
-                id="edit-logout-uri"
-                type="url"
-                className="input"
-                placeholder="Unavailable"
-                disabled
-              />
-              <button type="button" className="btn" disabled>
-                <FontAwesomeIcon icon={ICONS.add} />
-                <span>Add</span>
-              </button>
-            </div>
-            <span className="field__hint">Post-logout redirect URIs are unavailable.</span>
           </div>
 
           <div className="field">
