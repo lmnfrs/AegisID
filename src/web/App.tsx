@@ -18,11 +18,10 @@ import DashPasskeys from './pages/dash/DashPasskeys';
 import DashAddPasskey from './pages/dash/DashAddPasskey';
 import DashTotp from './pages/dash/DashTotp';
 import DashActivity from './pages/dash/DashActivity';
-import { AdminProvider } from './context/mock/AdminContext';
 import TenantRoleGuard from './components/portal/TenantRoleGuard';
 import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
-import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
+import AdminRecoveries from './pages/admin/AdminRecoveries';
 import SessionScopeGuard from './components/portal/SessionScopeGuard';
 import StepUp from './pages/StepUp';
 import NotFoundPage from './pages/NotFoundPage';
@@ -56,9 +55,7 @@ export default function App() {
               <Route
                 element={
                   <SessionBoundary>
-                    <AdminProvider>
-                      <UserPortalShell />
-                    </AdminProvider>
+                    <UserPortalShell />
                   </SessionBoundary>
                 }
               >
@@ -97,7 +94,9 @@ export default function App() {
                   />
                   <Route path="admin/services" element={<AdminServices />} />
                   <Route path="admin/audit-log" element={<AdminAuditLog />} />
-                  <Route path="admin/recovery-request" element={<AdminRecoveryRequests />} />
+                  <Route path="admin/recoveries" element={<AdminRecoveries />} />
+                  {/* Old menu route, kept so existing links still land on the recoveries page. */}
+                  <Route path="admin/recovery-request" element={<Navigate to="../recoveries" relative="path" replace />} />
                 </Route>
               </Route>
             </Route>

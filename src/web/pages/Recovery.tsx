@@ -3,23 +3,39 @@ import { useNavigate, useParams } from 'react-router-dom';
 import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import RecoveryEmailForm from '../components/recovery/RecoveryEmailForm';
 import TotpChallengeInput from '../components/recovery/TotpChallengeInput';
+import AssistedRecoveryStart from '../components/recovery/AssistedRecoveryStart';
 import RecoveryPasskeyManager from '../components/recovery/RecoveryPasskeyManager';
 
-type RecoveryStep = 'EMAIL' | 'TOTP' | 'PASSKEY';
+type RecoveryStep = 'EMAIL' | 'TOTP' | 'ASSISTED_START' | 'PASSKEY' | 'ASSISTED_EXPIRED';
 
-// The emailed link carries the magic token in the fragment (#token=...), so it never reaches
+interface RecoveryEntry {
+  // 'self' is the emailed self-service link (#token=). 'assisted' is the administrator's link (#assist=).
+  mode: 'self' | 'assisted';
+  token: string;
+}
+
+// The emailed link carries the magic token in the fragment (#token=... or #assist=...), so it never reaches
 // the server in a request line or in logs.
-function readMagicTokenFromHash(): string | null {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
-  return token && token.trim() ? token.trim() : null;
+function readRecoveryEntryFromHash(): RecoveryEntry | null {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const token = params.get('token')?.trim();
+  if (token) return { mode: 'self', token };
+  const assistToken = params.get('assist')?.trim();
+  if (assistToken) return { mode: 'assisted', token: assistToken };
+  return null;
 }
 
 export default function Recovery() {
   const { slug } = useParams();
   const navigate = useNavigate();
   // Read once on mount; the effect below clears the hash so the token does not linger in the URL.
-  const [magicToken] = useState<string | null>(readMagicTokenFromHash);
-  const [currentStep, setCurrentStep] = useState<RecoveryStep>(() => (magicToken ? 'TOTP' : 'EMAIL'));
+  const [entry] = useState<RecoveryEntry | null>(readRecoveryEntryFromHash);
+  const magicToken = entry?.token ?? null;
+  const isAssisted = entry?.mode === 'assisted';
+  const [currentStep, setCurrentStep] = useState<RecoveryStep>(() => {
+    if (!entry) return 'EMAIL';
+    return entry.mode === 'assisted' ? 'ASSISTED_START' : 'TOTP';
+  });
   const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [expiredNotice, setExpiredNotice] = useState(false);
@@ -34,9 +50,14 @@ export default function Recovery() {
   const handleSessionExpired = useCallback(() => {
     setRecoveryToken(null);
     setExpiresAt(null);
+    // An assisted session ends with a request for a new link from the administrator, not the email form.
+    if (isAssisted) {
+      setCurrentStep('ASSISTED_EXPIRED');
+      return;
+    }
     setExpiredNotice(true);
     setCurrentStep('EMAIL');
-  }, []);
+  }, [isAssisted]);
 
   // While a registration is in flight the server's answer decides: expiring here would unmount the
   // passkey step and hide a success. The step checks the deadline itself if the attempt fails.
@@ -94,11 +115,34 @@ export default function Recovery() {
         />
       )}
 
+      {currentStep === 'ASSISTED_START' && magicToken && (
+        <AssistedRecoveryStart
+          slug={slug}
+          magicToken={magicToken}
+          onSuccess={(token, deadline) => {
+            setRecoveryToken(token);
+            setExpiresAt(deadline);
+            setCurrentStep('PASSKEY');
+          }}
+        />
+      )}
+
+      {currentStep === 'ASSISTED_EXPIRED' && (
+        <div
+          className="alert alert--error"
+          role="alert"
+          style={{ maxWidth: '420px', width: '100%', margin: '0 auto', fontSize: '13px' }}
+        >
+          Your recovery session has expired. Ask your administrator for a new recovery link.
+        </div>
+      )}
+
       {currentStep === 'PASSKEY' && recoveryToken && (
         <RecoveryPasskeyManager
           slug={slug}
           recoveryToken={recoveryToken}
           expiresAt={expiresAt}
+          assisted={isAssisted}
           onFinish={handleFinish}
           onExpired={handleSessionExpired}
           onBusyChange={(busy) => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { ManagedUserRole } from '../../context/mock/AdminContext';
+import type { ManagedUserRole } from '../../lib/adminTypes';
 import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import { createAdminUser } from '../../lib/adminUsers';
 import { ICONS } from '../../lib/icons';

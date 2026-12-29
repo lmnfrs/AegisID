@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcService } from '../../context/mock/AdminContext';
+import type { OidcService } from '../../lib/adminTypes';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 import { ICONS } from '../../lib/icons';
 

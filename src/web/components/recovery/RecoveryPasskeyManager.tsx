@@ -17,6 +17,8 @@ interface RecoveryPasskeyManagerProps {
   onExpired: () => void;
   onBusyChange: (busy: boolean) => void;
   onRegistered: () => void;
+  // True for an administrator-started recovery. Only the success text differs.
+  assisted?: boolean;
 }
 
 type Status = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
@@ -37,6 +39,7 @@ export default function RecoveryPasskeyManager({
   onExpired,
   onBusyChange,
   onRegistered,
+  assisted = false,
 }: RecoveryPasskeyManagerProps) {
   const [status, setStatus] = useState<Status>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -145,7 +148,9 @@ export default function RecoveryPasskeyManager({
         {status === 'success' && (
           <div className="stack">
             <div className="alert alert--success" style={{ textAlign: 'left', fontSize: '13px' }}>
-              New Passkey has been successfully registered! You can now use it to log in.
+              {assisted
+                ? 'New Passkey has been successfully registered! Your authenticator app was removed. Set it up again after you sign in.'
+                : 'New Passkey has been successfully registered! You can now use it to log in.'}
             </div>
             <button type="button" className="btn btn--primary btn--block" onClick={onFinish}>
               Return to login

@@ -8,14 +8,15 @@ import { DataTable } from "../../components/DataTable";
 import type { DataTableColumns, DataTableOptions } from "../../components/DataTable";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
+import AssistedRecoveryDialog from "../../components/admin/AssistedRecoveryDialog";
 import UserActionDrawer from "../../components/admin/UserActionDrawer";
 import { ICONS } from "../../lib/icons";
-import { getEffectiveUserState, resolveSuspendTargets } from "../../context/mock/AdminContext";
+import { getEffectiveUserState, resolveSuspendTargets } from "../../lib/adminTypes";
 import type {
   BulkSuspendPreview,
   ManagedUser,
   ManagedUserRole,
-} from "../../context/mock/AdminContext";
+} from "../../lib/adminTypes";
 import BulkSuspendDialog from "../../components/admin/BulkSuspendDialog";
 
 type UserFilters = Pick<AdminUsersQuery, "date" | "role" | "status">;
@@ -141,6 +142,7 @@ export default function AdminUsers() {
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const [inviteTarget, setInviteTarget] = useState<ManagedUser | null>(null);
+  const [recoveryTarget, setRecoveryTarget] = useState<ManagedUser | null>(null);
 
   const [suspendDialog, setSuspendDialog] = useState<BulkSuspendPreview>({
     eligibleUsers: [],
@@ -241,6 +243,13 @@ export default function AdminUsers() {
     setActiveDrawerUserId(null);
     setSelectedUsers([]);
     setNotice({ kind: "success", text: `Enrollment link sent to ${user.email}. It is valid for 24 hours.` });
+  };
+
+  const handleRecoveryStarted = (user: ManagedUser) => {
+    setRecoveryTarget(null);
+    setActiveDrawerUserId(null);
+    setSelectedUsers([]);
+    setNotice({ kind: "success", text: `Assisted recovery link sent to ${user.email}. It is valid for 15 minutes and works once.` });
   };
 
   const handleConfirmBulkSuspend = () => {
@@ -478,8 +487,10 @@ export default function AdminUsers() {
           !activeDrawerUser?.disabled &&
           activeAdminCount <= 1
         }
+        isSelf={activeDrawerUser?.id === me.userId}
         onClose={() => setActiveDrawerUserId(null)}
         onRequestApproveEnrollment={setInviteTarget}
+        onRequestAssistedRecovery={setRecoveryTarget}
         onToggleRole={actionUnavailable}
         onToggleSuspend={actionUnavailable}
       />
@@ -489,6 +500,13 @@ export default function AdminUsers() {
         user={inviteTarget}
         onCancel={() => setInviteTarget(null)}
         onSent={handleInvitationSent}
+      />
+
+      <AssistedRecoveryDialog
+        tenantSlug={me.tenantSlug}
+        user={recoveryTarget}
+        onCancel={() => setRecoveryTarget(null)}
+        onStarted={handleRecoveryStarted}
       />
 
       <BulkSuspendDialog

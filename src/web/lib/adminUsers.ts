@@ -1,4 +1,4 @@
-import type { ManagedUser } from '../context/mock/AdminContext';
+import type { ManagedUser } from './adminTypes';
 import { tenantPathFor } from './tenantPath';
 
 type ApiUser = {
@@ -85,4 +85,10 @@ export function createAdminUser(slug: string, user: NewAdminUser): Promise<void>
 // Emails a new enrollment link. Any earlier link for this user stops working.
 export function inviteAdminUser(slug: string, userId: string): Promise<void> {
   return post(slug, `/users/${encodeURIComponent(userId)}/invitation`, {});
+}
+
+// Emails a single-use recovery link (15 minutes). Finishing it replaces passkeys, signs the user out
+// everywhere and removes the authenticator app. Any earlier recovery link for this user stops working.
+export function startAssistedRecovery(slug: string, userId: string): Promise<void> {
+  return post(slug, `/users/${encodeURIComponent(userId)}/recovery`, {});
 }

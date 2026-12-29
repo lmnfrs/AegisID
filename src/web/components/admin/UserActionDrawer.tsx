@@ -1,12 +1,15 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import type { ManagedUser } from "../../context/mock/AdminContext";
+import type { ManagedUser } from "../../lib/adminTypes";
 import { ICONS } from "../../lib/icons";
 
 interface UserActionDrawerProps {
   user: ManagedUser | null;
   isLastActiveAdmin: boolean;
+  // True when the drawer's user is the signed-in administrator.
+  isSelf: boolean;
   onClose: () => void;
   onRequestApproveEnrollment: (user: ManagedUser) => void;
+  onRequestAssistedRecovery: (user: ManagedUser) => void;
   onToggleRole: (userId: string) => void;
   onToggleSuspend: (userId: string) => void;
 }
@@ -14,8 +17,10 @@ interface UserActionDrawerProps {
 export default function UserActionDrawer({
   user,
   isLastActiveAdmin,
+  isSelf,
   onClose,
   onRequestApproveEnrollment,
+  onRequestAssistedRecovery,
   onToggleRole,
   onToggleSuspend,
 }: UserActionDrawerProps) {
@@ -23,6 +28,13 @@ export default function UserActionDrawer({
 
   const isPending = user.status === "PENDING_ENROLLMENT";
   const isDisabled = user.disabled;
+  const recoveryBlockedReason = isDisabled
+    ? "A disabled user cannot be recovered."
+    : !user.email
+      ? "This user has no email address."
+      : isSelf
+        ? "You cannot start an assisted recovery for your own account."
+        : undefined;
 
   return (
     <div
@@ -162,6 +174,19 @@ export default function UserActionDrawer({
             >
               <FontAwesomeIcon icon={ICONS.contact} />
               <span>Approve &amp; Issue Enrollment Link</span>
+            </button>
+          )}
+
+          {!isPending && (
+            <button
+              type="button"
+              className="btn btn--block"
+              disabled={recoveryBlockedReason !== undefined}
+              title={recoveryBlockedReason}
+              onClick={() => onRequestAssistedRecovery(user)}
+            >
+              <FontAwesomeIcon icon={ICONS.lock} />
+              <span>Start Assisted Recovery</span>
             </button>
           )}
 

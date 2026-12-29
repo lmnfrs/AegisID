@@ -166,6 +166,8 @@ export default function AdminAuditLog() {
                 <option value="user_created">User created</option>
                 <option value="user_invited">User invited</option>
                 <option value="user_enrolled">User enrolled</option>
+                <option value="recovery_issued">Recovery issued</option>
+                <option value="recovery_cancelled">Recovery cancelled</option>
               </select>
             </label>
             <label className="filter-control">

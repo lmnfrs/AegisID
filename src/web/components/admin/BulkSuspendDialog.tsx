@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { ManagedUser } from '../../context/mock/AdminContext';
+import type { ManagedUser } from '../../lib/adminTypes';
 import { ICONS } from '../../lib/icons';
 
 interface BulkSuspendDialogProps {

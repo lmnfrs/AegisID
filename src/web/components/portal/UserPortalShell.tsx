@@ -6,7 +6,6 @@ import ThemeToggle from "../ThemeToggle";
 import { useSessionMe } from "../../context/sessionMe";
 import { ICONS } from "../../lib/icons";
 import "../dash/portal.css";
-import { useAdmin } from "../../context/mock/AdminContext";
 import "../admin/admin.css";
 import { performGlobalSsoLogout } from "../../lib/logout";
 import { tenantPathFor } from "../../lib/tenantPath";
@@ -22,8 +21,6 @@ export default function UserPortalShell() {
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-
-  const { pendingRecoveryCount } = useAdmin();
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -144,19 +141,11 @@ export default function UserPortalShell() {
                   <span>Audit Log</span>
                 </NavLink>
                 <NavLink
-                  to={tenantPath("/admin/recovery-request")}
+                  to={tenantPath("/admin/recoveries")}
                   className="portal-nav__link"
                 >
                   <FontAwesomeIcon icon={ICONS.recoveryRequest} fixedWidth />
-                  <span>Recovery Request</span>
-                  {pendingRecoveryCount > 0 && (
-                    <span
-                      className="nav-count-badge"
-                      aria-label={`${pendingRecoveryCount} pending requests`}
-                    >
-                      {pendingRecoveryCount}
-                    </span>
-                  )}
+                  <span>Assisted Recovery</span>
                 </NavLink>
               </nav>
             </div>

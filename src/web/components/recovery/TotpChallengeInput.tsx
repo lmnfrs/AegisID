@@ -4,6 +4,7 @@ import BrandLogo from '../BrandLogo';
 import Turnstile from '../Turnstile';
 import type { TurnstileHandle } from '../Turnstile';
 import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
+import { clientDeadlineFromServer } from '../../lib/serverDeadline';
 
 const MAX_TOTP_ATTEMPTS = 5;
 
@@ -49,12 +50,7 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
           typeof body.expiresAt === 'number' &&
           Number.isFinite(body.expiresAt)
         ) {
-          // The grant expiry is server-clock time. Shift it by the server's Date header so a wrong client clock
-          // does not shorten or extend the countdown.
-          const serverNow = Date.parse(res.headers.get('Date') ?? '');
-          const deadline = Number.isFinite(serverNow)
-            ? receivedAt + (body.expiresAt - serverNow)
-            : body.expiresAt;
+          const deadline = clientDeadlineFromServer(res.headers.get('Date'), body.expiresAt, receivedAt);
           onSuccess(body.token, deadline);
           return;
         }
@@ -168,13 +164,13 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
             textDecoration: 'underline',
             }}
         >
-            Sent request to Admin
+            Contact your administrator
         </button>
         </div>
 
         {showAdminHelp && (
         <div className="alert alert--info" style={{ textAlign: 'left', fontSize: '13px' }}>
-            If you have lost access to your TOTP device, please contact your system administrator to reset your TOTP settings. They will assist you in regaining access to your account.
+            If you have lost access to your TOTP device, contact your administrator. After checking your identity, an administrator can start an assisted recovery and send you a new recovery link by email.
         </div>
         )}
     </div>

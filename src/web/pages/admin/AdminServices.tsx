@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useSessionMe } from "../../context/sessionMe";
-import type { OidcService } from "../../context/mock/AdminContext";
+import type { OidcService } from "../../lib/adminTypes";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal from "../../components/admin/CreateServiceModal";
 import { AVAILABLE_OIDC_SCOPES } from "../../lib/oidcScopes";
