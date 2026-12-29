@@ -16,6 +16,7 @@ This directory holds the project's design records: Architecture Decision Records
 | 0010 | Enrollment by admin invitation | Accepted | [adr/0010-enrollment-invitations.md](adr/0010-enrollment-invitations.md) |
 | 0011 | Assisted recovery by an administrator | Accepted | [adr/0011-assisted-recovery.md](adr/0011-assisted-recovery.md) |
 | 0012 | Account suspension and role changes | Accepted | [adr/0012-suspension-and-roles.md](adr/0012-suspension-and-roles.md) |
+| 0013 | IP address and user agent in the audit log | Accepted | [adr/0013-audit-request-details.md](adr/0013-audit-request-details.md) |
 
 ## API reference
 
