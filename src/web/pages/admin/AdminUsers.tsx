@@ -485,7 +485,7 @@ export default function AdminUsers() {
                 </th>
                 <th>Name</th>
                 <th>Role</th>
-                <th>Number of Passkey</th>
+                <th>Passkeys</th>
                 <th>Last login</th>
                 <th>Status</th>
                 <th>Action</th>

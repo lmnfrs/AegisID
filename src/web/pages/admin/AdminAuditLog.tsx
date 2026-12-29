@@ -15,13 +15,12 @@ function escapeCsvCell(value: string): string {
 
 function downloadAuditCsv(entries: ActivityEvent[], tenantSlug: string) {
   const headers = [
-    'ID', 'Action', 'Status', 'Actor', 'Actor ID', 'Subject ID', 'Time (UTC)',
+    'ID', 'Action', 'Actor', 'Actor ID', 'Subject ID', 'Time (UTC)',
     'Service', 'Country', 'Passkey', 'Authenticator', 'IP', 'User-Agent',
   ];
   const rows = entries.map((entry) => [
     entry.id,
     AUDIT_ACTION_LABELS[entry.kind],
-    'Success',
     entry.actorName ?? '',
     entry.actorUserId ?? '',
     entry.subjectUserId ?? '',
@@ -48,7 +47,6 @@ export default function AdminAuditLog() {
   const { tenantName, tenantSlug } = useSessionMe();
   const [search, setSearch] = useState('');
   const [date, setDate] = useState('');
-  const [status, setStatus] = useState('');
   const [kind, setKind] = useState('');
   const [sort, setSort] = useState('newest');
   const [advanced, setAdvanced] = useState(false);
@@ -62,10 +60,9 @@ export default function AdminAuditLog() {
     const result = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort });
     if (search.trim()) result.set('q', search.trim());
     if (date) result.set('date', date);
-    if (status) result.set('status', status);
     if (kind) result.set('kind', kind);
     return result;
-  }, [page, pageSize, sort, search, date, status, kind]);
+  }, [page, pageSize, sort, search, date, kind]);
   const { data, loading, error, retry } = useActivityEvents('/api/v1/admin/audit', params);
   const events = data?.events ?? [];
   const allSelected = events.length > 0 && events.every((event) => selected.some((item) => item.id === event.id));
@@ -86,7 +83,6 @@ export default function AdminAuditLog() {
   const resetFilters = () => {
     setSearch('');
     setDate('');
-    setStatus('');
     setKind('');
     setSort('newest');
     setPage(1);
@@ -130,17 +126,6 @@ export default function AdminAuditLog() {
             value={date}
             onChange={(e) => { setDate(e.target.value); setPage(1); }}
           />
-        </label>
-        <label className="filter-control">
-          <select
-            aria-label="Filter by event status"
-            value={status}
-            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-          >
-            <option value="">Status: All</option>
-            <option value="success">Success</option>
-            <option value="failed">Failed</option>
-          </select>
         </label>
         <button type="button" className="btn btn--primary" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
           <FontAwesomeIcon icon={ICONS.filter} />
@@ -221,7 +206,6 @@ export default function AdminAuditLog() {
               </th>
               <th>Event ID</th>
               <th>Action</th>
-              <th>Status</th>
               <th>Actor</th>
               <th>Time</th>
               <th>More info</th>
@@ -240,7 +224,6 @@ export default function AdminAuditLog() {
                 </td>
                 <td style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{event.id}</td>
                 <td style={{ fontWeight: 500 }}>{AUDIT_ACTION_LABELS[event.kind]}</td>
-                <td><span style={{ color: 'var(--success)', fontWeight: 600 }}>Success</span></td>
                 <td>{event.actorName ?? 'Unavailable'}</td>
                 <td style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--fg-muted)' }}>
                   {new Date(event.createdAt).toLocaleString()}
@@ -255,7 +238,7 @@ export default function AdminAuditLog() {
             ))}
             {events.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', color: 'var(--fg-muted)', padding: 'var(--space-6)' }}>
+                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--fg-muted)', padding: 'var(--space-6)' }}>
                   {loading ? 'Loading audit events…' : error ? 'Audit events unavailable.' : 'No audit events match your filters.'}
                 </td>
               </tr>

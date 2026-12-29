@@ -71,12 +71,6 @@ export function usePasskeyAuth(defaultTenantSlug?: string, hookOptions?: Passkey
     return () => window.clearInterval(timerId);
   }, [retryAfterSeconds]);
 
-  const resetStatus = () => {
-    setStatus('idle');
-    setErrorMessage(null);
-    setErrorKind(null);
-  };
-
   // Shared 429 handling for both sign-in routes. Retry-After is in seconds, 30 when missing.
   const applyRateLimit = (res: Response) => {
     const retryHeader = Number(res.headers.get('Retry-After') ?? '30');
@@ -249,6 +243,5 @@ export function usePasskeyAuth(defaultTenantSlug?: string, hookOptions?: Passkey
     errorKind,
     retryAfterSeconds,
     loginWithPasskey,
-    resetStatus,
   };
 }

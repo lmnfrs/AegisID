@@ -1,20 +1,18 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { getSessionScope } from '../lib/sessionScope';
 import { ICONS } from '../lib/icons';
 import { slugFromPathname, tenantPathFor } from '../lib/tenantPath';
 
 export default function NotFoundPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isRecoverySession = getSessionScope() === 'RECOVERY';
   const slug = slugFromPathname(location.pathname);
 
   const handleGoBack = () => {    
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate(isRecoverySession ? tenantPathFor(slug, '/recovery') : '/', { replace: true });
+      navigate('/', { replace: true });
     }
   };
 
@@ -98,15 +96,9 @@ export default function NotFoundPage() {
             <span>Go Back</span>
           </button>
 
-          {isRecoverySession ? (
-            <Link to={tenantPathFor(slug, '/recovery')} className="btn btn--primary" style={{ textDecoration: 'none' }}>
-              Return to Recovery
-            </Link>
-          ) : (
-            <Link to={tenantPathFor(slug, '/dash/profile')} className="btn btn--primary" style={{ textDecoration: 'none' }}>
-              Go to User Portal
-            </Link>
-          )}
+          <Link to={tenantPathFor(slug, '/dash/profile')} className="btn btn--primary" style={{ textDecoration: 'none' }}>
+            Go to User Portal
+          </Link>
         </div>
       </section>
     </main>

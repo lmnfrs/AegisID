@@ -24,7 +24,6 @@ import TenantRoleGuard from './components/portal/TenantRoleGuard';
 import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminRecoveries from './pages/admin/AdminRecoveries';
-import SessionScopeGuard from './components/portal/SessionScopeGuard';
 import StepUp from './pages/StepUp';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -51,40 +50,38 @@ export default function App() {
           <Route path="/t/:slug/enroll" element={<Enrollment />} />
           <Route path="/t/:slug/recovery" element={<Recovery />} />
           <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />
-          <Route element={<SessionScopeGuard />}>
-            {/* RequireSession sits on the /t/:slug route so useParams() yields the slug for the session check. */}
-            <Route path="/t/:slug" element={<RequireSession />}>
-              <Route path="stepup" element={<StepUp />} />
-              <Route
-                element={
-                  <SessionBoundary>
-                    <UserPortalShell />
-                  </SessionBoundary>
-                }
-              >
-                {/* User Portal */}
-                <Route path="dash" element={<Navigate to="profile" replace />} />
-                <Route path="dash/profile" element={<DashProfile />} />
-                <Route path="dash/passkey" element={<DashPasskeys />} />
-                <Route path="dash/passkey/add" element={<DashAddPasskey />} />
-                <Route path="dash/recovery" element={<DashTotp />} />
-                <Route path="dash/activity" element={<DashActivity />} />
-                <Route path="dash/settings" element={<DashSettings />} />
-                <Route path="dash/contact" element={<DashContact />} />
+          {/* RequireSession sits on the /t/:slug route so useParams() yields the slug for the session check. */}
+          <Route path="/t/:slug" element={<RequireSession />}>
+            <Route path="stepup" element={<StepUp />} />
+            <Route
+              element={
+                <SessionBoundary>
+                  <UserPortalShell />
+                </SessionBoundary>
+              }
+            >
+              {/* User Portal */}
+              <Route path="dash" element={<Navigate to="profile" replace />} />
+              <Route path="dash/profile" element={<DashProfile />} />
+              <Route path="dash/passkey" element={<DashPasskeys />} />
+              <Route path="dash/passkey/add" element={<DashAddPasskey />} />
+              <Route path="dash/recovery" element={<DashTotp />} />
+              <Route path="dash/activity" element={<DashActivity />} />
+              <Route path="dash/settings" element={<DashSettings />} />
+              <Route path="dash/contact" element={<DashContact />} />
 
-                {/* Admin Portal */}
-                <Route element={<TenantRoleGuard />}>
-                  <Route path="admin" element={<Navigate to="users" replace />} />
-                  <Route
-                    path="admin/users"
-                    element={<Suspense fallback={<p role="status">Loading users...</p>}><AdminUsers /></Suspense>}
-                  />
-                  <Route path="admin/services" element={<AdminServices />} />
-                  <Route path="admin/audit-log" element={<AdminAuditLog />} />
-                  <Route path="admin/recoveries" element={<AdminRecoveries />} />
-                  {/* Old menu route, kept so existing links still land on the recoveries page. */}
-                  <Route path="admin/recovery-request" element={<Navigate to="../recoveries" relative="path" replace />} />
-                </Route>
+              {/* Admin Portal */}
+              <Route element={<TenantRoleGuard />}>
+                <Route path="admin" element={<Navigate to="users" replace />} />
+                <Route
+                  path="admin/users"
+                  element={<Suspense fallback={<p role="status">Loading users...</p>}><AdminUsers /></Suspense>}
+                />
+                <Route path="admin/services" element={<AdminServices />} />
+                <Route path="admin/audit-log" element={<AdminAuditLog />} />
+                <Route path="admin/recoveries" element={<AdminRecoveries />} />
+                {/* Old menu route, kept so existing links still land on the recoveries page. */}
+                <Route path="admin/recovery-request" element={<Navigate to="../recoveries" relative="path" replace />} />
               </Route>
             </Route>
           </Route>

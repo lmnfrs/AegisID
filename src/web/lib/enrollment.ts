@@ -8,6 +8,7 @@ export type EnrollmentError =
   | 'bot_check'
   | 'rate_limited'
   | 'duplicate'
+  | 'conflict'
   | 'invalid'
   | 'cancelled'
   | 'network'
@@ -15,9 +16,12 @@ export type EnrollmentError =
 
 export class EnrollmentFailure extends Error {
   kind: EnrollmentError;
-  constructor(kind: EnrollmentError) {
+  // Server error text, kept for 'conflict' so the user sees the reason.
+  serverMessage: string | null;
+  constructor(kind: EnrollmentError, serverMessage: string | null = null) {
     super(kind);
     this.kind = kind;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -42,11 +46,16 @@ export function enrollmentErrorKind(err: unknown): EnrollmentError {
   return err instanceof EnrollmentFailure ? err.kind : 'failed';
 }
 
-function classify(status: number): EnrollmentError {
+// Server text for a 'conflict' failure, or null when the UI should use its own message.
+export function enrollmentServerMessage(err: unknown): string | null {
+  return err instanceof EnrollmentFailure && err.kind === 'conflict' ? err.serverMessage : null;
+}
+
+function classify(status: number, serverError: string | null): EnrollmentError {
   if (status === 400) return 'invalid';
   if (status === 401) return 'unauthorized';
   if (status === 403) return 'bot_check';
-  if (status === 409) return 'duplicate';
+  if (status === 409) return serverError === 'Passkey already registered' ? 'duplicate' : 'conflict';
   if (status === 429) return 'rate_limited';
   return 'failed';
 }
@@ -67,7 +76,11 @@ async function post(
   } catch {
     throw new EnrollmentFailure('network');
   }
-  if (!res.ok) throw new EnrollmentFailure(classify(res.status));
+  if (!res.ok) {
+    const errorBody = (await res.json().catch(() => null)) as { error?: unknown } | null;
+    const serverError = typeof errorBody?.error === 'string' ? errorBody.error : null;
+    throw new EnrollmentFailure(classify(res.status, serverError), serverError);
+  }
   const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   if (data?.ok !== true) throw new EnrollmentFailure('failed');
   return data;

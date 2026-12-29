@@ -16,7 +16,7 @@ export default function ExpiredLinkView({ purpose, slug, onRequestNewLink }: Exp
       <div className="alert alert--error" style={{ textAlign: 'left', fontSize: '13px', width: '100%' }}>
         {isEnroll
           ? 'An activation link works for 24 hours, until you finish setup or until a newer link is sent.'
-          : 'The Magic Link is only valid for a short period of time (about 15 minutes) to ensure the security of your account.'}
+          : 'The recovery link is only valid for a short period of time (about 15 minutes) to ensure the security of your account.'}
       </div>
 
       {isEnroll ? (

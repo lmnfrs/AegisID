@@ -90,7 +90,7 @@ export default function CreateUserModal({
         <form onSubmit={handleSubmit} className="stack">
           <div className="alert alert--info" style={{ fontSize: '13px' }}>
             <span>
-              New accounts start in <b>Pending enrollment</b> status and cannot sign in until an Admin approves enrollment and issues a single-use Magic Link.
+              New accounts start in <b>Pending enrollment</b> status and cannot sign in until an Admin approves enrollment and issues a single-use enrollment link.
             </span>
           </div>
 
@@ -102,7 +102,7 @@ export default function CreateUserModal({
               id="new-user-name"
               type="text"
               className="input"
-              placeholder="e.g. Nguyen Minh Anh"
+              placeholder="e.g. Alice Example"
               maxLength={120}
               value={name}
               onChange={(e) => {
@@ -122,7 +122,7 @@ export default function CreateUserModal({
               id="new-user-username"
               type="text"
               className="input"
-              placeholder="e.g. anh.nm"
+              placeholder="e.g. alice"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -144,7 +144,7 @@ export default function CreateUserModal({
               id="new-user-email"
               type="email"
               className="input"
-              placeholder="anh.nm@soict.edu.vn"
+              placeholder="alice@example.com"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);

@@ -67,7 +67,7 @@ export default function Recovery() {
   }, [handleSessionExpired]);
 
   const handleFinish = () => {
-    navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/', { replace: true });
+    navigate(slug ? `/t/${encodeURIComponent(slug)}/login` : '/', { replace: true, state: { recoverySuccess: true } });
   };
 
   if (!slug) {

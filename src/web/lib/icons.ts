@@ -4,16 +4,12 @@ import {
   faCheck,
   faChevronDown,
   faGear,
-  faHourglassHalf,
   faKey,
-  faLaptop,
   faMagnifyingGlass,
-  faMobileScreen,
   faPlus,
   faRightFromBracket,
   faShieldHalved,
   faTriangleExclamation,
-  faCircleCheck,
   faGlobe,
   faXmark,
   faArrowLeft,
@@ -27,7 +23,6 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 
 import {
-  faCalendar,
   faCircleQuestion,
   faCircleUser,
   faCopy,
@@ -54,20 +49,14 @@ export const ICONS = {
   arrowRight: faArrowRight,
 
   // Devices & Actions 
-  laptop: faLaptop,
-  mobile: faMobileScreen,
   add: faPlus,
   delete: faTrashCan,
   edit: faPenToSquare,
   copy: faCopy,
-  calendar: faCalendar,
 
   // Status & Alerts
   check: faCheck,
   warning: faTriangleExclamation,
-  expired: faHourglassHalf,
-
-  verified: faCircleCheck,
   globe: faGlobe,
   close: faXmark,
   users: faUsers,

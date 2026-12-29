@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import OtpInput6 from '../OtpInput6';
-import { completeEnrollment, enrollmentErrorKind } from '../../lib/enrollment';
+import { completeEnrollment, enrollmentErrorKind, enrollmentServerMessage } from '../../lib/enrollment';
 import type { EnrollmentError, TotpSetup } from '../../lib/enrollment';
 
 interface TotpQrBindStepProps {
@@ -62,7 +62,7 @@ export default function TotpQrBindStep({
         return;
       }
       setCode('');
-      setErrorMessage(MESSAGES[kind] ?? FAILED);
+      setErrorMessage(enrollmentServerMessage(err) ?? MESSAGES[kind] ?? FAILED);
       setFocusSignal((prev) => prev + 1);
     } finally {
       setIsVerifying(false);

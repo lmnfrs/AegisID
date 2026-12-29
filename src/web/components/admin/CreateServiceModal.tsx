@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import { ICONS } from '../../lib/icons';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
+import { REDIRECT_URI_ERROR, validRedirectUri } from '../../lib/redirectUri';
 import type { NewService } from '../../lib/adminServices';
 
 
@@ -27,15 +28,6 @@ function clientIdFromName(name: string): string {
     .replace(/^-/, '')
     .slice(0, 64)
     .replace(/-$/, '');
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
 }
 
 export default function CreateServiceModal({
@@ -64,8 +56,8 @@ export default function CreateServiceModal({
 
   const handleAddRedirectUri = () => {
     const uri = uriInput.trim();
-    if (!isValidHttpUrl(uri)) {
-      setError('Enter a valid redirect URI.');
+    if (!validRedirectUri(uri)) {
+      setError(REDIRECT_URI_ERROR);
       return;
     }
     setRedirectUri(uri);
@@ -92,8 +84,8 @@ export default function CreateServiceModal({
       setError('Client ID must be 3–64 characters, start with a letter or number, and use only lowercase letters, numbers, periods, underscores, or hyphens.');
       return;
     }
-    if (!isValidHttpUrl(uri)) {
-      setError('Enter a valid redirect URI.');
+    if (!validRedirectUri(uri)) {
+      setError(REDIRECT_URI_ERROR);
       return;
     }
 
@@ -133,7 +125,7 @@ export default function CreateServiceModal({
                 id="service-name"
                 type="text"
                 className="input"
-                placeholder="e.g. HUST SIS Portal, NovaCorp HR"
+                placeholder="e.g. Acme"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -154,7 +146,7 @@ export default function CreateServiceModal({
                 type="text"
                 className="input"
                 style={{ fontFamily: 'var(--mono)' }}
-                placeholder="e.g. schools-math-app"
+                placeholder="e.g. acme-app"
                 value={clientId}
                 required
                 minLength={3}

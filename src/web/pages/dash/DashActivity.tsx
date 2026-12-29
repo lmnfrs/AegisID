@@ -5,7 +5,6 @@ import { useActivityEvents } from '../../hooks/useActivityEvents';
 import type { ActivityEvent } from '../../hooks/useActivityEvents';
 
 type KindFilter = '' | 'sign_in' | 'oidc_authorized';
-type StatusFilter = '' | 'success' | 'failed';
 
 function eventTitle(event: ActivityEvent): string {
   if (event.kind === 'sign_in') return 'Signed in';
@@ -16,20 +15,17 @@ export default function DashActivity() {
   const { tenantName } = useSessionMe();
   const [date, setDate] = useState('');
   const [kind, setKind] = useState<KindFilter>('');
-  const [status, setStatus] = useState<StatusFilter>('');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort });
   if (date) params.set('date', date);
   if (kind) params.set('kind', kind);
-  if (status) params.set('status', status);
   const { data, loading, error, retry } = useActivityEvents('/api/v1/dash/activity', params);
 
   function resetFilters() {
     setDate('');
     setKind('');
-    setStatus('');
     setPage(1);
   }
 
@@ -52,15 +48,7 @@ export default function DashActivity() {
               <option value="oidc_authorized">Service authorization</option>
             </select>
           </label>
-          <label className="filter-control">
-            <span style={{ color: 'var(--fg-muted)' }}>Status:</span>
-            <select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }}>
-              <option value="">All</option>
-              <option value="success">Success</option>
-              <option value="failed">Failed</option>
-            </select>
-          </label>
-          {(date || kind || status) && <button type="button" className="link-btn" onClick={resetFilters}>Clear filters</button>}
+          {(date || kind) && <button type="button" className="link-btn" onClick={resetFilters}>Clear filters</button>}
         </div>
         <div className="row" style={{ gap: 'var(--space-2)', fontSize: '13px' }}>
           <span style={{ color: 'var(--fg-muted)' }}>Sort by</span>
@@ -84,7 +72,6 @@ export default function DashActivity() {
               </div>
               <div className="activity-card__right">
                 <span className="activity-card__time">{Number.isFinite(timestamp.getTime()) ? timestamp.toLocaleString() : 'Date unavailable'}</span>
-                <span className="activity-card__status activity-card__status--success">Success</span>
               </div>
             </div>
           );

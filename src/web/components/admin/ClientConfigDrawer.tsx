@@ -7,21 +7,13 @@ import { updateService } from '../../lib/adminServices';
 import type { OidcService, ServiceChanges, ServiceStatus } from '../../lib/adminServices';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 import { ICONS } from '../../lib/icons';
+import { REDIRECT_URI_ERROR, validRedirectUri } from '../../lib/redirectUri';
 
 interface ClientConfigDrawerProps {
   tenantSlug: string;
   service: OidcService | null;
   onClose: () => void;
   onSaved: (service: OidcService) => void;
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
 }
 
 // openid is always granted, so it is part of every scope set.
@@ -74,7 +66,7 @@ export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSav
       setCopiedClientId(true);
       window.setTimeout(() => setCopiedClientId(false), 2000);
     } catch {
-      // Bỏ qua nếu trình duyệt chặn clipboard
+      // Ignore if the browser blocks the clipboard
     }
   };
 
@@ -92,8 +84,8 @@ export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSav
       setError('Service name cannot be empty.');
       return;
     }
-    if (changes.redirectUri !== undefined && !isValidHttpUrl(cleanRedirectUri)) {
-      setError('Redirect URI must be a valid http:// or https:// URL.');
+    if (changes.redirectUri !== undefined && !validRedirectUri(cleanRedirectUri)) {
+      setError(REDIRECT_URI_ERROR);
       return;
     }
     const requested = changes;
@@ -120,7 +112,7 @@ export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSav
               Configure {service.name}
             </h2>
             <div style={{ fontSize: '13px', color: 'var(--fg-muted)', marginTop: '2px' }}>
-              Service ID: {service.clientId} &bull; Created {createdLabel}
+              Client ID: {service.clientId} &bull; Created {createdLabel}
             </div>
           </div>
           <button type="button" className="inline-icon-btn" aria-label="Close drawer" disabled={isBusy} onClick={onClose}>

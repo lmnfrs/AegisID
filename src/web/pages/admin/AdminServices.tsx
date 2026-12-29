@@ -358,7 +358,7 @@ export default function AdminServices() {
                   onChange={toggleSelectAllOnPage}
                 />
               </th>
-              <th>Service ID</th>
+              <th>Client ID</th>
               <th>Service</th>
               <th>Status</th>
               <th>Redirect URI</th>
@@ -391,15 +391,6 @@ export default function AdminServices() {
                     <span className="badge" style={{ fontSize: "11px" }}>
                       Public
                     </span>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      fontFamily: "var(--mono)",
-                      color: "var(--fg-muted)",
-                    }}
-                  >
-                    {service.clientId}
                   </div>
                 </td>
                 <td>{renderStatusPill(service)}</td>

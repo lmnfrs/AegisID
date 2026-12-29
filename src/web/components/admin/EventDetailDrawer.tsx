@@ -49,7 +49,6 @@ export default function EventDetailDrawer({ entry, tenantName, tenantSlug, onClo
               <h2 id="audit-detail-title" style={{ fontSize: '18px', fontWeight: 700 }}>
                 {AUDIT_ACTION_LABELS[entry.kind]}
               </h2>
-              <span className="status-pill status-pill--success">Success</span>
             </div>
             <div style={{ fontSize: '13px', color: 'var(--fg-muted)', marginTop: '4px' }}>
               {entry.id} &bull; {new Date(entry.createdAt).toLocaleString()}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { guessDeviceName } from '../../lib/deviceName';
-import { enrollmentErrorKind, registerEnrollmentPasskey } from '../../lib/enrollment';
+import { enrollmentErrorKind, enrollmentServerMessage, registerEnrollmentPasskey } from '../../lib/enrollment';
 import type { EnrollmentError, TotpSetup } from '../../lib/enrollment';
 
 interface PasskeyBindStepProps {
@@ -35,7 +35,7 @@ export default function PasskeyBindStep({ slug, token, isDone, onRegistered, onS
         onSessionEnded();
         return;
       }
-      setErrorMessage(MESSAGES[kind] ?? FAILED);
+      setErrorMessage(enrollmentServerMessage(err) ?? MESSAGES[kind] ?? FAILED);
     } finally {
       setIsBusy(false);
     }

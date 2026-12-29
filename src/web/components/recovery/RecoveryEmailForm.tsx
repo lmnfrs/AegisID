@@ -93,7 +93,7 @@ export default function RecoveryEmailForm({ slug }: { slug: string }) {
             disabled={status === 'submitting' || !turnstileToken}
           >
             {status === 'submitting' && <span className="spinner" />}
-            Send recover request
+            Send recovery link
           </button>
         </form>
       ) : (

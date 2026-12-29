@@ -97,9 +97,9 @@ export default function DashPasskeys() {
         <div className="passkey-banner" role="status">
           <FontAwesomeIcon icon={ICONS.warning} style={{ marginTop: '3px', flexShrink: 0 }} />
           <div>
-            <div style={{ fontWeight: 700, fontSize: '14px' }}>Add more Passkey</div>
+            <div style={{ fontWeight: 700, fontSize: '14px' }}>Add another passkey</div>
             <div style={{ fontSize: '13px', marginTop: '2px' }}>
-              Recommendation: You currently have 01 Passkey. Add at least 01 backup device to avoid losing access.
+              Recommendation: You currently have one passkey. Add at least one backup device to avoid losing access.
             </div>
           </div>
         </div>

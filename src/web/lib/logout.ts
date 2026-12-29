@@ -1,4 +1,3 @@
-import { clearSessionScope } from './sessionScope';
 import { tenantPathFor } from './tenantPath';
 
 const TENANT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -16,7 +15,6 @@ export async function performGlobalSsoLogout(tenantSlug?: string | null): Promis
   if (!safeSlug) {
     throw new Error('Sign-out needs a tenant. Open your organization\'s portal and try again.');
   }
-  clearSessionScope();
 
   let res: Response;
   try {
