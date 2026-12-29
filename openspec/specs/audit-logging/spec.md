@@ -7,15 +7,23 @@ Define tenant-scoped security event persistence in `activity_events`, personal a
 ## Requirements
 
 ### Requirement: Tenant-Scoped Activity Event Persistence and Secret Hygiene
-Security events MUST be stored in `activity_events` scoped to `tenant_id` (`sign_in`, `oidc_authorized`, `oidc_client_registered`, `passkey_recovered`) and MUST NEVER contain raw cookies, JWTs, challenges, magic-link tokens, TOTP secrets, or public keys. Extended event kinds and IP/user-agent metadata are Planned. (Governs `BR-01`, `BR-16`, `US-U08`, `US-A05`; Status: Partial)
+Security events MUST be stored in `activity_events` scoped to `tenant_id` (`sign_in`, `oidc_authorized`, `oidc_client_registered`, `passkey_recovered`) and MUST NEVER contain raw cookies, JWTs, challenges, magic-link tokens, TOTP secrets, or public keys. Each new event MUST store the IP address (from `CF-Connecting-IP` only) and user agent (at most 512 characters) of the request that caused it, or `NULL` when absent. (Governs `BR-01`, `BR-16`, `US-U08`, `US-A05`; Status: Implemented)
 
 #### Scenario: AC-A05.1 — Complete tenant-scoped audit trail query
 - **WHEN** a tenant admin calls `GET /t/:slug/api/v1/admin/audit`
-- **THEN** the Worker returns paginated events strictly filtered to `session.tenantId` including `actorUserId`, `actorName`, `subjectUserId`, `kind`, `createdAt`, `country`, `passkeyName`, `authenticatorAttachment`, `serviceId`, and `serviceName` with `Cache-Control: no-store`
+- **THEN** the Worker returns paginated events strictly filtered to `session.tenantId` including `actorUserId`, `actorName`, `subjectUserId`, `kind`, `createdAt`, `country`, `passkeyName`, `authenticatorAttachment`, `serviceId`, `serviceName`, `ipAddress`, and `userAgent` with `Cache-Control: no-store`
 
 #### Scenario: AC-A05.2 — Audit log filtering, sorting, and secret hygiene
 - **WHEN** a tenant admin queries `GET /t/:slug/api/v1/admin/audit` with `page`, `pageSize` (1–100), `date` (`YYYY-MM-DD`), `sort` (`newest|oldest`), `kind`, `status` (`success|failed`), or search `q` (≤256 chars)
 - **THEN** the Worker validates parameters (HTTP `400` on invalid input), returns matching tenant-scoped events, and never leaks raw tokens or secrets
+
+#### Scenario: Request details are for admins only
+- **WHEN** a user calls `GET /t/:slug/api/v1/dash/activity`
+- **THEN** the events contain neither the IP address nor the user agent
+
+#### Scenario: Forwarded header is ignored
+- **WHEN** a request carries `X-Forwarded-For` but no `CF-Connecting-IP`
+- **THEN** the event is stored with no IP address
 
 ### Requirement: Personal Sign-In and OIDC Activity History
 Signed-in users MUST be able to view their own sign-in and OIDC authorization history via `GET /t/:slug/api/v1/dash/activity`, filtered strictly to `session.tenantId`, `subject_user_id = session.userId`, and `kind IN ('sign_in', 'oidc_authorized')`, omitting admin-only actor fields. (Governs `BR-02`, `BR-16`, `US-U08`; Status: Implemented)
@@ -44,3 +52,17 @@ Editing an app MUST record `oidc_client_updated` when its name, redirect URI or 
 #### Scenario: Admin reviews app changes
 - **WHEN** a tenant admin filters `GET /t/:slug/api/v1/admin/audit` by one of these kinds
 - **THEN** the Worker returns the matching events with `actorUserId`, `actorName`, `serviceId` and `serviceName`
+
+### Requirement: Request Detail Retention
+A daily scheduled job MUST clear the IP address and user agent of events older than 90 days, in every tenant. It MUST NOT delete events or change any other field. (Governs `BR-16`, `US-A05`; Status: Implemented)
+
+#### Scenario: Old request details are cleared
+- **WHEN** the job runs with one event 91 days old and one 89 days old
+- **THEN** the older event keeps all its fields except the IP address and user agent, and the newer event is unchanged
+
+### Requirement: Contact Change Audit Events
+Changing the tenant's contact details MUST record `tenant_contact_updated` with the acting admin. The event MUST NOT contain the contact values. (Governs `BR-16`, `US-A05`, `US-A06`; Status: Implemented)
+
+#### Scenario: Admin reviews contact changes
+- **WHEN** a tenant admin filters `GET /t/:slug/api/v1/admin/audit` by `kind=tenant_contact_updated`
+- **THEN** the Worker returns the matching events with `actorUserId` and `actorName`

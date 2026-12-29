@@ -21,14 +21,14 @@
 
 - [x] 4.1 Run the flow test in a throwaway environment, and the existing flows as regression
 - [x] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
-- [ ] 4.3 Maintainer browser check
+- [x] 4.3 Maintainer browser check (confirmed by the maintainer on 2026-12-29)
 
 ## Verification record (2026-12-29)
 
 - Temporary flow scripts against a throwaway database: neutral sign-in 157 passed, login CSRF 12, audit details and contact 83, app editing 53, recovery 83, suspension 64, scopes 57; none failed. The scripts are not in the repository.
 - `pnpm build`, `pnpm lint` and `openspec validate --all --strict` pass.
-- The UI has not been checked in a browser yet (4.3).
+- The maintainer confirmed the browser check (4.3).
 
 ## Workflow follow-up
 
-- Apply migration `0019` to the production database before pushing.
+- Migration `0019` was applied to the production database on 2026-12-29, before the push.

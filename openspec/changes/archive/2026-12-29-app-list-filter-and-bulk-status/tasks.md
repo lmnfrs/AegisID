@@ -20,10 +20,10 @@
 
 - [x] 4.1 Run the flow test in a throwaway environment, and the existing flows as regression
 - [x] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
-- [ ] 4.3 Maintainer browser check
+- [x] 4.3 Maintainer browser check (confirmed by the maintainer on 2026-12-29)
 
 ## Verification record (2026-12-29)
 
 - Temporary flow scripts against a throwaway database: scope filter and bulk status 63 passed; neutral sign-in 157, audit details and contact 83, app editing 53, recovery 83, suspension 64, scopes 57 as regression. One audit check failed once in a parallel run and passed on repeat: it searches for text that can occur in a random ID. The scripts are not in the repository.
 - `pnpm build`, `pnpm lint` and `openspec validate --all --strict` pass.
-- The UI has not been checked in a browser yet (4.3).
+- The maintainer confirmed the browser check (4.3).
