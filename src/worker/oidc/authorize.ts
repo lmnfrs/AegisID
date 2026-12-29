@@ -105,12 +105,17 @@ authorize.get("/authorize", async (c) => {
           "created_at, service_id, service_name, sign_in_id) " +
           "SELECT ?, s.tenant_id, s.user_id, ?, s.user_id, 'oidc_authorized', ?, client.client_uuid, client.name, s.sign_in_event_id " +
           "FROM sessions s JOIN oidc_clients client ON client.tenant_id = s.tenant_id AND client.client_uuid = ? " +
-          "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.user_id = ?",
-      ).bind(crypto.randomUUID(), session.username, now, client.clientUuid, session.idHash, tenantId, session.userId),
+          "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.user_id = ? AND client.status = 'active' AND client.redirect_uri = ?",
+      ).bind(
+        crypto.randomUUID(), session.username, now, client.clientUuid, session.idHash, tenantId, session.userId,
+        redirectUri,
+      ),
+      // No code is stored if the app was disabled or its redirect URI changed since it was read.
       c.env.DB
         .prepare(
           "INSERT INTO auth_codes (code_hash, tenant_id, client_id, user_id, redirect_uri, " +
-            "code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "code_challenge, scope, expires_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM oidc_clients " +
+            "WHERE tenant_id = ? AND client_id = ? AND status = 'active' AND redirect_uri = ?)",
         )
         .bind(
           codeHash,
@@ -121,6 +126,9 @@ authorize.get("/authorize", async (c) => {
           codeChallenge,
           grantedScope,
           now + CODE_TTL_MS,
+          tenantId,
+          clientId,
+          redirectUri,
         ),
     ]);
 

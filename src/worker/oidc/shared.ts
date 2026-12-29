@@ -31,13 +31,14 @@ export function parseScopeNames(value: string | null | undefined): ScopeName[] |
 export async function findOidcClient(
   db: D1Database, tenantId: string, clientId: string, key: "client_id" | "client_uuid" = "client_id",
 ) {
+  // Disabled apps are treated as unknown.
   const client = await db.prepare(
     "SELECT c.client_uuid, c.redirect_uri, " +
       "(SELECT json_group_array(name) FROM (" +
       "SELECT s.name FROM oidc_client_scopes cs JOIN oidc_scopes s ON s.scope_id = cs.scope_id " +
       "WHERE cs.tenant_id = c.tenant_id AND cs.client_uuid = c.client_uuid AND cs.enabled = 1 " +
       "ORDER BY s.scope_id)) AS scope_names " +
-      `FROM oidc_clients c WHERE c.tenant_id = ? AND c.${key === "client_uuid" ? "client_uuid" : "client_id"} = ?`,
+      `FROM oidc_clients c WHERE c.tenant_id = ? AND c.${key === "client_uuid" ? "client_uuid" : "client_id"} = ? AND c.status = 'active'`,
   ).bind(tenantId, clientId).first<{ client_uuid: string; redirect_uri: string; scope_names: string }>();
   if (!client) return null;
   const enabledNames: string[] = JSON.parse(client.scope_names);

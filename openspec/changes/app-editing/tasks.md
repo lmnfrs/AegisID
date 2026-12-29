@@ -2,10 +2,10 @@
 
 ## 1. Worker and database
 
-- [ ] 1.1 Add `migrations/0016_oidc_client_status.sql`; verify all migrations apply in order to an empty database and existing apps become active
-- [ ] 1.2 Return only active apps from `findOidcClient`; verify authorize, token and UserInfo refuse a disabled app
-- [ ] 1.3 Add `PATCH /admin/services/:clientUuid`, and `status` in the list; verify every scenario in the spec deltas, including an app whose scopes sit in older slots
-- [ ] 1.4 Add the three audit kinds; verify filter and search return them
+- [x] 1.1 Add `migrations/0016_oidc_client_status.sql`; verify all migrations apply in order to an empty database and existing apps become active
+- [x] 1.2 Return only active apps from `findOidcClient`; verify authorize, token and UserInfo refuse a disabled app
+- [x] 1.3 Add `PATCH /admin/services/:clientUuid`, and `status` in the list; verify every scenario in the spec deltas, including an app whose scopes sit in older slots
+- [x] 1.4 Add the three audit kinds; verify filter and search return them
 
 ## 2. SPA
 

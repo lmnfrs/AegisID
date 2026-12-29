@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { authRateLimit } from "../lib/ratelimit";
+import { requireStepUp } from "../lib/stepup";
 import { errorMessage } from "../lib/webauthn-db";
 import { SUPPORTED_SCOPES, scopeIdFor } from "../oidc/shared";
 import type { ScopeName } from "../oidc/shared";
@@ -8,9 +10,20 @@ export const services = new Hono<{ Bindings: Env }>();
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 const DAY_MS = 86_400_000;
+const NAME_ERROR = "Name must be 1–120 characters";
+const REDIRECT_URI_ERROR = "Redirect URI must be a valid HTTPS URL, or an HTTP URL on localhost or loopback, without credentials, wildcards or a fragment";
+const SCOPES_ERROR = "Scopes must be distinct supported names and include openid";
+const PATCH_FIELDS = ["name", "redirectUri", "scopes", "status"];
+const PATCH_FIELDS_ERROR = "Provide name, redirectUri, scopes or status";
+
+type ServiceStatus = "active" | "disabled";
 
 function isScopeName(value: unknown): value is ScopeName {
   return typeof value === "string" && SUPPORTED_SCOPES.some((name) => name === value);
+}
+
+function validName(name: string): boolean {
+  return name.length >= 1 && name.length <= 120;
 }
 
 function validRedirectUri(value: string): boolean {
@@ -24,6 +37,15 @@ function validRedirectUri(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+// Returns the requested scopes in SUPPORTED_SCOPES order, or null when they are not valid.
+function orderScopes(value: unknown): ScopeName[] | null {
+  if (!Array.isArray(value) || !value.every(isScopeName) || new Set(value).size !== value.length ||
+    !value.includes("openid")) {
+    return null;
+  }
+  return SUPPORTED_SCOPES.filter((name) => value.includes(name));
 }
 
 services.post("/services", bodyLimit({
@@ -43,21 +65,20 @@ services.post("/services", bodyLimit({
   const name = fields.name.trim();
   const clientId = fields.clientId;
   const redirectUri = fields.redirectUri.trim();
-  if (name.length < 1 || name.length > 120) {
-    return c.json({ ok: false, error: "Name must be 1–120 characters" }, 400, NO_STORE);
+  if (!validName(name)) {
+    return c.json({ ok: false, error: NAME_ERROR }, 400, NO_STORE);
   }
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(clientId)) {
     return c.json({ ok: false, error: "Client ID must be 3–64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit" }, 400, NO_STORE);
   }
   if (!validRedirectUri(redirectUri)) {
-    return c.json({ ok: false, error: "Redirect URI must be a valid HTTPS URL, or an HTTP URL on localhost or loopback, without credentials, wildcards or a fragment" }, 400, NO_STORE);
+    return c.json({ ok: false, error: REDIRECT_URI_ERROR }, 400, NO_STORE);
   }
   const scopes = fields.scopes === undefined ? [...SUPPORTED_SCOPES] : fields.scopes;
-  if (!Array.isArray(scopes) || !scopes.every(isScopeName) || new Set(scopes).size !== scopes.length ||
-    !scopes.includes("openid")) {
-    return c.json({ ok: false, error: "Scopes must be distinct supported names and include openid" }, 400, NO_STORE);
+  const orderedScopes = orderScopes(scopes);
+  if (!orderedScopes) {
+    return c.json({ ok: false, error: SCOPES_ERROR }, 400, NO_STORE);
   }
-  const orderedScopes = SUPPORTED_SCOPES.filter((name) => scopes.includes(name));
   const catalogIds = orderedScopes.map(scopeIdFor);
 
   const createdAt = Date.now();
@@ -81,7 +102,7 @@ services.post("/services", bodyLimit({
     if (result.meta.changes === 0) {
       return c.json({ ok: false, error: "Client ID already exists" }, 409, NO_STORE);
     }
-    return c.json({ ok: true, service: { clientId, clientUuid, name, redirectUri, createdAt, scopes: orderedScopes } }, 201, NO_STORE);
+    return c.json({ ok: true, service: { clientId, clientUuid, name, redirectUri, createdAt, status: "active", scopes: orderedScopes } }, 201, NO_STORE);
   } catch (error) {
     console.error(JSON.stringify({ msg: "admin service creation failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
@@ -95,6 +116,7 @@ type ServicePageRow = {
   client_uuid: string;
   name: string;
   redirect_uri: string;
+  status: ServiceStatus;
   created_at: number;
   scope_names: string;
 };
@@ -107,6 +129,7 @@ services.get("/services", async (c) => {
   const search = query.q?.trim() ?? "";
   const date = query.date ?? "";
   const dateStart = date ? Date.parse(date) : 0;
+  const status = query.status;
 
   if (
     (query.page !== undefined && !/^\d+$/.test(query.page)) ||
@@ -114,7 +137,8 @@ services.get("/services", async (c) => {
     !Number.isSafeInteger(page) || page < 1 ||
     !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
     (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(dateStart) ||
-      new Date(dateStart).toISOString().slice(0, 10) !== date))
+      new Date(dateStart).toISOString().slice(0, 10) !== date)) ||
+    (status !== undefined && status !== "active" && status !== "disabled")
   ) {
     return c.json({ ok: false, error: "Invalid services query" }, 400, NO_STORE);
   }
@@ -130,6 +154,10 @@ services.get("/services", async (c) => {
     filters.push("c.created_at >= ? AND c.created_at < ?");
     bindings.push(dateStart, dateStart + DAY_MS);
   }
+  if (status !== undefined) {
+    filters.push("c.status = ?");
+    bindings.push(status);
+  }
 
   const where = filters.join(" AND ");
   try {
@@ -142,12 +170,12 @@ services.get("/services", async (c) => {
         FROM totals
       ),
       page_services AS (
-        SELECT c.client_id, c.client_uuid, c.name, c.redirect_uri, c.created_at
+        SELECT c.client_id, c.client_uuid, c.name, c.redirect_uri, c.status, c.created_at
         FROM oidc_clients c WHERE ${where}
         ORDER BY c.created_at DESC, c.client_id ASC LIMIT ?
         OFFSET (SELECT (page - 1) * ? FROM pagination)
       )
-      SELECT p.total, p.page, c.client_id, c.client_uuid, c.name, c.redirect_uri, c.created_at,
+      SELECT p.total, p.page, c.client_id, c.client_uuid, c.name, c.redirect_uri, c.status, c.created_at,
              (SELECT json_group_array(name) FROM (
                SELECT s.name FROM oidc_client_scopes cs JOIN oidc_scopes s ON s.scope_id = cs.scope_id
                WHERE cs.tenant_id = ? AND cs.client_uuid = c.client_uuid AND cs.enabled = 1 ORDER BY s.scope_id
@@ -165,6 +193,7 @@ services.get("/services", async (c) => {
           name: service.name,
           redirectUri: service.redirect_uri,
           createdAt: service.created_at,
+          status: service.status,
           scopes: JSON.parse(service.scope_names) as ScopeName[],
         };
       }),
@@ -174,6 +203,151 @@ services.get("/services", async (c) => {
     }, 200, NO_STORE);
   } catch (error) {
     console.error(JSON.stringify({ msg: "admin services list failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+  }
+});
+
+type AppRow = {
+  client_id: string;
+  name: string;
+  redirect_uri: string;
+  status: ServiceStatus;
+  created_at: number;
+  scope_ids: string;
+};
+
+// The app still has the state that was read. Binds: tenantId, clientUuid, name, redirectUri, status, scopeIds.
+const UNCHANGED =
+  "EXISTS (SELECT 1 FROM oidc_clients c WHERE c.tenant_id = ? AND c.client_uuid = ? AND c.name = ? AND c.redirect_uri = ? " +
+  "AND c.status = ? AND (SELECT json_group_array(scope_id) FROM (SELECT scope_id FROM oidc_client_scopes " +
+  "WHERE tenant_id = c.tenant_id AND client_uuid = c.client_uuid AND enabled = 1 ORDER BY scope_id)) = ?)";
+// The first event exists only if the app still matched what was read. Binds: tenantId, eventId.
+const MARKER = "EXISTS (SELECT 1 FROM activity_events WHERE tenant_id = ? AND id = ?)";
+
+services.patch("/services/:clientUuid", bodyLimit({
+  maxSize: 8192,
+  onError: (c) => c.json({ ok: false, error: "Request body is too large" }, 413, NO_STORE),
+}), authRateLimit, requireStepUp, async (c) => {
+  const input: unknown = await c.req.json().catch(() => null);
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return c.json({ ok: false, error: "Expected a JSON object" }, 400, NO_STORE);
+  }
+  const fields = input as Record<string, unknown>;
+  const keys = Object.keys(fields);
+  if (keys.length === 0 || keys.some((key) => !PATCH_FIELDS.includes(key)) ||
+    (fields.name !== undefined && typeof fields.name !== "string") ||
+    (fields.redirectUri !== undefined && typeof fields.redirectUri !== "string")) {
+    return c.json({ ok: false, error: PATCH_FIELDS_ERROR }, 400, NO_STORE);
+  }
+  const name = typeof fields.name === "string" ? fields.name.trim() : undefined;
+  if (name !== undefined && !validName(name)) {
+    return c.json({ ok: false, error: NAME_ERROR }, 400, NO_STORE);
+  }
+  const redirectUri = typeof fields.redirectUri === "string" ? fields.redirectUri.trim() : undefined;
+  if (redirectUri !== undefined && !validRedirectUri(redirectUri)) {
+    return c.json({ ok: false, error: REDIRECT_URI_ERROR }, 400, NO_STORE);
+  }
+  const scopes = fields.scopes === undefined ? undefined : orderScopes(fields.scopes);
+  if (fields.scopes !== undefined && !scopes) {
+    return c.json({ ok: false, error: SCOPES_ERROR }, 400, NO_STORE);
+  }
+  if (fields.status !== undefined && fields.status !== "active" && fields.status !== "disabled") {
+    return c.json({ ok: false, error: "Status must be active or disabled" }, 400, NO_STORE);
+  }
+  const status = fields.status as ServiceStatus | undefined;
+
+  const { tenantId, userId, username } = c.get("session");
+  const clientUuid = c.req.param("clientUuid");
+  const db = c.env.DB;
+  try {
+    const app = await db.prepare(
+      "SELECT client_id, name, redirect_uri, status, created_at, " +
+      "(SELECT json_group_array(scope_id) FROM (SELECT scope_id FROM oidc_client_scopes " +
+      "WHERE tenant_id = c.tenant_id AND client_uuid = c.client_uuid AND enabled = 1 ORDER BY scope_id)) AS scope_ids " +
+      "FROM oidc_clients c WHERE c.tenant_id = ? AND c.client_uuid = ?",
+    ).bind(tenantId, clientUuid).first<AppRow>();
+    if (!app) return c.json({ ok: false, error: "Unknown app" }, 404, NO_STORE);
+
+    const currentIds = JSON.parse(app.scope_ids) as number[];
+    const newName = name ?? app.name;
+    const newRedirectUri = redirectUri ?? app.redirect_uri;
+    const newStatus = status ?? app.status;
+    const newScopes = scopes ?? SUPPORTED_SCOPES.filter((scope) => currentIds.includes(scopeIdFor(scope)));
+    // Scope IDs are compared sorted, the same order as the scope_ids read from the database.
+    const newIds = scopes ? scopes.map(scopeIdFor) : currentIds;
+    const newScopeIds = JSON.stringify([...newIds].sort((a, b) => a - b));
+
+    const nameChanged = newName !== app.name;
+    const redirectChanged = newRedirectUri !== app.redirect_uri;
+    const scopesChanged = !!scopes && newScopeIds !== app.scope_ids;
+    const statusChanged = newStatus !== app.status;
+    const service = {
+      clientId: app.client_id,
+      clientUuid,
+      name: newName,
+      redirectUri: newRedirectUri,
+      createdAt: app.created_at,
+      status: newStatus,
+      scopes: newScopes,
+    };
+    if (!nameChanged && !redirectChanged && !scopesChanged && !statusChanged) {
+      return c.json({ ok: true, changed: false, service }, 200, NO_STORE);
+    }
+
+    const kinds: string[] = [];
+    if (nameChanged || redirectChanged || scopesChanged) kinds.push("oidc_client_updated");
+    if (statusChanged) kinds.push(newStatus === "disabled" ? "oidc_client_disabled" : "oidc_client_enabled");
+    const eventIds = kinds.map(() => crypto.randomUUID());
+    const now = Date.now();
+    const insertEvent = "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name) " +
+      "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ";
+
+    // The statements run in order. The first event is guarded by the state that was read. Later
+    // statements check only the marker, because the scope writes change the state the guard checks.
+    const statements: D1PreparedStatement[] = [
+      db.prepare(insertEvent + UNCHANGED).bind(
+        eventIds[0], tenantId, userId, username, kinds[0], now, clientUuid, newName,
+        tenantId, clientUuid, app.name, app.redirect_uri, app.status, app.scope_ids,
+      ),
+    ];
+    if (kinds.length > 1) {
+      statements.push(db.prepare(insertEvent + MARKER).bind(
+        eventIds[1], tenantId, userId, username, kinds[1], now, clientUuid, newName, tenantId, eventIds[0],
+      ));
+    }
+    if (redirectChanged || (statusChanged && newStatus === "disabled")) {
+      statements.push(db.prepare(`DELETE FROM auth_codes WHERE tenant_id = ? AND client_id = ? AND ${MARKER}`)
+        .bind(tenantId, app.client_id, tenantId, eventIds[0]));
+    }
+    if (scopesChanged) {
+      statements.push(db.prepare(
+        "UPDATE oidc_client_scopes SET enabled = (scope_id IN (SELECT value FROM json_each(?))) " +
+        `WHERE tenant_id = ? AND client_uuid = ? AND ${MARKER}`,
+      ).bind(JSON.stringify(newIds), tenantId, clientUuid, tenantId, eventIds[0]));
+      // The slot comes from the next free number, never from the scope ID.
+      for (const scopeId of newIds) {
+        statements.push(db.prepare(
+          "INSERT INTO oidc_client_scopes (tenant_id, client_uuid, scope_id, scope_slot, enabled) " +
+          "SELECT ?, ?, ?, (SELECT MAX(scope_slot) + 1 FROM oidc_client_scopes WHERE tenant_id = ? AND client_uuid = ?), 1 " +
+          `WHERE ${MARKER} AND NOT EXISTS (SELECT 1 FROM oidc_client_scopes ` +
+          "WHERE tenant_id = ? AND client_uuid = ? AND scope_id = ?)",
+        ).bind(
+          tenantId, clientUuid, scopeId, tenantId, clientUuid,
+          tenantId, eventIds[0], tenantId, clientUuid, scopeId,
+        ));
+      }
+    }
+    statements.push(db.prepare(
+      `UPDATE oidc_clients SET name = ?, redirect_uri = ?, status = ? WHERE tenant_id = ? AND client_uuid = ? AND ${MARKER}`,
+    ).bind(newName, newRedirectUri, newStatus, tenantId, clientUuid, tenantId, eventIds[0]));
+
+    const [first] = await db.batch(statements);
+    if (first.meta.changes === 0) {
+      return c.json({ ok: false, error: "This app was just changed. Reload and try again." }, 409, NO_STORE);
+    }
+    return c.json({ ok: true, changed: true, service }, 200, NO_STORE);
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "admin service update failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
   }
 });
