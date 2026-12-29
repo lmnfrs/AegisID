@@ -18,14 +18,14 @@
 - [x] 3.1 Build the site with dead-link checking on
 - [x] 3.2 Verify that the main app's install, `pnpm build` and `pnpm lint` still work and that its bundle does not change
 - [x] 3.3 Run `openspec validate --all --strict`
-- [ ] 3.4 Maintainer browser check: navigation, search, phone width, dark theme
+- [x] 3.4 Maintainer browser check: navigation, search, phone width, dark theme (confirmed by the maintainer on 2026-12-29)
 
 ## Verification record (2026-12-29)
 
 - The site builds with dead-link checking on: 33 pages, all in the sidebar, 1754 internal links checked, none broken.
 - The guide's example code signs in against the Worker in a throwaway environment.
 - The main app's build output is unchanged except for `_redirects`, and its deploy dry run passes. `pnpm-workspace.yaml` lists `.` as well as `docs-site`, because `cf deploy` otherwise refuses to run in a workspace root.
-- The site has not been checked in a browser yet (3.4), and nothing is deployed.
+- The maintainer confirmed the browser check (3.4). `docs.lmnfrs.org` is live, and the Cloudflare build of `aegisid-docs` for `dev` succeeds.
 
 ## Workflow follow-up
 
