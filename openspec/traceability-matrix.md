@@ -2,7 +2,7 @@
 
 This document maps **Business Rules (`BR-*`)**, **User Stories (`US-*`)**, and **Acceptance Criteria (`AC-*`)** to the authoritative OpenSpec capability specifications under `openspec/specs/` and the actual AegisID implementation.
 
-> **Authority & Compliance Note:** When earlier external design documents (`SE2026-T28 · APP-04 v1.0`) conflict with the repository codebase or accepted ADRs, **actual implementation and accepted ADRs take precedence**. The design targets NIST SP 800-63B-4 AAL2; this repository does **not** claim AAL2 compliance or OIDC conformance.
+> **Authority & Compliance Note:** When earlier external design documents conflict with the repository codebase or accepted ADRs, **actual implementation and accepted ADRs take precedence**. The design targets NIST SP 800-63B-4 AAL2; this repository does **not** claim AAL2 compliance or OIDC conformance.
 
 ---
 
@@ -89,12 +89,12 @@ This document maps **Business Rules (`BR-*`)**, **User Stories (`US-*`)**, and *
 
 ## 3. Key Reconciliations: Earlier External Design Docs vs. Actual Implementation
 
-| Topic | Earlier External Spec (`SE2026-T28 v1.0`) | Actual AegisID Implementation (Authoritative) |
+| Topic | Earlier External Spec | Actual AegisID Implementation (Authoritative) |
 | --- | --- | --- |
 | Database & Tenant Isolation | PostgreSQL (optional Row-Level Security) | Cloudflare D1 (SQLite) with mandatory `tenant_id` query filtering and composite foreign keys (`(tenant_id, user_id)`). |
 | OIDC Endpoints & Signing | `/.well-known/jwks.json`, `RS256/ES256`, optional `client_secret` + `secret_hash`, `nonce`, `tenant` claim | Path-based `/t/:slug/.well-known/openid-configuration`, `/t/:slug/api/v1/oidc/{jwks,authorize,token,userinfo}`; **ES256** only; public PKCE clients (`token_endpoint_auth_methods_supported: ["none"]`); immutable `client_uuid` & hex scope bitmask slots; `iss` identifies tenant (`/t/<slug>`); `nonce` Planned. |
 | Role Model | `role` + `user_role` tables with admin role CRUD | Fixed two-role column `users.role` (`user` \| `admin`, migration `0004`) read per request in `getSession`. |
 | Account Status | `PENDING_ENROLLMENT` \| `ACTIVE` + `disabled` flag | `users.status` (`active` \| `suspended`, migration `0008`); enrollment completion derived from `EXISTS (SELECT 1 FROM credentials ...)`. |
 | Self-Service Recovery | `recovery_request` table + server recovery session (~10–15 min) | `recovery_tokens` (15-min SHA-256 link, 5-attempt burn) + `recovery_grants` (10-min single-use `aegisid-recovery` ES256 JWT) + atomic passkey replacement & session wipe (`src/worker/recover/index.ts`). |
-| Additional Implemented Controls | Not in `v1.0` | 5-minute **Step-up** window (`BR-17`, ADR-0009), **Cloudflare Turnstile** (`BR-14`, ADR-0007), cookie **CSRF `Content-Type: application/json`** guard (`BR-18`), **Personal Activity Log** (`US-U08`), **Dev-route gating** (`BR-20`). |
+| Additional Implemented Controls | Not in the earlier spec | 5-minute **Step-up** window (`BR-17`, ADR-0009), **Cloudflare Turnstile** (`BR-14`, ADR-0007), cookie **CSRF `Content-Type: application/json`** guard (`BR-18`), **Personal Activity Log** (`US-U08`), **Dev-route gating** (`BR-20`). |
 | Compliance Language | Mentions "đạt mức AAL2" and "OIDC Conformance Suite" | Strictly follows `AGENTS.md`: targets NIST SP 800-63B-4 AAL2; never claims AAL2 compliance or OIDC conformance. |
