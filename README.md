@@ -30,7 +30,7 @@ Not built yet:
 - Tenant-neutral recovery. `/login` asks users to open their organization's own sign-in link.
 - Automated tests. The repository has no test runner or test files.
 
-For the full API, see [docs/README.md](docs/README.md).
+For the full API, see [docs/README.md](docs/README.md). The documentation website is at [docs.lmnfrs.org](https://docs.lmnfrs.org).
 
 ### Compliance
 

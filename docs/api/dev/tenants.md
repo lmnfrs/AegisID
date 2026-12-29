@@ -2,7 +2,7 @@
 
 > **DEV-ONLY. NO AUTHENTICATION.**
 >
-> These endpoints are for local development only. They perform no authentication or authorization, and anyone who can reach the worker can list tenants, list users, and create tenants. Real tenant administration requires admin authentication, which is not implemented here.
+> These endpoints are for local development only. They perform no authentication or authorization, and anyone who can reach the worker can list tenants, list users, and create tenants. Real tenant administration requires admin authentication, which is not implemented here. Never enable them on a public deployment.
 
 Source: `src/worker/dev/tenants.ts`. Mounted by `src/worker/index.ts`.
 

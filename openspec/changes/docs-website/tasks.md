@@ -2,24 +2,30 @@
 
 ## 1. Site
 
-- [ ] 1.1 Add the `docs-site/` package with VitePress, reading from `../docs`; verify that every file in `docs/` becomes a page
-- [ ] 1.2 Add the sidebar, local search, theme colors and logo
-- [ ] 1.3 Add the static-only Worker config and security headers; verify that it declares no bindings
+- [x] 1.1 Add the `docs-site/` package with VitePress, reading from `../docs`; verify that every file in `docs/` becomes a page
+- [x] 1.2 Add the sidebar, local search, theme colors and logo
+- [x] 1.3 Add the static-only Worker config and security headers; verify that it declares no bindings
 
 ## 2. Content
 
-- [ ] 2.1 Write "Connect your app"; verify every step against the Worker code
-- [ ] 2.2 Mark the development endpoint pages as unauthenticated and never for production
-- [ ] 2.3 Link the site from the main `README.md`
-
-- [ ] 2.4 Add `public/_redirects` for `/docs`; verify that `/docs` and a deeper path redirect, and that `/`, `/login` and tenant pages do not
+- [x] 2.1 Write "Connect your app"; verify every step against the Worker code
+- [x] 2.2 Mark the development endpoint pages as unauthenticated and never for production
+- [x] 2.3 Link the site from the main `README.md`
+- [x] 2.4 Add `public/_redirects` for `/docs`; verify that `/docs` and a deeper path redirect, and that `/`, `/login` and tenant pages do not
 
 ## 3. Checks
 
-- [ ] 3.1 Build the site with dead-link checking on
-- [ ] 3.2 Verify that the main app's install, `pnpm build` and `pnpm lint` still work and that its bundle does not change
-- [ ] 3.3 Run `openspec validate --all --strict`
+- [x] 3.1 Build the site with dead-link checking on
+- [x] 3.2 Verify that the main app's install, `pnpm build` and `pnpm lint` still work and that its bundle does not change
+- [x] 3.3 Run `openspec validate --all --strict`
 - [ ] 3.4 Maintainer browser check: navigation, search, phone width, dark theme
+
+## Verification record (2026-12-29)
+
+- The site builds with dead-link checking on: 33 pages, all in the sidebar, 1754 internal links checked, none broken.
+- The guide's example code signs in against the Worker in a throwaway environment.
+- The main app's build output is unchanged except for `_redirects`, and its deploy dry run passes. `pnpm-workspace.yaml` lists `.` as well as `docs-site`, because `cf deploy` otherwise refuses to run in a workspace root.
+- The site has not been checked in a browser yet (3.4), and nothing is deployed.
 
 ## Workflow follow-up
 
