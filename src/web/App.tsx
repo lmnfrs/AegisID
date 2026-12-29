@@ -4,7 +4,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { DevLayout } from './pages/dev/DevLayout';
 import { devPages } from './pages/dev/devPages';
 import { Home } from './pages/Home';
-import './App.css';
 import Enrollment from './pages/Enrollment';
 import Recovery from './pages/Recovery';
 import VerifyEmail from './pages/VerifyEmail';
