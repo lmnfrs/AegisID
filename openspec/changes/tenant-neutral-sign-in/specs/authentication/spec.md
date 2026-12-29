@@ -19,6 +19,13 @@
 - **WHEN** a suspended user completes a valid assertion at `/login`
 - **THEN** the Worker returns HTTP `403` with `ACCOUNT_DISABLED`, does not name the tenant, and creates no session
 
+### Requirement: Sign-In Requests Must Be JSON
+Both sign-in `verify` routes MUST reject a request whose `Content-Type` is not `application/json` with HTTP `415`, so another website cannot sign a visitor in to an account it controls. (Governs `BR-05`, `US-U02`; Status: Implemented)
+
+#### Scenario: Assertion posted by a cross-site form
+- **WHEN** a valid assertion is posted as `text/plain` or as form data to either `verify` route
+- **THEN** no session is created, no cookie is set, and the challenge is not consumed
+
 ### Requirement: Passkey Labels Name the Tenant
 Registration options MUST label new passkeys with the username followed by the tenant name, in enrollment, backup passkey registration and recovery. (Governs `BR-02`, `US-U02`; Status: Implemented)
 

@@ -228,7 +228,7 @@ An admin can also cancel a recovery explicitly. It records `recovery_cancelled`.
 
 ## POST /t/:slug/api/v1/recover/passkey/options
 
-Recovery token. Returns WebAuthn registration options for the new passkey.
+Recovery token. Returns WebAuthn registration options for the new passkey. `options.user.name` and `options.user.displayName` are both `<username> (<tenant name>)` (ADR 0014).
 
 **Headers:** `Authorization: Bearer <recovery token>`, `cf-turnstile-response` (action `recover_passkey_options`). **Body:** `{}`.
 

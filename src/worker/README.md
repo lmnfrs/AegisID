@@ -2,7 +2,7 @@
 
 One Hono app is the Worker entry (`main` in `cloudflare.config.ts` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
-Production passkey sign-in sets a cookie session ([Login and session](#login-and-session)). The [OIDC endpoints](#oidc-endpoints) provide an authorization code flow with PKCE, discovery, and JWKS. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
+Production passkey sign-in sets a cookie session, both per tenant (`/t/:slug/api/v1/login`) and tenant-neutral (`/api/v1/login`, [Login and session](#login-and-session)). The [OIDC endpoints](#oidc-endpoints) provide an authorization code flow with PKCE, discovery, and JWKS. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
 
 ## Which requests reach the Worker
 
@@ -11,6 +11,7 @@ Only paths in `assets.runWorkerFirst` (`cloudflare.config.ts`) reach the Worker:
 - `/t/*/api/*`
 - `/t/*/.well-known/*`
 - `/healthz`
+- `/api/v1/login/*` (tenant-neutral sign-in)
 - `/api/v1/dev/*`
 
 Everything else goes to static assets. Because `notFoundHandling` is `"single-page-application"`, an unknown path returns `index.html` with status 200.
@@ -19,7 +20,7 @@ A new route outside these prefixes fails quietly: clients get HTML. Add its pref
 
 ## Route layout
 
-- Root app (`index.ts`): `/healthz` and, in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
+- Root app (`index.ts`): `/healthz`, the tenant-neutral sign-in `/api/v1/login/{options,verify}` (`login/neutral.ts`, always on), and in dev builds only, `/api/v1/dev/tenants` and `/api/v1/dev/token` (issue and verify an access token, `src/worker/dev/token.ts`).
 - Tenant sub-app (`t`): health, enrollment, recovery, login, dashboard, admin, OIDC, and discovery routes. The [API index](../../docs/README.md#api-reference) lists their full paths and dev-only routes.
 - Dev routes mount only when `showDev` is true: `import.meta.env.DEV`, or `VITE_SHOW_DEV=true` at build time. Dev routes have no authentication. Never set `VITE_SHOW_DEV=true` for a production build.
 
@@ -58,6 +59,7 @@ t.route("/api/v1/thing", thing);
 - Never edit an applied migration. Add a new numbered file, such as `migrations/0002_*.sql`.
 - Apply locally with `pnpm exec cf d1 migrations apply 6b492111-7b13-44a4-b4fa-7ee471ae7686 --local`. The repo has no remote migration step. Deploy steps are still a TODO in `README.md`.
 - `migrations/0017_activity_request_details.sql` (IP address and user agent on `activity_events`) and `migrations/0018_tenant_contact.sql` (contact columns on `tenants`) must be applied before a Worker that uses them is deployed. Previews use the production database.
+- `migrations/0019_login_challenges.sql` adds the `login_challenges` table (no `tenant_id`, for tenant-neutral sign-in) and the index `credentials_by_id` on `credentials (id)`, which the neutral lookup uses. It must be applied before the Worker is deployed. Previews use the production database.
 
 ## Responses and errors
 
@@ -96,6 +98,11 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant, only before `expires_at`, and only when the user's `users.status` is `active`. A suspended user gets `401`. The TTL is absolute: there is no sliding renewal.
 - The cookie is scoped per tenant, so one browser keeps one session per tenant. A sign-in to one tenant does not replace another tenant's cookie.
 - See the [login API](../../docs/api/v1/login/README.md).
+- Tenant-neutral sign-in (`login/neutral.ts`, ADR 0014) mounts `POST /options` and `POST /verify` at `/api/v1/login` on the root app. It has no slug and no session check, and no Turnstile check. `options` reads no input and returns `{ challengeId, options }` with an empty `allowCredentials`. `verify` takes `{ challengeId, response }` and finds the account with `findCredentialByHandle` (`lib/webauthn-db.ts`). That lookup matches the credential ID **and** the user handle, across tenants, and returns a row only when exactly one matches. The tenant then comes from that row. `verify` returns `{ ok: true, slug, username }` and sets that tenant's cookie.
+- Both neutral routes run `authRateLimit`, keyed by client IP only, and set `Cache-Control: no-store`. Every refusal is `400 Sign-in failed`, the same for a malformed or oversized body (over 16 KiB) as for a bad signature. The one exception is `403 ACCOUNT_DISABLED`, which is returned only after a valid assertion.
+- `login/shared.ts` holds the checks that the tenant route and the neutral route share: the user handle comparison, `verifyAuthenticationResponse`, the suspension check, the counter update and `createSession`. Each route finds its challenge and account its own way and turns the outcome into its own answer.
+- Neutral challenges are in `login_challenges`, through `saveLoginChallenge` and `takeLoginChallenge` in `lib/webauthn-db.ts`. They have no tenant, so a tenant challenge cannot be used on the neutral route, or the reverse.
+- `createSession(c, tenantId, slug, userId, credentialId, attachment)` takes the slug as an argument. The cookie path comes from that slug, so the tenant route passes the URL slug and the neutral route passes the slug from the database row.
 
 ## Signed-in routes (dash)
 
@@ -151,13 +158,15 @@ Design: [ADR 0013](../../docs/adr/0013-audit-request-details.md).
 
 ## WebAuthn
 
-Library: `@simplewebauthn/server` v14, used in `dev/webauthn.ts`.
+Library: `@simplewebauthn/server` v14, used by the login (`login/index.ts`, `login/neutral.ts`, `login/shared.ts`), enrollment, dashboard, and recovery routes, and by `dev/webauthn.ts`.
 
-- Challenges are rows in `webauthn_challenges`. They expire after 5 minutes. Expired rows are pruned when a new one is saved.
+- Challenges are rows in `webauthn_challenges`. Tenant-neutral challenges are rows in `login_challenges` (see [Login and session](#login-and-session)). They expire after 5 minutes. Expired rows are pruned when a new one is saved.
+- `lib/passkey-label.ts` exports `passkeyLabel(username, tenantName)`, which returns `<username> (<tenant name>)`. Registration options use it for both `userName` and `userDisplayName` in enrollment, dashboard passkey add, and recovery. Dev routes are unchanged. The label is only for the browser's passkey list. Nothing reads it back (ADR 0014).
 - A challenge is deleted before it is checked. It is single use even if verification fails. The lookup then checks expiry, tenant and kind. A request with the wrong tenant or kind still uses up the challenge.
 - Registration and login both set user verification to required.
 - Login verify checks that the presented `userHandle` matches the credential's user. It also checks that the challenge's bound user, if any, matches.
 - An unknown username gets a discoverable-credential challenge (empty `allowCredentials`) that is not bound to any user.
+- Tenant-neutral verify matches the credential ID and the user handle together. It never looks up a credential by ID alone.
 - `expectedOrigin()` handles previews. `RP_ORIGIN = "https://*.aegis.lmnfrs.org"` resolves to the request origin only when the host is one DNS label deep. Any other host returns the pattern, so verification fails closed.
 
 ## Type-checking
@@ -170,6 +179,7 @@ Library: `@simplewebauthn/server` v14, used in `dev/webauthn.ts`.
 ## Gotchas
 
 - A route missing from `runWorkerFirst` returns the SPA's HTML with status 200.
+- The tenant-neutral lookup (`findCredentialByHandle`) must keep matching on both the credential ID and the user handle. A credential ID alone is not unique across tenants.
 - `/api/v1/dev/*` always reaches the Worker. In production its routes are not mounted, so requests get a 404.
 - `/t/:slug/api/v1/health` does not check that the tenant exists. Do not copy it.
 - Previews need every var and binding repeated in the `ctx.isPreview` branch.

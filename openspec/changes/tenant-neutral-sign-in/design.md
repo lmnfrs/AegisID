@@ -26,6 +26,8 @@ Both are public, outside `/t/:slug`, behind `authRateLimit` (with no slug, the l
 - An unknown challenge, unknown passkey, wrong handle and bad signature all return the same `400 {"ok": false, "error": "Sign-in failed"}`.
 - A suspended account gets `403` with `ACCOUNT_DISABLED`, only after a valid assertion. That answer does not name the tenant.
 
+- Both `verify` routes, neutral and tenant, answer `415` to anything but JSON, before reading the body. Without this, another site could post its own valid assertion as a form and sign a visitor in to an account it controls.
+
 ## Session cookie
 
 - `createSession` currently reads the slug from the URL for the cookie path. It gets the slug as an argument instead. The neutral route passes the slug from the database row.

@@ -201,7 +201,7 @@ Design and trade-offs: [ADR 0009](../../../adr/0009-passkey-management.md). All 
 **Adding a passkey** takes four calls and needs an open step-up window (see Step-up below):
 
 1. and 2. `POST /stepup/options` and `POST /stepup/verify`.
-3. `POST /passkeys/register/options` (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: registration options. `403` `Confirm with an existing passkey first` when the window is closed.
+3. `POST /passkeys/register/options` (empty JSON body) returns `{"ok": true, "challengeId", "options"}`: registration options. `options.user.name` and `options.user.displayName` are both `<username> (<tenant name>)`, so the browser's passkey list can tell same-named accounts in different tenants apart (ADR 0014). The label is not read back. `403` `Confirm with an existing passkey first` when the window is closed.
 4. `POST /passkeys/register/verify` takes `{"challengeId", "nickname", "response"}` with the registration response. It returns `{"ok": true, "passkey": {...}}` in the list item shape. `403` when the window is closed. `400` for a bad nickname, challenge or attestation. `409` `Passkey already registered` for a duplicate credential.
 
 One window can cover several adds. Challenges expire after 5 minutes and are single use. Any route can return `429` `Too many requests` and `500` `Server error`.

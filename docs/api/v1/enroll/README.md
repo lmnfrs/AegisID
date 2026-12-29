@@ -40,6 +40,8 @@ Body: `{"token": "<link token>"}`. Send the Turnstile token in `cf-turnstile-res
 
 Body: `{}`. `200`: `{"ok": true, "challengeId": "<id>", "options": {...}}`. The challenge is single use, bound to the invited user, and lasts 5 minutes.
 
+`options.user.name` and `options.user.displayName` are both `<username> (<tenant name>)`, for example `alice (Acme)`. The label only helps the user tell accounts apart in the browser's passkey list. The server never reads it back (ADR 0014).
+
 ## POST /enroll/passkey/verify
 
 Body: `{"challengeId": string, "response": <RegistrationResponseJSON>, "nickname": string (1-64 chars)}`

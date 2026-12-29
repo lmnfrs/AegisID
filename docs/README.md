@@ -21,7 +21,7 @@ This directory holds the project's design records: Architecture Decision Records
 
 ## API reference
 
-The reference follows the Worker modules. Replace `:slug` with the tenant slug. See the [OIDC overview](api/v1/oidc/README.md) for the full sign-in flow.
+The reference follows the Worker modules. Replace `:slug` with the tenant slug. The tenant-neutral login routes have no `:slug`. See the [OIDC overview](api/v1/oidc/README.md) for the full sign-in flow.
 
 ### Production endpoints
 
@@ -32,6 +32,8 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/login/options` | [Login](api/v1/login/README.md) |
 | POST | `/t/:slug/api/v1/login/verify` | [Login](api/v1/login/README.md) |
 | POST | `/t/:slug/api/v1/login/logout` | [Login](api/v1/login/README.md) |
+| POST | `/api/v1/login/options` | [Tenant-neutral sign-in](api/v1/login/README.md#post-apiv1loginoptions) |
+| POST | `/api/v1/login/verify` | [Tenant-neutral sign-in](api/v1/login/README.md#post-apiv1loginverify) |
 | POST | `/t/:slug/api/v1/enroll/start` | [Enrollment](api/v1/enroll/README.md) |
 | POST | `/t/:slug/api/v1/enroll/passkey/options` | [Enrollment](api/v1/enroll/README.md) |
 | POST | `/t/:slug/api/v1/enroll/passkey/verify` | [Enrollment](api/v1/enroll/README.md) |

@@ -7,11 +7,12 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 - `index.html` (repo root) loads `/src/web/main.tsx`. `main.tsx` renders `<App />` inside `StrictMode`.
 - `App.tsx` wraps the routes in `BrowserRouter`. Move between pages with `<Link>` or `<NavLink>`. Never use `<a href>` for an internal link.
 - A refresh or a direct visit to an SPA path gets `index.html` back. `notFoundHandling: "single-page-application"` in `cloudflare.config.ts` does this.
-- Paths listed in `assets.runWorkerFirst` go to the Worker instead: `/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/dev/*`. A new Worker route must be added there, or the SPA answers it. See [../worker/README.md](../worker/README.md).
+- Paths listed in `assets.runWorkerFirst` go to the Worker instead: `/t/*/api/*`, `/t/*/.well-known/*`, `/healthz`, `/api/v1/login/*`, `/api/v1/dev/*`. A new Worker route must be added there, or the SPA answers it. See [../worker/README.md](../worker/README.md).
 
 ## Routing
 
-- `/` renders `Home` and is always mounted.
+- `/` renders `Home` and is always mounted. It has one **Sign in** button, a `<Link>` to `/login`. Below it, under "Your organizations", are the tenants this browser has signed in to, read from `lib/knownTenants.ts` (`localStorage`). Each links to `/t/<slug>/dash`. Home links to no fixed tenant.
+- `/login` renders `NeutralLogin` (`pages/NeutralLogin.tsx`), the tenant-neutral passkey sign-in. It is outside `/t/:slug` and calls `/api/v1/login/options` and `/api/v1/login/verify` through `usePasskeyAuth`. It takes no slug and ignores any `return` parameter. After a successful sign-in it opens `/t/<slug>/dash/profile`, using the `slug` from the response. A user with no passkey gets only text: use your organization's own sign-in link, or contact your administrator.
 - Tenant pages live under `/t/:slug/`: `login`, `authorize`, `enroll`, `recovery`, `verify-email`, and `dash` (the User Portal, with children `profile`, `passkey`, `recovery`, `activity`, `settings` and `contact`). Read `slug` with `useParams()` and build links with `encodeURIComponent(slug)`.
 - `/dev` is a parent route. `DevLayout` draws the nav bar and an `<Outlet />`. Its children are `index`, `components`, `email`, `webauthn`, `tenants` and `users`.
 - One expression gates every dev route, in `App.tsx`:
