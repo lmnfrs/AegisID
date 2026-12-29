@@ -14,6 +14,7 @@ This directory holds the project's design records: Architecture Decision Records
 | 0008 | PKCE and browser sessions for the authorization code flow | Accepted | [adr/0008-pkce-and-sessions.md](adr/0008-pkce-and-sessions.md) |
 | 0009 | Passkey management for signed-in users | Accepted | [adr/0009-passkey-management.md](adr/0009-passkey-management.md) |
 | 0010 | Enrollment by admin invitation | Accepted | [adr/0010-enrollment-invitations.md](adr/0010-enrollment-invitations.md) |
+| 0011 | Assisted recovery by an administrator | Accepted | [adr/0011-assisted-recovery.md](adr/0011-assisted-recovery.md) |
 
 ## API reference
 
