@@ -12,6 +12,8 @@
 - [ ] 2.2 Mark the development endpoint pages as unauthenticated and never for production
 - [ ] 2.3 Link the site from the main `README.md`
 
+- [ ] 2.4 Add `public/_redirects` for `/docs`; verify that `/docs` and a deeper path redirect, and that `/`, `/login` and tenant pages do not
+
 ## 3. Checks
 
 - [ ] 3.1 Build the site with dead-link checking on
@@ -22,3 +24,4 @@
 ## Workflow follow-up
 
 - The maintainer creates the `aegisid-docs` project and the `docs.lmnfrs.org` domain in Cloudflare.
+- Release the `/docs` redirect only after the domain answers.

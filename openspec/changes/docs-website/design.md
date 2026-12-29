@@ -13,6 +13,13 @@
 - The Worker has no bindings. A `_headers` file sets `X-Content-Type-Options`, `Referrer-Policy` and a ban on framing.
 - Search is VitePress local search. It needs no outside service, so nothing a reader types leaves the browser.
 
+## Redirect from the sign-in site
+
+- `public/_redirects` in the main app sends `/docs` to `https://docs.lmnfrs.org/` and `/docs/*` to the same path there. Workers static assets apply this file, so no Worker code or `runWorkerFirst` entry is needed.
+- It uses status `302`, so browsers do not remember it for good if the address changes.
+- The targets are fixed, so it cannot be used to send people to another site.
+- It is released only after `docs.lmnfrs.org` answers. Until then, `/docs` shows the not-found page.
+
 ## Content
 
 - Sidebar groups: Guides, API, Development endpoints, Design decisions.
@@ -23,5 +30,5 @@
 ## Alternatives
 
 - **Nextra.** Needs Next.js, a second framework to maintain.
-- **`/docs` on the sign-in site.** A compromised docs script would run on the same origin as sessions and passkeys.
+- **Serve the pages at `aegis.lmnfrs.org/docs`.** A compromised docs script would run on the same origin as sessions and passkeys, even from a separate Worker. The redirect gives the same short address without that risk.
 - **Cloudflare Pages.** Works, but the project already uses Workers and Workers Builds.
