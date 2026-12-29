@@ -30,8 +30,8 @@ function downloadAuditCsv(entries: ActivityEvent[], tenantSlug: string) {
     entry.country ?? '',
     entry.passkeyName ?? '',
     entry.authenticatorAttachment ?? '',
-    'Unavailable',
-    'Unavailable',
+    entry.ipAddress ?? '',
+    entry.userAgent ?? '',
   ].map(escapeCsvCell).join(','));
   const content = [headers.join(','), ...rows].join('\n');
   const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));

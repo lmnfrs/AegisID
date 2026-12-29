@@ -17,6 +17,8 @@ export interface ActivityEvent {
   actorUserId?: string;
   actorName?: string;
   subjectUserId?: string | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 }
 
 export interface ActivityPage {

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import { ICONS } from '../../lib/icons';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 import type { NewService } from '../../lib/adminServices';
@@ -9,6 +10,7 @@ import type { NewService } from '../../lib/adminServices';
 export type CreateServiceInput = NewService;
 
 interface CreateServiceModalProps {
+  tenantSlug: string;
   tenantName: string;
   onClose: () => void;
   onCreate: (payload: CreateServiceInput) => Promise<void>;
@@ -37,22 +39,21 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export default function CreateServiceModal({
+  tenantSlug,
   tenantName,
   onClose,
   onCreate,
 }: CreateServiceModalProps) {
+  const { isBusy, needsConfirm, error, setError, submit } = useStepUpSubmit(tenantSlug);
   const [name, setName] = useState('');
   const [manualClientId, setManualClientId] = useState<string | null>(null);
   const [uriInput, setUriInput] = useState('');
   const [redirectUri, setRedirectUri] = useState('');
   const [scopes, setScopes] = useState<string[]>([...AVAILABLE_OIDC_SCOPES]);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const submitting = useRef(false);
   const clientId = manualClientId ?? clientIdFromName(name);
 
   const handleClose = () => {
-    if (!submitting.current) onClose();
+    if (!isBusy) onClose();
   };
 
   const toggleScope = (scope: string) => {
@@ -72,9 +73,9 @@ export default function CreateServiceModal({
     setError(null);
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (submitting.current) return;
+    if (isBusy) return;
 
     const cleanName = name.trim();
     const cleanClientId = clientId.trim().toLowerCase();
@@ -99,17 +100,7 @@ export default function CreateServiceModal({
     // openid is always required, and the list keeps the order of AVAILABLE_OIDC_SCOPES.
     const selectedScopes = AVAILABLE_OIDC_SCOPES.filter((scope) => scope === 'openid' || scopes.includes(scope));
 
-    setError(null);
-    submitting.current = true;
-    setSaving(true);
-    try {
-      await onCreate({ name: cleanName, clientId: cleanClientId, redirectUri: uri, scopes: selectedScopes });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not register service.');
-    } finally {
-      submitting.current = false;
-      setSaving(false);
-    }
+    void submit(() => onCreate({ name: cleanName, clientId: cleanClientId, redirectUri: uri, scopes: selectedScopes }));
   };
 
   return (
@@ -127,13 +118,13 @@ export default function CreateServiceModal({
           <h2 id="create-service-title" className="modal__title">
             Add OIDC Service to {tenantName}
           </h2>
-          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={handleClose} disabled={saving}>
+          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={handleClose} disabled={isBusy}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
 
-        <form onSubmit={(event) => void handleSubmit(event)} className="stack">
-          <fieldset disabled={saving} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <form onSubmit={handleSubmit} className="stack">
+          <fieldset disabled={isBusy} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="field">
               <label htmlFor="service-name" className="field__label">
                 Service Name
@@ -311,15 +302,20 @@ export default function CreateServiceModal({
                 {error}
               </div>
             )}
+            {needsConfirm && (
+              <div className="alert alert--info" role="status" style={{ fontSize: '13px' }}>
+                Registering an app needs a recent passkey check. Confirm with your passkey to continue.
+              </div>
+            )}
 
           </fieldset>
           <div className="modal__footer">
-            <button type="button" className="btn" onClick={handleClose} disabled={saving}>
+            <button type="button" className="btn" onClick={handleClose} disabled={isBusy}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary" disabled={saving}>
+            <button type="submit" className="btn btn--primary" disabled={isBusy} aria-busy={isBusy}>
               <FontAwesomeIcon icon={ICONS.add} />
-              <span>{saving ? 'Registering…' : 'Register Service'}</span>
+              <span>{isBusy ? 'Registering…' : needsConfirm ? 'Confirm with Passkey' : 'Register Service'}</span>
             </button>
           </div>
         </form>

@@ -25,6 +25,8 @@ type EventPageRow = {
   authenticator_attachment: "platform" | "cross-platform" | null;
   service_id: string | null;
   service_name: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
 };
 
 export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience: "user" | "admin") {
@@ -102,7 +104,7 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
       ),
       page_events AS (
         SELECT id, kind, created_at, actor_user_id, actor_name, subject_user_id, country, passkey_name,
-               authenticator_attachment, service_id, service_name
+               authenticator_attachment, service_id, service_name, ip_address, user_agent
         FROM activity_events WHERE ${where}
         ORDER BY created_at ${direction}, id ${direction}
         LIMIT ? OFFSET (SELECT (page - 1) * ? FROM pagination)
@@ -124,6 +126,8 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
         actorUserId: row.actor_user_id,
         actorName: row.actor_name,
         subjectUserId: row.subject_user_id,
+        ipAddress: row.ip_address,
+        userAgent: row.user_agent,
       } : {}),
     }));
     return c.json({ ok: true, events, total: results[0].total, page: results[0].page, pageSize }, 200, NO_STORE);

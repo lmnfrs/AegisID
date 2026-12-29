@@ -10,6 +10,7 @@ import { dash } from "./dash";
 import { admin } from "./admin";
 import { oidc } from "./oidc";
 import { discovery } from "./oidc/discovery";
+import { clearOldRequestDetails } from "./scheduled";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -46,4 +47,10 @@ if (showDev) app.route("/api/v1/dev/token", devToken);
 
 app.route("/", t);
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Daily cron from cloudflare.config.ts (production only).
+  async scheduled(controller, env) {
+    await clearOldRequestDetails(env.DB, controller.scheduledTime);
+  },
+} satisfies ExportedHandler<Env>;

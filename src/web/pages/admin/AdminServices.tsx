@@ -432,6 +432,7 @@ export default function AdminServices() {
 
       {isCreateOpen && (
         <CreateServiceModal
+          tenantSlug={tenantSlug}
           tenantName={tenantName}
           onClose={() => setIsCreateOpen(false)}
           onCreate={handleCreateService}

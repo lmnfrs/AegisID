@@ -3,6 +3,7 @@ import { randomToken, sha256 } from "../lib/crypto";
 import { RECOVERY_TOKEN_TTL_SECONDS } from "../lib/jwt";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { requireStepUp } from "../lib/stepup";
 import { errorMessage } from "../lib/webauthn-db";
 import { sendMail } from "../recover/shared";
@@ -42,6 +43,7 @@ type RecoveryPageRow = {
 
 recoveries.post("/users/:id/recovery", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const userId = c.req.param("id");
   const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
   if (origin.includes("*")) {
@@ -81,11 +83,11 @@ recoveries.post("/users/:id/recovery", authRateLimit, requireStepUp, async (c) =
         .bind(tenantId, userId, id, tenantId),
       c.env.DB
         .prepare(
-          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-            "SELECT ?, tenant_id, ?, ?, user_id, 'recovery_issued', ? FROM assisted_recoveries " +
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            "SELECT ?, tenant_id, ?, ?, user_id, 'recovery_issued', ?, ?, ? FROM assisted_recoveries " +
             "WHERE id = ? AND tenant_id = ?",
         )
-        .bind(crypto.randomUUID(), adminId, adminName, now, id, tenantId),
+        .bind(crypto.randomUUID(), adminId, adminName, now, ip, userAgent, id, tenantId),
       c.env.DB
         .prepare(
           "SELECT u.email FROM assisted_recoveries r " +
@@ -240,6 +242,7 @@ recoveries.get("/recoveries", async (c) => {
 // No step-up: cancelling only removes access.
 recoveries.post("/recoveries/:id/cancel", authRateLimit, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const id = c.req.param("id");
   const now = Date.now();
   const target = `FROM assisted_recoveries WHERE tenant_id = ? AND id = ? AND ${UNFINISHED}`;
@@ -249,10 +252,10 @@ recoveries.post("/recoveries/:id/cancel", authRateLimit, async (c) => {
     const results = await c.env.DB.batch([
       c.env.DB
         .prepare(
-          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-            `SELECT ?, tenant_id, ?, ?, user_id, 'recovery_cancelled', ? ${target}`,
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            `SELECT ?, tenant_id, ?, ?, user_id, 'recovery_cancelled', ?, ?, ? ${target}`,
         )
-        .bind(crypto.randomUUID(), adminId, adminName, now, tenantId, id, now, now),
+        .bind(crypto.randomUUID(), adminId, adminName, now, ip, userAgent, tenantId, id, now, now),
       c.env.DB
         .prepare(`DELETE FROM recovery_grants WHERE tenant_id = ? AND assisted_recovery_id IN (SELECT id ${target})`)
         .bind(tenantId, tenantId, id, now, now),

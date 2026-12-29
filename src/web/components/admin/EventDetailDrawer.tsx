@@ -93,8 +93,8 @@ export default function EventDetailDrawer({ entry, tenantName, tenantSlug, onClo
             ['Country', entry.country ?? 'Unavailable'],
             ['Passkey', entry.passkeyName ?? 'Unavailable'],
             ['Authenticator', entry.authenticatorAttachment ?? 'Unavailable'],
-            ['IP Address', 'Unavailable'],
-            ['User-Agent', 'Unavailable'],
+            ['IP Address', entry.ipAddress ?? 'Not recorded'],
+            ['User-Agent', entry.userAgent ?? 'Not recorded'],
           ]} />
         </div>
 

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { randomToken, sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { requireStepUp } from "../lib/stepup";
 import { errorMessage, readBody } from "../lib/webauthn-db";
 import { parseEmail, sendMail } from "../recover/shared";
@@ -24,6 +25,7 @@ function parseText(value: unknown, max: number): string | null {
 
 enrollment.post("/users", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const body = await readBody(c.req.raw);
   const invalid = (error: string) => c.json({ ok: false, error }, 400, NO_STORE);
 
@@ -49,10 +51,10 @@ enrollment.post("/users", authRateLimit, requireStepUp, async (c) => {
         .bind(id, tenantId, username, crypto.getRandomValues(new Uint8Array(32)), createdAt, email, role, fullName),
       c.env.DB
         .prepare(
-          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-            "VALUES (?, ?, ?, ?, ?, 'user_created', ?)",
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            "VALUES (?, ?, ?, ?, ?, 'user_created', ?, ?, ?)",
         )
-        .bind(crypto.randomUUID(), tenantId, adminId, adminName, id, createdAt),
+        .bind(crypto.randomUUID(), tenantId, adminId, adminName, id, createdAt, ip, userAgent),
     ]);
   } catch (error) {
     const message = errorMessage(error);
@@ -70,6 +72,7 @@ enrollment.post("/users", authRateLimit, requireStepUp, async (c) => {
 
 enrollment.post("/users/:id/invitation", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const userId = c.req.param("id");
   const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
   if (origin.includes("*")) {
@@ -97,11 +100,11 @@ enrollment.post("/users/:id/invitation", authRateLimit, requireStepUp, async (c)
         .bind(tokenHash, adminId, expiresAt, tenantId, userId),
       c.env.DB
         .prepare(
-          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-            "SELECT ?, ?, ?, ?, user_id, 'user_invited', ? FROM enrollment_invitations " +
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            "SELECT ?, ?, ?, ?, user_id, 'user_invited', ?, ?, ? FROM enrollment_invitations " +
             "WHERE tenant_id = ? AND token_hash = ?",
         )
-        .bind(crypto.randomUUID(), tenantId, adminId, adminName, now, tenantId, tokenHash),
+        .bind(crypto.randomUUID(), tenantId, adminId, adminName, now, ip, userAgent, tenantId, tokenHash),
     ]);
     const row = invited.results[0];
     if (!row) {

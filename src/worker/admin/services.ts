@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { requireStepUp } from "../lib/stepup";
 import { errorMessage } from "../lib/webauthn-db";
 import { SUPPORTED_SCOPES, scopeIdFor } from "../oidc/shared";
@@ -51,7 +52,7 @@ function orderScopes(value: unknown): ScopeName[] | null {
 services.post("/services", bodyLimit({
   maxSize: 8192,
   onError: (c) => c.json({ ok: false, error: "Request body is too large" }, 413, NO_STORE),
-}), async (c) => {
+}), authRateLimit, requireStepUp, async (c) => {
   const input: unknown = await c.req.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return c.json({ ok: false, error: "Expected a JSON object" }, 400, NO_STORE);
@@ -84,6 +85,7 @@ services.post("/services", bodyLimit({
   const createdAt = Date.now();
   const clientUuid = crypto.randomUUID();
   const { tenantId, userId, username } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   try {
     const [result] = await c.env.DB.batch([
       c.env.DB.prepare(
@@ -95,9 +97,9 @@ services.post("/services", bodyLimit({
         "SELECT ?, ?, value, value, 1 FROM json_each(?) WHERE changes() = 1",
       ).bind(tenantId, clientUuid, JSON.stringify(catalogIds)),
       c.env.DB.prepare(
-        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name) " +
-        "SELECT ?, ?, ?, ?, 'oidc_client_registered', ?, ?, ? WHERE changes() > 0",
-      ).bind(crypto.randomUUID(), tenantId, userId, username, createdAt, clientUuid, name),
+        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name, ip_address, user_agent) " +
+        "SELECT ?, ?, ?, ?, 'oidc_client_registered', ?, ?, ?, ?, ? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(), tenantId, userId, username, createdAt, clientUuid, name, ip, userAgent),
     ]);
     if (result.meta.changes === 0) {
       return c.json({ ok: false, error: "Client ID already exists" }, 409, NO_STORE);
@@ -257,6 +259,7 @@ services.patch("/services/:clientUuid", bodyLimit({
   const status = fields.status as ServiceStatus | undefined;
 
   const { tenantId, userId, username } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const clientUuid = c.req.param("clientUuid");
   const db = c.env.DB;
   try {
@@ -299,20 +302,20 @@ services.patch("/services/:clientUuid", bodyLimit({
     if (statusChanged) kinds.push(newStatus === "disabled" ? "oidc_client_disabled" : "oidc_client_enabled");
     const eventIds = kinds.map(() => crypto.randomUUID());
     const now = Date.now();
-    const insertEvent = "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name) " +
-      "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ";
+    const insertEvent = "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, kind, created_at, service_id, service_name, ip_address, user_agent) " +
+      "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ";
 
     // The statements run in order. The first event is guarded by the state that was read. Later
     // statements check only the marker, because the scope writes change the state the guard checks.
     const statements: D1PreparedStatement[] = [
       db.prepare(insertEvent + UNCHANGED).bind(
-        eventIds[0], tenantId, userId, username, kinds[0], now, clientUuid, newName,
+        eventIds[0], tenantId, userId, username, kinds[0], now, clientUuid, newName, ip, userAgent,
         tenantId, clientUuid, app.name, app.redirect_uri, app.status, app.scope_ids,
       ),
     ];
     if (kinds.length > 1) {
       statements.push(db.prepare(insertEvent + MARKER).bind(
-        eventIds[1], tenantId, userId, username, kinds[1], now, clientUuid, newName, tenantId, eventIds[0],
+        eventIds[1], tenantId, userId, username, kinds[1], now, clientUuid, newName, ip, userAgent, tenantId, eventIds[0],
       ));
     }
     if (redirectChanged || (statusChanged && newStatus === "disabled")) {

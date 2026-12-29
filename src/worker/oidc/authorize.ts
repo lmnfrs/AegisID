@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { randomToken, sha256 } from "../lib/crypto";
+import { requestDetails } from "../lib/request-details";
 import { getSession } from "../lib/session";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
 import { MAX_TEXT_LENGTH, findOidcClient, issuerFor, parseScopeNames, singleParam } from "./shared";
@@ -95,6 +96,7 @@ authorize.get("/authorize", async (c) => {
     const code = randomToken();
     const codeHash = await sha256(code);
     const now = Date.now();
+    const { ip, userAgent } = requestDetails(c);
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM auth_codes WHERE expires_at <= ?").bind(now),
       c.env.DB.prepare(
@@ -102,13 +104,13 @@ authorize.get("/authorize", async (c) => {
       ).bind(clientId, session.idHash, tenantId, session.userId),
       c.env.DB.prepare(
         "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
-          "created_at, service_id, service_name, sign_in_id) " +
-          "SELECT ?, s.tenant_id, s.user_id, ?, s.user_id, 'oidc_authorized', ?, client.client_uuid, client.name, s.sign_in_event_id " +
+          "created_at, service_id, service_name, sign_in_id, ip_address, user_agent) " +
+          "SELECT ?, s.tenant_id, s.user_id, ?, s.user_id, 'oidc_authorized', ?, client.client_uuid, client.name, s.sign_in_event_id, ?, ? " +
           "FROM sessions s JOIN oidc_clients client ON client.tenant_id = s.tenant_id AND client.client_uuid = ? " +
           "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.user_id = ? AND client.status = 'active' AND client.redirect_uri = ?",
       ).bind(
-        crypto.randomUUID(), session.username, now, client.clientUuid, session.idHash, tenantId, session.userId,
-        redirectUri,
+        crypto.randomUUID(), session.username, now, ip, userAgent, client.clientUuid, session.idHash, tenantId,
+        session.userId, redirectUri,
       ),
       // No code is stored if the app was disabled or its redirect URI changed since it was read.
       c.env.DB

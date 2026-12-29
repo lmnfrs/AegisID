@@ -5,6 +5,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { encryptSecret, randomToken, sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { base32Encode, generateTotpSecret, otpauthUri, verifyTotp } from "../lib/totp";
 import { requireTurnstile } from "../lib/turnstile";
 import {
@@ -236,6 +237,7 @@ enroll.post("/complete", authRateLimit, requireEnrollment, async (c) => {
     const ciphertext = toBytes(pending.totp_secret_enc);
     const secret = await decryptUserSecret(c.env, tenantId, userId, ciphertext);
     const now = Date.now();
+    const { ip, userAgent } = requestDetails(c);
     const step = await verifyTotp(secret, body.code, now, null);
     if (step === null) return c.json({ ok: false, error: "Invalid code" }, 400, NO_STORE);
 
@@ -262,10 +264,11 @@ enroll.post("/complete", authRateLimit, requireEnrollment, async (c) => {
         c.env.DB
           .prepare(
             "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
-              "created_at, passkey_name) SELECT ?, tenant_id, user_id, ?, user_id, 'user_enrolled', ?, nickname " +
+              "created_at, passkey_name, ip_address, user_agent) " +
+              "SELECT ?, tenant_id, user_id, ?, user_id, 'user_enrolled', ?, nickname, ?, ? " +
               "FROM enrollment_invitations WHERE tenant_id = ? AND tx_hash = ? AND changes() = 1",
           )
-          .bind(crypto.randomUUID(), username, now, tenantId, txHash),
+          .bind(crypto.randomUUID(), username, now, ip, userAgent, tenantId, txHash),
         c.env.DB
           .prepare("DELETE FROM enrollment_invitations WHERE tenant_id = ? AND tx_hash = ? AND changes() = 1")
           .bind(tenantId, txHash),

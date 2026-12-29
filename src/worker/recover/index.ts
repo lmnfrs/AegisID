@@ -12,6 +12,7 @@ import {
 import { sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { requireToken } from "../lib/auth";
 import { requireTurnstile } from "../lib/turnstile";
 import { verifyTotp } from "../lib/totp";
@@ -427,6 +428,7 @@ recover.post(
         `${newExists} AND EXISTS (SELECT 1 FROM recovery_grants ` +
         "WHERE jti = ? AND tenant_id = ? AND user_id = ? AND assisted_recovery_id IS NOT NULL)";
       const assistedKey = [...newKey, claims.jti, tenantId, claims.sub] as const;
+      const { ip, userAgent } = requestDetails(c);
       let batch: D1Result[];
       try {
         batch = await c.env.DB.batch([
@@ -454,9 +456,12 @@ recover.post(
           c.env.DB
             .prepare(
               "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
-                `created_at, passkey_name) SELECT ?, ?, ?, ?, ?, 'passkey_recovered', ?, ? WHERE ${newExists}`,
+                "created_at, passkey_name, ip_address, user_agent) " +
+                `SELECT ?, ?, ?, ?, ?, 'passkey_recovered', ?, ?, ?, ? WHERE ${newExists}`,
             )
-            .bind(crypto.randomUUID(), tenantId, claims.sub, userName, claims.sub, now, nickname, ...newKey),
+            .bind(
+              crypto.randomUUID(), tenantId, claims.sub, userName, claims.sub, now, nickname, ip, userAgent, ...newKey,
+            ),
           // Assisted recovery only. These read the grant, so they run before it is deleted.
           c.env.DB
             .prepare(

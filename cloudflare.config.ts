@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 /**
  * Secrets are declared as bindings so `Env` is typed; values come from `.dev.vars` locally and from
@@ -19,6 +19,7 @@ export default defineConfig((ctx) => {
 				compatibilityDate: "2026-10-12",
 				entrypoint: "src/worker/index.ts",
 				workersDev: false,
+				// No cron trigger on purpose: previews share the production database, so a second trigger would only repeat the work.
 				observability: {
 					enabled: true,
 					logs: {
@@ -74,6 +75,8 @@ export default defineConfig((ctx) => {
 			compatibilityDate: "2026-10-12",
 			entrypoint: "src/worker/index.ts",
 			workersDev: false,
+			// Daily cleanup of IP addresses and user agents older than 90 days (ADR 0013).
+			triggers: [triggers.scheduled({ schedule: "17 3 * * *" })],
 			observability: {
 				enabled: true,
 				logs: {

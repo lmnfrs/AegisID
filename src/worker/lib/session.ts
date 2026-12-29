@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { randomToken, sha256 } from "./crypto";
+import { requestDetails } from "./request-details";
 import { findTenantId, validSlug } from "./webauthn-db";
 
 // Server-side browser sessions. The raw token lives only in the cookie; the
@@ -50,17 +51,18 @@ export async function createSession(
   const countryValue = c.req.raw.cf?.country;
   const country = typeof countryValue === "string" && /^[A-Z]{2}$/.test(countryValue)
     ? countryValue : null;
+  const { ip, userAgent } = requestDetails(c);
   // The sign-in event and the session both require an active user, so a sign-in that races with a
   // suspension records nothing and creates no session.
   const [, , inserted] = await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
     c.env.DB.prepare(
       "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
-        "created_at, country, passkey_name, authenticator_attachment) " +
-        "SELECT ?, u.tenant_id, u.id, u.username, u.id, 'sign_in', ?, ?, c.nickname, ? " +
+        "created_at, country, passkey_name, authenticator_attachment, ip_address, user_agent) " +
+        "SELECT ?, u.tenant_id, u.id, u.username, u.id, 'sign_in', ?, ?, c.nickname, ?, ?, ? " +
         "FROM users u LEFT JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id AND c.id = ? " +
         "WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'active'",
-    ).bind(signInId, now, country, attachment, credentialId, tenantId, userId),
+    ).bind(signInId, now, country, attachment, ip, userAgent, credentialId, tenantId, userId),
     c.env.DB
       .prepare(
         "INSERT INTO sessions (id_hash, tenant_id, user_id, created_at, expires_at, " +

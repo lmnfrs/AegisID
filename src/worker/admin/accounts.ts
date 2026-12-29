@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { authRateLimit } from "../lib/ratelimit";
+import { requestDetails } from "../lib/request-details";
 import { requireStepUp } from "../lib/stepup";
 import { errorMessage, readBody } from "../lib/webauthn-db";
 import { UNFINISHED } from "./recoveries";
@@ -35,6 +36,7 @@ function parseUserIds(value: unknown): string[] | null {
 
 accounts.post("/users/status", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
   const body = await readBody(c.req.raw);
   const ids = parseUserIds(body.userIds);
   if (!ids) return c.json({ ok: false, error: "Provide 1-50 distinct user IDs" }, 400, NO_STORE);
@@ -58,11 +60,11 @@ accounts.post("/users/status", authRateLimit, requireStepUp, async (c) => {
   const statements = [
     db
       .prepare(
-        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-          `SELECT ${EVENT_ID}, u.tenant_id, ?, ?, u.id, ?, ? FROM users u ` +
+        "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+          `SELECT ${EVENT_ID}, u.tenant_id, ?, ?, u.id, ?, ?, ?, ? FROM users u ` +
           `WHERE u.tenant_id = ? AND u.id IN (SELECT value FROM json_each(?)) AND u.status != ? AND ${OK_TO_RUN}`,
       )
-      .bind(adminId, adminName, kind, now, tenantId, idsJson, status, ...gate),
+      .bind(adminId, adminName, kind, now, ip, userAgent, tenantId, idsJson, status, ...gate),
     ...(status === "suspended"
       ? [
         db
@@ -119,6 +121,7 @@ accounts.post("/users/status", authRateLimit, requireStepUp, async (c) => {
 accounts.post("/users/:id/role", authRateLimit, requireStepUp, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
   const userId = c.req.param("id");
+  const { ip, userAgent } = requestDetails(c);
   const body = await readBody(c.req.raw);
   const role = body.role;
   if (role !== "admin" && role !== "user") {
@@ -136,11 +139,11 @@ accounts.post("/users/:id/role", authRateLimit, requireStepUp, async (c) => {
     const results = await c.env.DB.batch<{ admin: number; matched: number }>([
       c.env.DB
         .prepare(
-          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at) " +
-            `SELECT ${EVENT_ID}, u.tenant_id, ?, ?, u.id, ?, ? FROM users u ` +
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            `SELECT ${EVENT_ID}, u.tenant_id, ?, ?, u.id, ?, ?, ?, ? FROM users u ` +
             `WHERE u.tenant_id = ? AND u.id = ? AND u.role != ? AND ${ACTOR_IS_ADMIN}`,
         )
-        .bind(adminId, adminName, kind, now, tenantId, userId, role, tenantId, adminId),
+        .bind(adminId, adminName, kind, now, ip, userAgent, tenantId, userId, role, tenantId, adminId),
       c.env.DB
         .prepare(`UPDATE users SET role = ? WHERE tenant_id = ? AND id = ? AND role != ? AND ${ACTOR_IS_ADMIN}`)
         .bind(role, tenantId, userId, role, tenantId, adminId),
