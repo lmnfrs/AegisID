@@ -40,23 +40,23 @@ Accounts with `users.status = 'suspended'` or without any registered passkey (`p
 - **THEN** authentication MUST be rejected without issuing an SSO session, and a suspended user with a valid passkey assertion receives HTTP `403` with code `ACCOUNT_DISABLED`
 
 ### Requirement: First-Time Account Enrollment
-Provisioned users MUST complete external identity proofing, receive a single-use SHA-256-hashed enrollment link (`purpose = ENROLL`), register a passkey with `userVerification: "required"`, and bind an AES-256-GCM encrypted TOTP factor to activate their account. (Governs `BR-07`, `BR-12`, `BR-13`, `BR-15`, `US-U01`; Status: Planned — SPA wizard mock exists at `/t/:slug/enroll`; Worker endpoints not yet implemented)
+Provisioned users MUST complete external identity proofing, receive a single-use SHA-256-hashed enrollment link, register a passkey with `userVerification: "required"`, and bind an AES-256-GCM encrypted TOTP factor to activate their account. (Governs `BR-07`, `BR-12`, `BR-13`, `BR-15`, `US-U01`; Status: Implemented — proofing happens outside the system, which cannot verify it)
 
 #### Scenario: AC-U01.2 — Secure enrollment magic link issuance
 - **WHEN** organizational identity proofing is completed and a tenant admin approves enrollment for a pending user
-- **THEN** the system MUST generate a ≥128-bit random token stored only as SHA-256 hash, bound to `user_id`, `tenant_id`, and enrollment purpose with expiration, and send it to the user's verified email
+- **THEN** the system MUST generate a ≥128-bit random token stored only as SHA-256 hash, bound to `user_id` and `tenant_id` in `enrollment_invitations`, valid for 24 hours, and email it to the user's address, which stays unverified until enrollment completes
 
 #### Scenario: AC-U01.3 — Enrollment link verification and scoped session
 - **WHEN** the user opens a valid, unused, unexpired enrollment link
-- **THEN** the system MUST grant a short-lived enrollment session scoped strictly to credential binding, and reject expired or replayed links with instructions to contact an admin
+- **THEN** the system MUST grant an enrollment transaction of at most 15 minutes, scoped strictly to credential binding, that replaces any earlier one, and reject expired or completed links. The page tells the user to contact an admin
 
 #### Scenario: AC-U01.4 — Initial passkey registration with User Verification
-- **WHEN** the user submits a WebAuthn attestation inside a valid enrollment session
-- **THEN** the server MUST require `userVerification: "required"` and store the credential bound to `(tenant_id, user_id)`
+- **WHEN** the user submits a WebAuthn attestation inside a valid enrollment transaction
+- **THEN** the server MUST require `userVerification: "required"` and hold the credential as pending for `(tenant_id, user_id)`, so it cannot sign in before enrollment completes
 
 #### Scenario: AC-U01.5 — Initial TOTP binding and activation completion
 - **WHEN** the user scans the TOTP QR code (`otpauth://`) and confirms the first valid 6-digit code
-- **THEN** the server MUST store `totp_secret_enc` (AES-256-GCM), consume the enrollment link, activate the account, log an audit event, and send an activation email
+- **THEN** the server MUST, in one batch, store the passkey and `totp_secret_enc` (AES-256-GCM), mark the invited email verified, log `user_enrolled`, and consume the link, and then send a notice email
 
 ### Requirement: Suspension Applies to Every Access Path
 A suspended user MUST be refused by session-guarded routes, `/oidc/authorize`, `/oidc/token`, `/oidc/userinfo` and every recovery step, on the next request. Responses before a valid passkey assertion MUST NOT reveal that an account is suspended. (Governs `BR-07`, `BR-14`, `US-U02`; Status: Implemented)
