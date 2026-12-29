@@ -92,7 +92,7 @@ export default function DashContact() {
       <div className="stack">
         {contact.email && (
           <ContactRow label="Support email">
-            <a href={`mailto:${encodeURIComponent(contact.email).replace('%40', '@')}`}>{contact.email}</a>
+            <a href={`mailto:${encodeURIComponent(contact.email).replace(/%40/g, '@')}`}>{contact.email}</a>
           </ContactRow>
         )}
         {contact.phone && (
