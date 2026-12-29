@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*` guarded by `requireSession` and `requireAdmin`: admin access verification, paginated user directory with secret redaction, OIDC app management, and planned user/enrollment/assisted-recovery workflows.
+Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*` guarded by `requireSession` and `requireAdmin`: admin access verification, paginated user directory with secret redaction, OIDC app management, enrollment approval, assisted recovery, and planned suspension and role workflows.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ Tenant admins MUST be able to provision new users, edit profile metadata, suspen
 - **THEN** the updated role persists in `users.role`, applies on the next request, and writes an audit event
 
 ### Requirement: Admin Enrollment Approval and Assisted Recovery Initiation
-Tenant admins MUST be able to approve first-time enrollment for same-tenant pending users (issuing a single-use SHA-256-hashed enrollment link) and initiate assisted recovery for same-tenant users after re-proofing (issuing a scoped recovery grant without changing active account status), logging both actions. (Governs `BR-02`, `BR-07`, `BR-09`, `BR-10`, `BR-11`, `BR-12`, `US-A02`, `US-A03`; Status: Planned — backend endpoints not yet implemented)
+Tenant admins MUST be able to approve first-time enrollment for same-tenant pending users (issuing a single-use SHA-256-hashed enrollment link) and initiate assisted recovery for same-tenant users after re-proofing (issuing a scoped recovery grant without changing active account status), logging both actions. (Governs `BR-02`, `BR-07`, `BR-09`, `BR-10`, `BR-11`, `BR-12`, `US-A02`, `US-A03`; Status: Implemented)
 
 #### Scenario: AC-A02.1 — Validate tenant scope and pending status before enrollment approval
 - **WHEN** a tenant admin invokes enrollment approval for a user
@@ -37,11 +37,11 @@ Tenant admins MUST be able to approve first-time enrollment for same-tenant pend
 
 #### Scenario: AC-A03.1 — Tenant scope check for assisted recovery
 - **WHEN** a tenant admin initiates assisted recovery after organizational re-proofing
-- **THEN** the server MUST verify `user.tenant_id == admin.tenant_id` before issuing a recovery grant
+- **THEN** the server MUST verify `user.tenant_id == admin.tenant_id` before issuing a recovery link
 
 #### Scenario: AC-A03.2 — Scoped assisted recovery issuance and audit logging
 - **WHEN** assisted recovery is initiated for a valid same-tenant user
-- **THEN** the server MUST issue a scoped single-use recovery grant (credential replacement only, no SSO), preserve active account status, and record an audit event
+- **THEN** the server MUST issue a scoped single-use recovery link (credential replacement only, no SSO), preserve active account status, and record an audit event
 
 ### Requirement: Tenant OIDC Application Registration and Listing
 `GET /admin/services` MUST list paginated tenant OIDC clients with their enabled `scopes` as names. `POST /admin/services` MUST enforce an 8 KiB limit, validate `name`, `clientId`, strict `redirectUri`, and optional `scopes` (including `openid`), reject duplicates (`409`), initialize `clientUuid` and `oidc_client_scopes`, and log `oidc_client_registered`. (Governs `BR-02`, `BR-04`, `BR-06`, `BR-16`, `BR-19`, `US-A04`; Status: Partial)
@@ -57,3 +57,37 @@ Tenant admins MUST be able to approve first-time enrollment for same-tenant pend
 #### Scenario: Default and restricted scopes
 - **WHEN** a tenant admin creates one app without `scopes` and another with `"scopes": ["email", "openid"]`
 - **THEN** the responses and later listings show `["openid", "profile", "email"]` for the first and `["openid", "email"]` for the second
+
+### Requirement: Assisted Recovery Issuance Controls
+`POST /admin/users/:id/recovery` MUST require step-up and MUST only issue for another active user in the tenant with a verified email and a passkey. It MUST email the link without returning it, and MUST cancel the user's earlier unfinished recovery. (Governs `BR-02`, `BR-10`, `BR-12`, `BR-17`, `US-A03`; Status: Implemented)
+
+#### Scenario: Ineligible user
+- **WHEN** the user is the admin, is suspended, has no verified email, or has no passkey
+- **THEN** the Worker returns HTTP `409` and issues nothing
+
+#### Scenario: Unknown or foreign user
+- **WHEN** the user ID does not exist in the admin's tenant
+- **THEN** the Worker returns HTTP `404`
+
+#### Scenario: Step-up closed
+- **WHEN** the admin's step-up window is closed
+- **THEN** the Worker returns HTTP `403` and issues nothing
+
+#### Scenario: Email cannot be sent
+- **WHEN** sending the link fails
+- **THEN** the Worker cancels the recovery and returns HTTP `502`
+
+### Requirement: Assisted Recovery Tracking and Cancellation
+`GET /admin/recoveries` MUST list the tenant's assisted recoveries with a status of `pending`, `opened`, `completed`, `cancelled` or `expired`, without tokens or hashes. `POST /admin/recoveries/:id/cancel` MUST stop an unfinished recovery, including one already opened. (Governs `BR-02`, `BR-04`, `BR-16`, `US-A03`; Status: Implemented)
+
+#### Scenario: List recoveries
+- **WHEN** a tenant admin calls `GET /admin/recoveries` with optional `page`, `pageSize`, `status` or `q`
+- **THEN** the Worker returns only that tenant's recoveries, newest first, with `Cache-Control: no-store`, and HTTP `400` for invalid parameters
+
+#### Scenario: Cancel an unfinished recovery
+- **WHEN** a tenant admin cancels a pending or opened recovery
+- **THEN** its link and grant stop working and `recovery_cancelled` is recorded
+
+#### Scenario: Cancel a finished recovery
+- **WHEN** the recovery is completed, cancelled or expired
+- **THEN** the Worker returns HTTP `409` and changes nothing

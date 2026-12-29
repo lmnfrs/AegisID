@@ -12,10 +12,10 @@
 ## 2. SPA
 
 - [x] 2.1 Move shared types and helpers to `src/web/lib/adminTypes.ts` and delete `src/web/context/mock/` and `RecoveryDecisionDialog.tsx`; verify `git grep context/mock src` finds nothing
-- [ ] 2.2 Add the issue dialog and drawer action; verify it requires the identity confirmation and handles step-up and server errors
-- [ ] 2.3 Rebuild the admin recovery screen on the API and rename the menu item; verify loading, empty, error, filter and cancel states
-- [ ] 2.4 Handle `#assist=` links on the recovery page and correct the TOTP help text; verify the token leaves the URL and the success text mentions TOTP setup
-- [ ] 2.5 Add labels for the two audit kinds; verify they show in the audit log and its filter
+- [x] 2.2 Add the issue dialog and drawer action; verify it requires the identity confirmation and handles step-up and server errors
+- [x] 2.3 Rebuild the admin recovery screen on the API and rename the menu item; verify loading, empty, error, filter and cancel states
+- [x] 2.4 Handle `#assist=` links on the recovery page and correct the TOTP help text; verify the token leaves the URL and the success text mentions TOTP setup
+- [x] 2.5 Add labels for the two audit kinds; verify they show in the audit log and its filter
 
 ## 3. Documentation
 
@@ -25,7 +25,7 @@
 ## 4. Integration checks
 
 - [x] 4.1 Run the full flow in a throwaway environment and record the result for each spec scenario
-- [ ] 4.2 Check the admin and recovery screens in a browser
+- [x] 4.2 Check the admin and recovery screens in a browser
 - [x] 4.3 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`; verify all pass
 
 ## Workflow follow-up
@@ -38,4 +38,4 @@
 
 A throwaway script ran the built Worker in Miniflare with an in-memory D1 database, all migrations, captured email, a stubbed Turnstile answer and a software passkey: 83 checks passed, 0 failed. It covers every scenario in the spec deltas except the UI confirmation in AC-U06.1. Sessions were inserted directly.
 
-Tasks 2.2 to 2.5 are implemented and pass the type check and lint. They stay open, with 4.2, until the maintainer's browser check.
+The maintainer confirmed the browser check of tasks 2.2 to 2.5 on 2026-12-29.
