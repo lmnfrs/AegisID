@@ -6,6 +6,7 @@ type ApiUser = {
   username: string;
   fullName: string | null;
   email: string | null;
+  emailVerified: boolean;
   role: 'admin' | 'user';
   passkeyCount: number;
   totpEnabled: boolean;
@@ -39,6 +40,7 @@ export function loadAdminUsers(slug: string, tenantId: string, userId: string, q
       id: user.id,
       name: user.fullName?.trim() || user.username,
       email: user.email ?? '',
+      emailVerified: user.emailVerified === true,
       role: user.role === 'admin' ? 'ADMIN' : 'USER',
       passkeyCount: user.passkeyCount,
       totpEnabled: user.totpEnabled,

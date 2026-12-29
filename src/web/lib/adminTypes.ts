@@ -6,6 +6,7 @@ export interface ManagedUser {
   id: string;
   name: string;
   email: string;
+  emailVerified: boolean;
   role: ManagedUserRole;
   passkeyCount: number;
   totpEnabled: boolean;

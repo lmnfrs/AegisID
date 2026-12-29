@@ -27,6 +27,11 @@ function parseUsername(value: unknown): string | null {
   return username.length >= 1 && username.length <= 64 ? username : null;
 }
 
+login.use("*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  await next();
+});
+
 login.post("/options", authRateLimit, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);

@@ -31,9 +31,11 @@ export default function UserActionDrawer({
     ? "A disabled user cannot be recovered."
     : !user.email
       ? "This user has no email address."
-      : isSelf
-        ? "You cannot start an assisted recovery for your own account."
-        : undefined;
+      : !user.emailVerified
+        ? "This user's email address is not verified."
+        : isSelf
+          ? "You cannot start an assisted recovery for your own account."
+          : undefined;
 
   return (
     <div

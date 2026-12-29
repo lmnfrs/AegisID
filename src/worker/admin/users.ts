@@ -15,6 +15,7 @@ type UserPageRow = {
   username: string;
   full_name: string | null;
   email: string | null;
+  email_verified_at: number | null;
   role: string;
   status: "active" | "suspended";
   created_at: number;
@@ -88,7 +89,7 @@ users.get("/users", async (c) => {
           OFFSET (SELECT (page - 1) * ? FROM pagination)
         )
         SELECT p.total, p.active_admin_count, p.page,
-               u.id, u.username, u.full_name, u.email, u.role, u.status, u.created_at, u.totp_enrolled_at,
+               u.id, u.username, u.full_name, u.email, u.email_verified_at, u.role, u.status, u.created_at, u.totp_enrolled_at,
                (SELECT COUNT(*) FROM credentials c
                 WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AS passkey_count,
                (SELECT MAX(s.created_at) FROM sessions s
@@ -111,6 +112,7 @@ users.get("/users", async (c) => {
           username: user.username,
           fullName: user.full_name,
           email: user.email,
+          emailVerified: user.email_verified_at !== null,
           role: user.role === "admin" ? "admin" : "user",
           status: user.status,
           createdAt: user.created_at,

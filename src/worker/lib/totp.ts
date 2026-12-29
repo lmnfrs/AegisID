@@ -66,10 +66,6 @@ export function totpStep(nowMs: number): number {
   return Math.floor(nowMs / 1000 / TOTP_STEP_SECONDS);
 }
 
-export async function totpCode(secret: Uint8Array<ArrayBuffer>, step: number): Promise<string> {
-  return hotp(secret, step);
-}
-
 // Returns the matched step, or null. `lastStep` is the newest step already
 // accepted for this user: a step at or below it is rejected, so a code cannot
 // be replayed inside its validity window. All window steps are always

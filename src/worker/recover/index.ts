@@ -43,8 +43,17 @@ import {
 
 export const recover = new Hono<{ Bindings: Env }>();
 
+const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 const MAX_RECOVERY_ATTEMPTS = 5;
 const GENERIC_FAILURE = "Invalid or expired";
+
+// Set before the other middleware, so rate limit, Turnstile and token refusals carry it too.
+for (const path of ["/recover/*", "/email/verify"]) {
+  recover.use(path, async (c, next) => {
+    for (const [name, value] of Object.entries(NO_STORE)) c.header(name, value);
+    await next();
+  });
+}
 
 function validSlug(slug: string): boolean {
   return /^[a-z0-9-]{1,63}$/.test(slug);
@@ -250,7 +259,6 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
   }
 });
 
-const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 const NICKNAME_MAX = 64;
 
 // Public: exchanges an admin-issued link (ADR 0011) for the same recovery token as POST /recover,
@@ -567,7 +575,7 @@ recover.post("/email/verify", authRateLimit, requireTurnstile("email_verify"), a
 
     try {
       const updated = await c.env.DB
-        .prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE tenant_id = ? AND id = ?")
+        .prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE tenant_id = ? AND id = ? AND status = 'active'")
         .bind(row.email, Date.now(), tenantId, row.user_id)
         .run();
       if (updated.meta.changes !== 1) return fail();
