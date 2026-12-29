@@ -1,0 +1,3 @@
+# The documentation is on its own domain, away from sign-in.
+/docs https://docs.lmnfrs.org/ 302
+/docs/* https://docs.lmnfrs.org/:splat 302
