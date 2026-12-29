@@ -20,7 +20,7 @@
 
 - [x] 4.1 Run the flow test in a throwaway environment, and the existing recovery and scope flows as regression
 - [x] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
-- [ ] 4.3 Maintainer browser check
+- [x] 4.3 Maintainer browser check (confirmed by the maintainer on 2026-12-29)
 
 ## Verification record (2026-12-29)
 

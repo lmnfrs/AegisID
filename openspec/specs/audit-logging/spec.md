@@ -30,3 +30,17 @@ Issuing and cancelling an assisted recovery MUST record `recovery_issued` and `r
 #### Scenario: Admin reviews assisted recovery events
 - **WHEN** a tenant admin filters `GET /t/:slug/api/v1/admin/audit` by `kind=recovery_issued` or `kind=recovery_cancelled`
 - **THEN** the Worker returns the matching events with `actorUserId`, `actorName` and `subjectUserId`
+
+### Requirement: Account Change Audit Events
+Status and role changes MUST record `user_suspended`, `user_reactivated`, `admin_granted` or `admin_revoked` in `activity_events` with the acting admin and the affected user, in the same batch as the change. (Governs `BR-16`, `US-A01`, `US-A05`; Status: Implemented)
+
+#### Scenario: Admin reviews account changes
+- **WHEN** a tenant admin filters `GET /t/:slug/api/v1/admin/audit` by one of these kinds
+- **THEN** the Worker returns the matching events with `actorUserId`, `actorName` and `subjectUserId`
+
+### Requirement: Application Change Audit Events
+Editing an app MUST record `oidc_client_updated` when its name, redirect URI or scopes change, and `oidc_client_disabled` or `oidc_client_enabled` when its status changes, in the same batch as the change. A request that changes nothing MUST NOT record an event. (Governs `BR-16`, `US-A04`, `US-A05`; Status: Implemented)
+
+#### Scenario: Admin reviews app changes
+- **WHEN** a tenant admin filters `GET /t/:slug/api/v1/admin/audit` by one of these kinds
+- **THEN** the Worker returns the matching events with `actorUserId`, `actorName`, `serviceId` and `serviceName`

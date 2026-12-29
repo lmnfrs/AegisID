@@ -14,7 +14,7 @@ Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*`
 - **THEN** the Worker returns paginated user rows scoped to `session.tenantId` with `Cache-Control: no-store`, including only `status`, `totpEnabled`, `passkeyCount`, and `lastLoginAt`, and omitting `totp_secret_enc` and raw `public_key` bytes
 
 ### Requirement: Tenant-Scoped User Provisioning, Disabling, and Role Assignment
-Tenant admins MUST be able to provision new users, edit profile metadata, suspend/disable accounts (`users.status = 'suspended'`) while retaining `activity_events`, and change `users.role` (`admin` | `user`) strictly within their tenant, writing audit events for each mutation. (Governs `BR-03`, `BR-04`, `BR-07`, `BR-16`, `US-A01`; Status: Planned — schema columns exist; backend mutation endpoints not yet implemented)
+Tenant admins MUST be able to provision new users, edit profile metadata, suspend/disable accounts (`users.status = 'suspended'`) while retaining `activity_events`, and change `users.role` (`admin` | `user`) strictly within their tenant, writing audit events for each mutation. (Governs `BR-03`, `BR-04`, `BR-07`, `BR-16`, `US-A01`; Status: Partial — editing profile metadata is Planned)
 
 #### Scenario: AC-A01.2 — Account creation and suspension within tenant
 - **WHEN** a tenant admin creates a user or suspends an existing user within their tenant
@@ -44,7 +44,7 @@ Tenant admins MUST be able to approve first-time enrollment for same-tenant pend
 - **THEN** the server MUST issue a scoped single-use recovery link (credential replacement only, no SSO), preserve active account status, and record an audit event
 
 ### Requirement: Tenant OIDC Application Registration and Listing
-`GET /admin/services` MUST list paginated tenant OIDC clients with their enabled `scopes` as names. `POST /admin/services` MUST enforce an 8 KiB limit, validate `name`, `clientId`, strict `redirectUri`, and optional `scopes` (including `openid`), reject duplicates (`409`), initialize `clientUuid` and `oidc_client_scopes`, and log `oidc_client_registered`. (Governs `BR-02`, `BR-04`, `BR-06`, `BR-16`, `BR-19`, `US-A04`; Status: Partial)
+`GET /admin/services` MUST list paginated tenant OIDC clients with their `status` and enabled `scopes` as names. `POST /admin/services` MUST enforce an 8 KiB limit, validate `name`, `clientId`, strict `redirectUri`, and optional `scopes` (including `openid`), reject duplicates (`409`), initialize `clientUuid` and `oidc_client_scopes`, and log `oidc_client_registered`. (Governs `BR-02`, `BR-04`, `BR-06`, `BR-16`, `BR-19`, `US-A04`; Status: Implemented)
 
 #### Scenario: AC-A04.1 — Tenant-scoped OIDC client listing and creation
 - **WHEN** a tenant admin calls `GET` or `POST /t/:slug/api/v1/admin/services`
@@ -57,6 +57,10 @@ Tenant admins MUST be able to approve first-time enrollment for same-tenant pend
 #### Scenario: Default and restricted scopes
 - **WHEN** a tenant admin creates one app without `scopes` and another with `"scopes": ["email", "openid"]`
 - **THEN** the responses and later listings show `["openid", "profile", "email"]` for the first and `["openid", "email"]` for the second
+
+#### Scenario: Status in the list
+- **WHEN** a tenant admin lists apps with `status=active` or `status=disabled`
+- **THEN** only apps with that status are returned, and any other value returns HTTP `400`
 
 ### Requirement: Assisted Recovery Issuance Controls
 `POST /admin/users/:id/recovery` MUST require step-up and MUST only issue for another active user in the tenant with a verified email and a passkey. It MUST email the link without returning it, and MUST cancel the user's earlier unfinished recovery. (Governs `BR-02`, `BR-10`, `BR-12`, `BR-17`, `US-A03`; Status: Implemented)
@@ -90,4 +94,57 @@ Tenant admins MUST be able to approve first-time enrollment for same-tenant pend
 
 #### Scenario: Cancel a finished recovery
 - **WHEN** the recovery is completed, cancelled or expired
+- **THEN** the Worker returns HTTP `409` and changes nothing
+
+### Requirement: Account Change Safeguards
+`POST /admin/users/status` and `POST /admin/users/:id/role` MUST require step-up, MUST refuse the acting admin as a target, and MUST only take effect while the acting admin is still an active admin. A tenant MUST NOT lose its last active admin. (Governs `BR-03`, `BR-07`, `BR-17`, `US-A01`; Status: Implemented)
+
+#### Scenario: Own account
+- **WHEN** an admin includes their own user ID in a status or role change
+- **THEN** the Worker returns HTTP `409` and changes nothing
+
+#### Scenario: Two admins act on each other
+- **WHEN** the only two active admins suspend or demote each other at the same time
+- **THEN** exactly one change succeeds and one active admin remains
+
+#### Scenario: Step-up closed
+- **WHEN** the step-up window is closed
+- **THEN** the Worker returns HTTP `403` and changes nothing
+
+### Requirement: Bulk Status Change
+`POST /admin/users/status` MUST accept 1 to 50 distinct user IDs and a status of `active` or `suspended`, and MUST apply to all of them or none. Suspending MUST delete the users' sessions, authorization codes, recovery links, grants and invitations in the same batch. (Governs `BR-07`, `US-A01`; Status: Implemented)
+
+#### Scenario: Suspend several users
+- **WHEN** an admin suspends several users of the tenant
+- **THEN** all are suspended, their sessions end, their passkeys and TOTP are kept, and each user whose status changed gets one audit event
+
+#### Scenario: Unknown or foreign user in the list
+- **WHEN** any ID does not belong to the admin's tenant
+- **THEN** the Worker returns HTTP `404` and changes nothing
+
+#### Scenario: Already in that state
+- **WHEN** a listed user already has the requested status
+- **THEN** the request succeeds and that user gets no audit event
+
+### Requirement: Tenant OIDC Application Editing
+`PATCH /admin/services/:clientUuid` MUST require step-up and MUST change only the given `name`, `redirectUri`, `scopes` and `status`, with the same validation as registration, in one atomic batch. The client ID and `clientUuid` MUST NOT change. (Governs `BR-02`, `BR-06`, `BR-17`, `BR-19`, `US-A04`; Status: Implemented)
+
+#### Scenario: Change some fields
+- **WHEN** an admin sends a valid subset of the fields
+- **THEN** only those fields change and the response contains the updated app
+
+#### Scenario: Invalid or empty change
+- **WHEN** the body is empty, has an unknown field, or fails validation
+- **THEN** the Worker returns HTTP `400` and changes nothing
+
+#### Scenario: Unknown or foreign app
+- **WHEN** the UUID does not belong to an app in the admin's tenant
+- **THEN** the Worker returns HTTP `404`
+
+#### Scenario: Step-up closed
+- **WHEN** the step-up window is closed
+- **THEN** the Worker returns HTTP `403` and changes nothing
+
+#### Scenario: Concurrent edits
+- **WHEN** the app changes between the server reading it and writing the edit
 - **THEN** the Worker returns HTTP `409` and changes nothing
