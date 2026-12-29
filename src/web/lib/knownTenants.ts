@@ -18,7 +18,7 @@ function getStorage(): Storage | null {
   }
 }
 
-function isValidSlug(slug: unknown): slug is string {
+export function isValidSlug(slug: unknown): slug is string {
   return typeof slug === 'string' && SLUG_PATTERN.test(slug);
 }
 

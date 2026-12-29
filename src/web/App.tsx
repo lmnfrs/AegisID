@@ -9,6 +9,7 @@ import Enrollment from './pages/Enrollment';
 import Recovery from './pages/Recovery';
 import VerifyEmail from './pages/VerifyEmail';
 import Login from './pages/Login';
+import NeutralLogin from './pages/NeutralLogin';
 import { ThemeProvider } from './context/ThemeContext';
 import { useSessionMe } from './context/sessionMe';
 import UserPortalShell from './components/portal/UserPortalShell';
@@ -46,6 +47,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/login" element={<NeutralLogin />} />
           <Route path="/t/:slug/login" element={<Login />} />
           <Route path="/t/:slug/enroll" element={<Enrollment />} />
           <Route path="/t/:slug/recovery" element={<Recovery />} />

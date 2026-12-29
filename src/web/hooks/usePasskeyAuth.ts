@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
+import { isValidSlug } from '../lib/knownTenants';
 
 export type BiometricStatus = 'idle' | 'waiting' | 'verifying_server' | 'success' | 'error';
 
@@ -24,6 +25,15 @@ export interface LoginPasskeyOptions {
   tenantSlug?: string;
 }
 
+export interface PasskeyAuthOptions {
+  // Tenant-neutral sign-in (ADR 0014): the server finds the tenant from the passkey, so no slug is sent.
+  // Explicit on purpose: a missing slug alone never switches to this mode.
+  neutral?: boolean;
+}
+
+export const NEUTRAL_SIGN_IN_FAILED = "Sign-in failed. Try another passkey, or use your organization's sign-in link.";
+
+const NEUTRAL_LOGIN_BASE = '/api/v1/login';
 const TENANT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 function sanitizeTenantSlug(raw?: string | null): string | null {
@@ -44,7 +54,8 @@ function resolveTenantSlug(explicitSlug?: string): string | null {
   return null;
 }
 
-export function usePasskeyAuth(defaultTenantSlug?: string) {
+export function usePasskeyAuth(defaultTenantSlug?: string, hookOptions?: PasskeyAuthOptions) {
+  const neutral = hookOptions?.neutral === true;
   const [status, setStatus] = useState<BiometricStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<AuthErrorKind>(null);
@@ -66,13 +77,28 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
     setErrorKind(null);
   };
 
-  // A tenant slug is required for sign-in.
+  // Shared 429 handling for both sign-in routes. Retry-After is in seconds, 30 when missing.
+  const applyRateLimit = (res: Response) => {
+    const retryHeader = Number(res.headers.get('Retry-After') ?? '30');
+    const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
+    setRetryAfterSeconds(waitSec);
+    setStatus('error');
+    setErrorKind('rate_limited');
+    setErrorMessage(`Too many sign-in attempts. Please wait ${waitSec} seconds before retrying.`);
+  };
+
+  // A tenant slug is required for tenant sign-in. Neutral sign-in never sends one.
   const loginWithPasskey = async (
     usernameOrEmail?: string,
     opts?: LoginPasskeyOptions,
   ): Promise<LoginResult | null> => {
     const trimmedUsername = usernameOrEmail?.trim();
-    const slug = resolveTenantSlug(opts?.tenantSlug ?? defaultTenantSlug);
+    const slug = neutral ? null : resolveTenantSlug(opts?.tenantSlug ?? defaultTenantSlug);
+    const loginBase = neutral
+      ? NEUTRAL_LOGIN_BASE
+      : slug
+        ? `/t/${encodeURIComponent(slug)}/api/v1/login`
+        : null;
 
     if (retryAfterSeconds > 0) {
       return null;
@@ -86,33 +112,25 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
       let optionsJSON: PublicKeyCredentialRequestOptionsJSON;
       let challengeId: string | undefined;
 
-      if (!slug) {
+      if (!loginBase) {
         setStatus('error');
         setErrorKind('generic');
         setErrorMessage('Open the sign-in link for your organization (/t/<slug>/login).');
         return null;
       }
-      const base = `/t/${encodeURIComponent(slug)}/api/v1/login`;
-      const optionsRes = await fetch(`${base}/options`, {
+      const optionsRes = await fetch(`${loginBase}/options`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({
-          username: trimmedUsername || undefined,
-        }),
+        body: JSON.stringify(neutral ? {} : { username: trimmedUsername || undefined }),
       });
 
       if (optionsRes.status === 429) {
-        const retryHeader = Number(optionsRes.headers.get('Retry-After') ?? '30');
-        const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
-        setRetryAfterSeconds(waitSec);
-        setStatus('error');
-        setErrorKind('rate_limited');
-        setErrorMessage(`Too many sign-in attempts. Please wait ${waitSec} seconds before retrying.`);
+        applyRateLimit(optionsRes);
         return null;
       }
 
-      if (optionsRes.status === 403) {
+      if (optionsRes.status === 403 && !neutral) {
         const body = (await optionsRes.json().catch(() => null)) as { code?: string; error?: string } | null;
         setStatus('error');
         if (body?.code === 'PENDING_ENROLLMENT') {
@@ -153,7 +171,7 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
 
       setStatus('verifying_server');
 
-      const verifyRes = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/login/verify`, {
+      const verifyRes = await fetch(`${loginBase}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -163,13 +181,20 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
         }),
       });
 
+      if (neutral && verifyRes.status === 429) {
+        applyRateLimit(verifyRes);
+        return null;
+      }
+
       if (verifyRes.status === 403) {
-        const denied = (await verifyRes.clone().json().catch(() => null)) as { code?: string } | null;
+        const denied = (await verifyRes.clone().json().catch(() => null)) as { code?: string; error?: string } | null;
         if (denied?.code === 'ACCOUNT_DISABLED') {
           setStatus('error');
           setErrorKind('disabled');
           setErrorMessage(
-            'This account has been disabled by your Tenant Administrator. Please contact IT support.',
+            neutral && denied.error
+              ? denied.error
+              : 'This account has been disabled by your Tenant Administrator. Please contact IT support.',
           );
           return null;
         }
@@ -180,12 +205,17 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
         throw new Error(body?.error ?? 'Passkey verification failed. Please try again.');
       }
 
-      const verified = (await verifyRes.json()) as { ok: boolean; username?: string };
+      const verified = (await verifyRes.json()) as { ok: boolean; username?: string; slug?: string };
+      // Neutral sign-in takes the tenant from the server's answer, which must match the usual slug rule.
+      const tenantSlug = neutral ? verified.slug : slug;
+      if (!isValidSlug(tenantSlug)) {
+        throw new Error('Sign-in response did not include a valid tenant.');
+      }
       setStatus('success');
       return {
         ok: true,
         username: verified.username || trimmedUsername || 'user',
-        tenantSlug: slug,
+        tenantSlug,
       };
     } catch (err: unknown) {
       setStatus('error');
@@ -203,12 +233,12 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
           return null;
         }
         setErrorKind('generic');
-        setErrorMessage('WebAuthn error: ' + err.message);
+        setErrorMessage(neutral ? NEUTRAL_SIGN_IN_FAILED : 'WebAuthn error: ' + err.message);
         return null;
       }
 
       setErrorKind('generic');
-      setErrorMessage('Unable to verify your Passkey. Please try again.');
+      setErrorMessage(neutral ? NEUTRAL_SIGN_IN_FAILED : 'Unable to verify your Passkey. Please try again.');
       return null;
     }
   };
