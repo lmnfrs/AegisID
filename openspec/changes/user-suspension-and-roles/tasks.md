@@ -1,0 +1,23 @@
+# Tasks
+
+## 1. Worker
+
+- [ ] 1.1 Require an active user in `getSession`, `createSession`, sign-in, code exchange, UserInfo and all recovery steps; verify each path refuses a suspended user and still works for an active one
+- [ ] 1.2 Add the status and role routes in `src/worker/admin/accounts.ts`; verify every scenario in the spec deltas, including two admins acting on each other
+- [ ] 1.3 Add the four audit kinds; verify filter and search return them
+
+## 2. SPA
+
+- [ ] 2.1 Connect suspend, reactivate, bulk suspend and role changes, with step-up and server errors; verify the signed-in admin is never a target
+- [ ] 2.2 Show the disabled message at sign-in and the four audit labels; verify with the type check and review
+
+## 3. Documentation
+
+- [ ] 3.1 Update the API reference, `src/worker/README.md`, `AGENTS.md` and `docs/README.md`; verify against the code
+- [ ] 3.2 Update `BR-07`, `BR-16`, `BR-17`, `AC-U01.1`, `AC-A01.2`, `AC-A01.3` and `AC-A05.1` in the traceability matrix
+
+## 4. Integration checks
+
+- [ ] 4.1 Run the flow test in a throwaway environment, and the existing recovery and scope flows as regression
+- [ ] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
+- [ ] 4.3 Maintainer browser check
