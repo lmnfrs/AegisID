@@ -1,5 +1,9 @@
 # Docs
 
+AegisID is a self-hosted, multi-tenant OpenID Connect identity provider with passkey-only login. It is in early development, is not production-ready, and has not been security-audited. The documentation website is at [docs.lmnfrs.org](https://docs.lmnfrs.org).
+
+To add AegisID to your app, see [Connect your app](guides/connect-an-app.md).
+
 This directory holds the project's design records: Architecture Decision Records (ADRs) under `adr/`, in Michael Nygard's format. They record decisions that are hard to reverse, such as RP ID, tenancy and key formats, and the context and trade-offs behind them. Each ADR states whether it is Accepted or Proposed, and an Accepted ADR is the reference for why the code is the way it is.
 
 | Number | Title | Status | Link |

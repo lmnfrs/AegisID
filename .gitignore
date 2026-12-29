@@ -34,3 +34,7 @@ dist-ssr
 /.dev/
 
 .cloudflare/
+
+# Documentation website
+docs-site/.vitepress/cache/
+docs-site/.vitepress/dist/

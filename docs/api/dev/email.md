@@ -1,5 +1,7 @@
 # API reference: dev email route
 
+> **Development only.** These endpoints have no authentication. They are mounted only when `showDev` is true in `src/worker/index.ts`. Never enable them on a public deployment.
+
 This document describes the HTTP behavior implemented in `src/worker/dev/email.ts` (email test route, dev only) and its dev-only mount in `src/worker/index.ts`. Examples use the local development origin `http://localhost:5173`. Every response body is described from the handler code. No other behavior is documented.
 
 ## Route summary
