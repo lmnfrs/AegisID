@@ -17,18 +17,18 @@ Returns claims about the user in the `access_token`. Both `GET` and `POST` run t
 
 | Status | Content-Type | Body | Condition |
 | --- | --- | --- | --- |
-| `200` | `application/json` | JSON object with the claims below | Token valid, `scope` has the `openid` bit set, and the user row exists. |
+| `200` | `application/json` | JSON object with the claims below | Token valid, `scope` includes `openid`, and the user row exists. |
 
 Claims:
 
 | Claim | Included when | Value |
 | --- | --- | --- |
 | `sub` | Always | The user id. |
-| `preferred_username` | `scope` has the `profile` bit set | The username. |
-| `email` | `scope` has the `email` bit set and the user has an email | The email address. |
+| `preferred_username` | `scope` includes `profile` | The username. |
+| `email` | `scope` includes `email` and the user has an email | The email address. |
 | `email_verified` | Same as `email` | `true` when `email_verified_at` is set, otherwise `false`. |
 
-The values come from the `users` row at request time. The signed access token supplies `scope`, `sub`, and `client_uuid`. UserInfo checks the mask against the app's enabled slots and uses those slots to decide which claims to return.
+The values come from the `users` row at request time. The signed access token supplies `scope`, `sub`, and `client_uuid`. UserInfo checks the names in `scope` against the app's enabled scopes and uses them to decide which claims to return.
 
 **Response: errors**
 
@@ -36,8 +36,8 @@ The values come from the `users` row at request time. The signed access token su
 | --- | --- | --- | --- |
 | `400` | None | `{"error": "invalid_request"}` | Slug fails `^[a-z0-9-]{1,63}$`. |
 | `401` | `Bearer` | `{"error": "invalid_request"}` | No `Authorization` header. |
-| `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; or no user row for `sub`. |
-| `403` | `Bearer error="insufficient_scope", scope="1"` | `{"error": "insufficient_scope"}` | The token lacks a recognized scope mask with the `openid` bit set. |
+| `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; no user row for `sub`; missing `client_uuid` or no app with it; or a name in `scope` is not enabled for the app. |
+| `403` | `Bearer error="insufficient_scope", scope="openid"` | `{"error": "insufficient_scope"}` | The token `scope` does not include `openid`. Access tokens issued before this change get this response. |
 | `500` | None | `{"error": "server_error"}` | Unexpected exception, for example a database error or a bad `JWT_PRIVATE_JWK`. |
 
 Every response, including errors, has `Cache-Control: no-store` and `Pragma: no-cache`.
@@ -56,7 +56,7 @@ curl -i http://localhost:5173/t/acme/api/v1/oidc/userinfo \
   -H 'Authorization: Bearer <access token>'
 ```
 
-Example response for a token with mask `15` on an app that uses the default three-slot mapping.
+Example response for a token with `scope` `openid profile email` on an app that has all three scopes enabled.
 
 ```json
 {"sub":"<user id>","preferred_username":"alice","email":"alice@example.com","email_verified":true}

@@ -34,14 +34,14 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
-- **Allowed scopes.** Each app has an allowlist. The admin API accepts numeric scope IDs at creation. Existing apps and registrations that omit the list default to `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
+- **Allowed scopes.** Each app has an allowlist of enabled scope names. The admin API accepts a `scopes` array of names at creation, and it must include `openid`. If the array is omitted, the app gets `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
 - **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
 - **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 
 ## Flow
 
 1. Generate a `code_verifier`, its `code_challenge`, and a `state`. Keep the verifier and state in the client session.
-2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (a mask with the `openid` bit set), `state`, `code_challenge` and `code_challenge_method=S256`.
+2. Redirect the browser to `/t/<slug>/api/v1/oidc/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `scope` (space-separated names, including `openid`), `state`, `code_challenge` and `code_challenge_method=S256`.
 3. When the browser comes back to `redirect_uri`, read `code`, `state` and `iss`. Stop if `state` does not match the saved value. Stop if `iss` is not the expected issuer.
 4. From the client backend, POST to `/t/<slug>/api/v1/oidc/token` with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` and `code_verifier`.
 5. Verify the `id_token` ES256 signature using the discovery `jwks_uri`, then check `aud` (the `client_id`), `iss` and `exp`.
@@ -58,23 +58,32 @@ const codeVerifier = randomBytes(32).toString("base64url"); // 43 characters
 const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url"); // 43 characters
 ```
 
-## Scope mask
+## Scopes
 
-AegisID uses a custom `scope` format on `/authorize`, in the `/token` response, and in access-token claims. Send a 128-bit unsigned mask as lowercase hexadecimal text with no `0x` prefix or leading zeroes. Standard OAuth clients that send space-separated names must adapt to this format.
+AegisID uses standard OAuth scope names in `/authorize`, in the `/token` response, in access-token claims, and in the [admin API](../admin/README.md#oidc-apps). The names are `openid`, `profile`, and `email`. They are space-separated and case-sensitive, for example `openid profile email`. The provider does not claim OIDC conformance.
 
-Each app slot has two bits, starting at bit `2 × slot` from the least significant end. `00` selects no access, `01` selects read, `10` selects write, and `11` selects both. The current scopes support read only. Authorization rejects unassigned, disabled, and write bits with `invalid_scope`. Slot `0` is reserved for `openid` and its read bit is required for sign-in.
+Rules for the `scope` parameter on `/authorize`:
 
-`scope=5` requests slots `0` and `1`. For an app registered with `scopeIds: [0, 2]`, that means `openid` and `email`. For an app registered with `[0, 1]`, it means `openid` and `profile`. Read the `scopeSlots` array returned by the [admin API](../admin/README.md#oidc-apps) to build the mask. Token exchange rechecks the app's enabled slots. UserInfo resolves the granted slots using the app UUID in the signed access token.
+- The value must include `openid`. It can be at most 512 characters.
+- Names the provider does not support, such as `offline_access`, are ignored.
+- Duplicate names are removed. The granted names are stored in the order `openid`, `profile`, `email`.
+- A supported name that is not enabled for the app returns `invalid_scope`.
+- A missing, repeated or malformed `scope` returns `invalid_scope`.
+- Masks such as `15` are no longer accepted. They have no `openid` name and return `invalid_scope`.
+
+`/token` rechecks the granted names against the app's enabled scopes. If one was disabled after the code was issued, the response is `invalid_grant`. Otherwise `/token` returns the granted names as `scope`. The `access_token` `scope` claim has the same value.
+
+`/userinfo` rechecks the names in the token against the app's enabled scopes. It requires `openid` in the token `scope`. Access tokens issued before this change get `403` `insufficient_scope`, so the client must sign in again.
 
 ### Scope data structure
 
 | Table | Fields and keys |
 | --- | --- |
 | `oidc_clients` | `(tenant_id, client_uuid)` identifies the app. The public `client_id` is unique within its tenant. |
-| `oidc_scopes` | `scope_id` is the catalog key. `name` is unique. The current IDs are `0` for `openid`, `1` for `profile`, and `2` for `email`. |
-| `oidc_client_scopes` | `(tenant_id, client_uuid, scope_id)` identifies an assignment. `scope_slot` is unique within the app and ranges from `0` to `63`. `enabled` controls whether the app can use it. |
+| `oidc_scopes` | `scope_id` is the catalog key. `name` is unique. The current names are `openid`, `profile`, and `email`. |
+| `oidc_client_scopes` | `(tenant_id, client_uuid, scope_id)` identifies an assignment. `enabled` controls whether the app can use it. `scope_slot` still exists but is unused. |
 
-Migration `0011` assigns existing scopes to slots equal to their catalog IDs, preserving their existing masks. New apps assign slot `0` to `openid` and fill the next slots in registration order. Assigned slots keep their meaning for the life of the app. Disable an assignment with `enabled = 0` to keep the slot reserved. Check specific slots since a disabled slot can leave a gap.
+`scope_slot` is kept from migration `0011`, where it is unique within the app and cannot be changed. Nothing reads it. New rows store `scope_slot = scope_id`. Disable an assignment with `enabled = 0` to stop the app from using that scope.
 
 ## Endpoints
 
@@ -86,7 +95,7 @@ Migration `0011` assigns existing scopes to slots equal to their catalog IDs, pr
 
 ## Discovery
 
-The public discovery endpoint is `/t/:slug/.well-known/openid-configuration`. Its `issuer` is `<origin>/t/<slug>`, derived from configured issuer origin and tenant slug. The request origin must exactly match the configured issuer origin; other origins, including unmatched preview wildcard hosts, receive `404`. Metadata advertises the issuer and existing authorize, token, userinfo and JWKS URLs; `authorization_code`, response type `code`, response mode `query`, subject type `public`, signing algorithm `ES256`, token endpoint auth method `none`, PKCE method `S256`, and supported scope names `openid`, `profile` and `email`. Encode these names using the [scope mask](#scope-mask) when sending requests. Successful responses use `Cache-Control: public, max-age=300`.
+The public discovery endpoint is `/t/:slug/.well-known/openid-configuration`. Its `issuer` is `<origin>/t/<slug>`, derived from configured issuer origin and tenant slug. The request origin must exactly match the configured issuer origin; other origins, including unmatched preview wildcard hosts, receive `404`. Metadata advertises the issuer and existing authorize, token, userinfo and JWKS URLs; `authorization_code`, response type `code`, response mode `query`, subject type `public`, signing algorithm `ES256`, token endpoint auth method `none`, PKCE method `S256`, and supported scope names `openid`, `profile` and `email`. Send these names as space-separated text in the `scope` parameter (see [Scopes](#scopes)). Successful responses use `Cache-Control: public, max-age=300`.
 
 Authorization redirects to the registered client include the `iss` response parameter with the tenant issuer.
 
@@ -117,7 +126,7 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 | --- | --- |
 | `iss`, `sub`, `preferred_username`, `iat`, `exp`, `jti` | Same as the `id_token`, including the `profile` requirement for `preferred_username` |
 | `aud` | `aegisid-oidc-access` |
-| `scope` | The granted hexadecimal mask as text, interpreted using the app's slots. |
+| `scope` | The granted names, space-separated, in the order `openid`, `profile`, `email`. Same value as the `/token` `scope`. |
 | `client_id` | The `client_id` the code was issued to. |
 | `client_uuid` | The stable UUID of the app that received the grant. |
 

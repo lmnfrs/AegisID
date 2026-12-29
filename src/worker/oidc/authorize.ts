@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { randomToken, sha256 } from "../lib/crypto";
 import { getSession } from "../lib/session";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { MAX_TEXT_LENGTH, OPENID_SCOPE_BIT, findOidcClient, issuerFor, parseOidcScopeMask, singleParam } from "./shared";
+import { MAX_TEXT_LENGTH, findOidcClient, issuerFor, parseScopeNames, singleParam } from "./shared";
 
 export const authorize = new Hono<{ Bindings: Env }>();
 
@@ -62,14 +62,14 @@ authorize.get("/authorize", async (c) => {
     if (responseType !== "code") {
       return fail("unsupported_response_type", "response_type must be code");
     }
-    const scopeMask = parseOidcScopeMask(scope);
-    if (scopeMask === null) {
-      return fail("invalid_scope", "scope must be an unpadded lowercase hexadecimal mask with supported read bits");
+    const requestedScopes = parseScopeNames(scope);
+    if (requestedScopes === null) {
+      return fail("invalid_scope", "scope must be a list of space-separated names");
     }
-    if ((scopeMask & OPENID_SCOPE_BIT) === 0n) {
+    if (!requestedScopes.includes("openid")) {
       return fail("invalid_scope", "scope must include openid");
     }
-    if ((scopeMask & client.scopeMask) !== scopeMask) {
+    if (requestedScopes.some((name) => !client.scopes.includes(name))) {
       return fail("invalid_scope", "scope is not allowed for this client");
     }
     if (codeChallengeMethod !== "S256") {
@@ -90,7 +90,7 @@ authorize.get("/authorize", async (c) => {
       );
     }
 
-    const grantedScope = scopeMask.toString(16);
+    const grantedScope = requestedScopes.join(" ");
 
     const code = randomToken();
     const codeHash = await sha256(code);

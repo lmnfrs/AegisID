@@ -53,6 +53,17 @@ The cookie is now scoped per tenant. This section replaces the cookie rules in t
 - CSRF rule: a cross-site HTML form cannot send `Content-Type: application/json` without a CORS preflight. The header check is the guard on top of `SameSite=Lax`. Clients must send the header on every non-GET request to a session route. A new route that uses the cookie must be added under the `dash` router so `requireSession` applies.
 - `GET /dash/me`, `POST /dash/totp/enroll`, `POST /dash/totp/confirm` and `POST /dash/email` replace the dashboard Bearer token routes under `/t/:slug/api/v1/` (see ADR 0006). The old paths return `404`.
 
+## Update (2026-12-29)
+
+Scopes are now standard names in requests, codes, tokens and the admin API. This section updates the scope rules in the Decision above, which are kept for history.
+
+- `scope` is a space-separated, case-sensitive list of names: `openid`, `profile` and `email`. It must include `openid`.
+- A per-app mask format was used from 2026-12-09. It is no longer accepted. Masks get `invalid_scope` on `/authorize`, and access tokens issued with a mask get `403` on `userinfo`.
+- Unknown names are still dropped and duplicates removed. A supported name that is disabled for the app is rejected with `invalid_scope`.
+- Each app now has an allowlist of enabled names, set with the `scopes` field of the admin API. This replaces the per-client scope allow-list gap in the Consequences above.
+- `/token` rechecks the granted names against the allowlist, rejects a name disabled since authorization with `invalid_grant`, and returns the names as `scope`. The `access_token` carries the same `scope`.
+- `oidc_client_scopes.scope_slot` is unused. New rows store `scope_slot = scope_id`. The column is kept because migration `0011` made it immutable.
+
 ## Registering a client
 
 There is no admin API yet. Add a client with SQL. `cf d1 query` has no `--local` mode, so use `sqlite3` on the local state file (created by `pnpm dev`), and `cf d1 query` without `--local` for the deployed D1 database.

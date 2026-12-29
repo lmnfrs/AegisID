@@ -15,6 +15,7 @@ type Service = {
   name: string;
   redirectUri: string;
   createdAt: number;
+  scopes: string[];
 };
 
 type ServicesPage = {
@@ -36,7 +37,7 @@ function toDrawerService(service: Service): Omit<OidcService, "status"> {
     url: "",
     redirectUris: [service.redirectUri],
     postLogoutRedirectUris: [],
-    scopes: [],
+    scopes: service.scopes,
   };
 }
 

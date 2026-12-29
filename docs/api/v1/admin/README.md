@@ -221,22 +221,30 @@ The event response adds `actorUserId`, `actorName` (username at the time of the 
 
 `GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), and `date` (`YYYY-MM-DD`, UTC). Results are newest first, with ties ordered by client ID.
 
-`POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, and `redirectUri`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
+`POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, `redirectUri`, and optional `scopes`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
 
-Include optional `scopeIds` to set the app's allowlist. These are catalog IDs. Send distinct IDs and include `0` (`openid`). The other supported IDs are `1` (`profile`) and `2` (`email`). Omit the list to use `[0, 1, 2]`. The app gets `openid` in slot `0`, then the remaining scopes in request order.
+Include optional `scopes` to set the app's allowlist. It is an array of distinct supported names, and it must include `openid`. The supported names are `openid`, `profile`, and `email`. Omit the list to use `["openid", "profile", "email"]`. Unsupported or repeated names are rejected with `400`. `scopeIds` is no longer accepted and returns `400`.
 
-On success, `201` returns `{ ok: true, service }`. Each service in the GET and POST responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, and `createdAt` (Unix milliseconds). `scopeIds` lists the enabled catalog IDs in ID order. `scopeSlots` lists the enabled `{ slot, scopeId }` assignments in slot order. Use `slot` to construct the app's [scope mask](../oidc/README.md#scope-mask).
+On success, `201` returns `{ ok: true, service }`. Each service in the GET and POST responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, `createdAt` (Unix milliseconds), and `scopes`. `scopes` lists the enabled names in the order `openid`, `profile`, `email`. Apps send these names in the [authorize](../oidc/README.md#scopes) `scope` parameter.
 
-For example, submitting `"scopeIds": [0, 2]` returns these scope fields:
+For example, this request creates an app that may use `openid` and `email`:
 
 ```json
 {
-  "scopeIds": [0, 2],
-  "scopeSlots": [{ "slot": 0, "scopeId": 0 }, { "slot": 1, "scopeId": 2 }]
+  "name": "Example app",
+  "clientId": "example-app",
+  "redirectUri": "http://localhost:5174/callback",
+  "scopes": ["openid", "email"]
 }
 ```
 
-This app sends `scope=5` to request sign-in and email. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
+The response `service` includes:
+
+```json
+{ "scopes": ["openid", "email"] }
+```
+
+With this allowlist, `scope=openid email` is accepted. A request for `profile` returns `invalid_scope` on authorize. Invalid requests return `400`, duplicate client IDs in the same tenant return `409`, and bodies above 8192 bytes return `413`. Responses use `Cache-Control: no-store`. See [Guard order](#guard-order) for session and role errors.
 
 ---
 

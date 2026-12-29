@@ -4,7 +4,7 @@ import { base64UrlEncode, sha256, timingSafeEqual } from "../lib/crypto";
 import { ACCESS_TOKEN_TTL_SECONDS, OIDC_ACCESS_AUDIENCE, signAccessToken } from "../lib/jwt";
 import { authRateLimit } from "../lib/ratelimit";
 import { errorMessage, findTenantId, validSlug } from "../lib/webauthn-db";
-import { OPENID_SCOPE_BIT, PROFILE_SCOPE_ID, findOidcClient, issuerFor, readStoredOidcScopeMask, scopeBitForId } from "./shared";
+import { findOidcClient, issuerFor, parseScopeNames } from "./shared";
 
 export const token = new Hono<{ Bindings: Env }>();
 
@@ -93,10 +93,10 @@ token.post("/token", authRateLimit, async (c) => {
 
     const client = await findOidcClient(c.env.DB, tenantId, clientId);
     if (!client) return tokenError(c, "invalid_grant");
-    const scopeMask = readStoredOidcScopeMask(row.scope, client.scopeSlots);
+    const grantedScopes = parseScopeNames(row.scope);
     if (
-      scopeMask === null || (scopeMask & OPENID_SCOPE_BIT) === 0n ||
-      (scopeMask & client.scopeMask) !== scopeMask
+      grantedScopes === null || !grantedScopes.includes("openid") ||
+      grantedScopes.some((name) => !client.scopes.includes(name))
     ) {
       return tokenError(c, "invalid_grant");
     }
@@ -108,8 +108,8 @@ token.post("/token", authRateLimit, async (c) => {
     if (!user) return tokenError(c, "invalid_grant");
 
     const issuer = issuerFor(c, slug);
-    const username = (scopeMask & scopeBitForId(client.scopeSlots, PROFILE_SCOPE_ID)) !== 0n ? user.username : undefined;
-    const canonicalScope = scopeMask.toString(16);
+    const username = grantedScopes.includes("profile") ? user.username : undefined;
+    const canonicalScope = grantedScopes.join(" ");
     const idToken = await signAccessToken(c.env, {
       issuer,
       audience: clientId,

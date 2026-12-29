@@ -283,7 +283,7 @@ export default function CreateServiceModal({
               <div className="scope-grid">
                 {AVAILABLE_OIDC_SCOPES.map((scope) => (
                   <label key={scope} className="scope-option scope-option--locked">
-                    <input type="checkbox" checked={scope !== 'offline_access'} disabled />
+                    <input type="checkbox" checked disabled />
                     <code style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{scope}</code>
                   </label>
                 ))}

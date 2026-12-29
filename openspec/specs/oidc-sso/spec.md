@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the tenant-scoped OpenID Connect Authorization Code + PKCE (S256) provider endpoints, discovery metadata, ES256 JWKS publication, immutable scope slot bitmasks, and UserInfo endpoint. This implementation is partial and is not conformance-tested.
+Define the tenant-scoped OpenID Connect Authorization Code + PKCE (S256) provider endpoints, discovery metadata, ES256 JWKS publication, per-client scope allowlists, and UserInfo endpoint. This implementation is partial and is not conformance-tested.
 
 ## Requirements
 
