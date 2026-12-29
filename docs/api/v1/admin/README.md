@@ -15,6 +15,8 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | POST | `/t/:slug/api/v1/admin/users/:id/recovery` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue an assisted recovery and email the link |
 | GET | `/t/:slug/api/v1/admin/recoveries` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List assisted recoveries and their status |
 | POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | Session cookie and `admin` role | `requireSession`, `requireAdmin`, `authRateLimit` | Cancel an assisted recovery that has not finished |
+| POST | `/t/:slug/api/v1/admin/users/status` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Suspend or reactivate 1 to 50 users |
+| POST | `/t/:slug/api/v1/admin/users/:id/role` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Grant or revoke the admin role |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
@@ -366,9 +368,95 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/recoveries/<recovery-
 
 ---
 
+## POST /t/:slug/api/v1/admin/users/status
+
+Suspends or reactivates 1 to 50 users of this tenant. This service refuses a suspended user from their next request. Tokens already issued to apps cannot be revoked: an ID token stays valid for up to 60 minutes. Design: [ADR 0012](../../../adr/0012-suspension-and-roles.md).
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `userIds` | array of strings | 1 to 50 distinct user IDs. |
+| `status` | string | `active` or `suspended`. |
+
+- The request applies to all listed users or to none. If any ID is not in this tenant, the response is `404` and nothing changes.
+- A user already in the requested state is left alone and gets no event. `changed` counts only the users whose status changed.
+- Suspending also deletes the user's sessions, authorization codes, recovery links, grants and enrollment invitation, and cancels open assisted recoveries. No `recovery_cancelled` event is written for those. Passkeys, TOTP and history stay.
+- Reactivating restores access with the same passkeys and TOTP. Sessions and links from before the suspension stay invalid.
+- The acting admin must still be an active admin when the change is written. An admin cannot change their own account.
+- Each change records `user_suspended` or `user_reactivated`, with the acting admin and the user.
+
+**Success `200`**
+
+```json
+{ "ok": true, "changed": 2 }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Provide 1-50 distinct user IDs"}` | `userIds` is missing, not an array, empty, longer than 50, or has repeats. |
+| `400` | `{"ok": false, "error": "Status must be active or suspended"}` | `status` has another value. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin, or lost the admin role or was suspended before the change was written. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | Any ID is not a user of this tenant. Nothing changes. |
+| `409` | `{"ok": false, "error": "You cannot change your own account"}` | `userIds` includes the acting admin. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/status \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"userIds":["<user-id>"],"status":"suspended"}'
+```
+
+---
+
+## POST /t/:slug/api/v1/admin/users/:id/role
+
+Sets the role of one user of this tenant to `admin` or `user`. The change applies on the user's next request. Design: [ADR 0012](../../../adr/0012-suspension-and-roles.md).
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `role` | string | `admin` or `user`. |
+
+- An admin cannot change their own role. The acting admin must still be an active admin when the change is written.
+- `changed` is `true` when the role changed and `false` when the user already had it. Nothing is written in the `false` case.
+- Granting writes `admin_granted`. Revoking writes `admin_revoked`. Each names the acting admin and the user.
+
+**Success `200`**
+
+```json
+{ "ok": true, "changed": true }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Role must be user or admin"}` | `role` has another value. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin, or lost the admin role or was suspended before the change was written. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | No such user in this tenant. |
+| `409` | `{"ok": false, "error": "You cannot change your own account"}` | The user is the acting admin. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/role \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' -d '{"role":"admin"}'
+```
+
+---
+
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 
@@ -405,7 +493,7 @@ With this allowlist, `scope=openid email` is accepted. A request for `profile` r
 
 ## How to promote a user
 
-There is no admin API for roles yet. Set the role with SQL. The tenant is identified by `tenants.id`, the UUID, not by the slug.
+Use [`POST /admin/users/:id/role`](#post-tslugapiv1adminusersidrole) to change roles. The first admin of a tenant has to be set with SQL, because no admin exists yet to call the route. The tenant is identified by `tenants.id`, the UUID, not by the slug.
 
 ```sh
 sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "UPDATE users SET role='admin' WHERE tenant_id = '<tenant uuid>' AND username = '<name>'"
@@ -419,6 +507,4 @@ After the update, the user's next request to an admin route succeeds without a n
 
 ## Not implemented
 
-- Disabling users and changing roles.
 - OIDC app updates and deletion.
-- A role-change API. Roles are changed with SQL, as shown above.

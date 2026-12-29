@@ -27,6 +27,7 @@ All routes accept and return JSON. Other methods on these paths are not register
 - The recovery token is single use: `/recover/passkey/verify` succeeds only while the grant row exists, and deletes it in the same D1 batch that registers the new passkey.
 - A successful verify **deletes every other credential and every session of the user**, records a `passkey_recovered` event, and emails a notice. If the user has no email on file, no notice is sent.
 - Assisted recovery (an admin-issued link, [ADR 0011](../../../adr/0011-assisted-recovery.md)) has the same flow except that it does not need TOTP. Its completion also removes TOTP. See [POST /recover/assisted](#post-tslugapiv1recoverassisted).
+- A suspended user gets the same answers as an unknown account. `POST /recover/request` sends nothing and still returns `200`, `POST /recover` returns the generic `400`, and the `/recover/passkey/*` routes return `401`. Assisted links stop working too. See [suspension](../admin/README.md#post-tslugapiv1adminusersstatus).
 - Not tested end to end yet: there is no test runner. Verify manually with a virtual authenticator.
 
 ## Recovery flow

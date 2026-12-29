@@ -8,16 +8,20 @@
 
 ## 2. SPA
 
-- [ ] 2.1 Connect suspend, reactivate, bulk suspend and role changes, with step-up and server errors; verify the signed-in admin is never a target
-- [ ] 2.2 Show the disabled message at sign-in and the four audit labels; verify with the type check and review
+- [x] 2.1 Connect suspend, reactivate, bulk suspend and role changes, with step-up and server errors; verify the signed-in admin is never a target
+- [x] 2.2 Show the disabled message at sign-in and the four audit labels; verify with the type check and review
 
 ## 3. Documentation
 
-- [ ] 3.1 Update the API reference, `src/worker/README.md`, `AGENTS.md` and `docs/README.md`; verify against the code
-- [ ] 3.2 Update `BR-07`, `BR-16`, `BR-17`, `AC-U01.1`, `AC-A01.2`, `AC-A01.3` and `AC-A05.1` in the traceability matrix
+- [x] 3.1 Update the API reference, `src/worker/README.md`, `AGENTS.md` and `docs/README.md`; verify against the code
+- [x] 3.2 Update `BR-07`, `BR-16`, `BR-17`, `AC-U01.1`, `AC-A01.2`, `AC-A01.3` and `AC-A05.1` in the traceability matrix
 
 ## 4. Integration checks
 
-- [ ] 4.1 Run the flow test in a throwaway environment, and the existing recovery and scope flows as regression
-- [ ] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
+- [x] 4.1 Run the flow test in a throwaway environment, and the existing recovery and scope flows as regression
+- [x] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
 - [ ] 4.3 Maintainer browser check
+
+## Verification record (2026-12-29)
+
+Throwaway scripts ran the built Worker in Miniflare with an in-memory D1 database and software passkeys. Account changes: 64 checks passed, 0 failed, covering every scenario in the spec deltas, with 12 rounds each of two admins acting on each other and of sign-in racing a suspension. Regression: assisted and self-service recovery 83 passed, OIDC scopes 57 passed. The UI was checked by type check, lint and review only.

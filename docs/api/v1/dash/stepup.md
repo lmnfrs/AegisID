@@ -19,6 +19,7 @@ Step-up is a short window on the signed-in session that opens after the user re-
 | `POST /dash/email` | The recovery email decides where recovery links go. |
 | `POST /admin/users` and `POST /admin/users/:id/invitation` | A stolen admin cookie could otherwise create another account. |
 | `POST /admin/users/:id/recovery` | A stolen admin cookie could otherwise start a recovery that replaces a user's passkeys and TOTP. |
+| `POST /admin/users/status` and `POST /admin/users/:id/role` | A stolen admin cookie could otherwise suspend users or grant the admin role. |
 
 While the window is closed each of these returns, before running the handler:
 

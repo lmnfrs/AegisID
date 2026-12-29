@@ -119,6 +119,7 @@ The response sets the session cookie (see [Session cookie](#session-cookie)). No
 | `400` | `{"ok": false, "error": "Credential does not belong to this username"}` | The challenge was bound to a different user. |
 | `400` | `{"ok": false, "error": "User handle does not match credential"}` | `userHandle` does not match the credential's user. |
 | `400` | `{"ok": false, "error": "Authentication not verified"}` | The WebAuthn check returned `verified: false`. |
+| `403` | `{"ok": false, "code": "ACCOUNT_DISABLED", "error": "This account has been disabled. Contact your administrator."}` | The assertion is valid, but `users.status` is `suspended`. No session is created and no cookie is set. Only reached after a valid assertion. See [admin status route](../admin/README.md#post-tslugapiv1adminusersstatus). |
 | `404` | `{"ok": false, "error": "Unknown tenant"}` | No tenant has this slug. |
 | `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
 | `500` | `{"ok": false, "error": "Sign-in failed"}` | Unexpected exception, including a WebAuthn library error. The error is logged and not returned. |

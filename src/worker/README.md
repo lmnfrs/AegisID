@@ -90,9 +90,9 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `POST /options`: body `{ username? }` (1-64 characters after trimming, optional). Runs `authRateLimit`, but not Turnstile. Returns `{ challengeId, options }`. An unknown username gets a discoverable-credential challenge.
 - `POST /verify`: body `{ challengeId, response }`. Runs `authRateLimit`, but not Turnstile. On success it creates a session and sets the cookie. Returns `{ ok: true, username }`. It returns no token.
 - `POST /logout`: deletes the session row and clears the cookie. Returns `{ ok: true }`. No rate limit or Turnstile.
-- Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
+- Errors: `400` for bad input, `Unknown, expired or already used challenge`, `Unknown credential`, `Credential does not belong to this username`, `User handle does not match credential` and `Authentication not verified`. `403` with code `ACCOUNT_DISABLED` for a suspended user with a valid assertion. `404` for an unknown tenant. `429` from `authRateLimit`. `500` with `Sign-in failed`. Production routes do not return exception text.
 - Cookie: `__Secure-aegis_session` on https, `aegis_session` on http. HttpOnly, `SameSite=Lax`, `Path=/t/<slug>`, `Secure` on https, `Max-Age` 8 hours. `__Host-` is not used because it forces `Path=/`. Sign-in and logout also clear the old origin-wide cookies (`__Host-aegis_session` on https, `aegis_session` on http, at `Path=/`).
-- `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant and only before `expires_at`. The TTL is absolute: there is no sliding renewal.
+- `sessions` stores only `SHA-256(cookie value)` in `id_hash`. `getSession(c, tenantId)` accepts a row only for that tenant, only before `expires_at`, and only when the user's `users.status` is `active`. A suspended user gets `401`. The TTL is absolute: there is no sliding renewal.
 - The cookie is scoped per tenant, so one browser keeps one session per tenant. A sign-in to one tenant does not replace another tenant's cookie.
 - See the [login API](../../docs/api/v1/login/README.md).
 
@@ -112,7 +112,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - The role is `users.role` (`user` or `admin`). `getSession` reads it on every request, so a change applies to the next request.
 - `GET /ping` checks admin access and `GET /users` lists tenant users with filtering and pagination. Mount new admin routes on this router so both guards apply. See the [admin API](../../docs/api/v1/admin/README.md).
 - `recoveries.ts` (assisted recovery, [ADR 0011](../../docs/adr/0011-assisted-recovery.md)) adds `POST /users/:id/recovery` (step-up), `GET /recoveries` and `POST /recoveries/:id/cancel`. The link token is only emailed. The user exchanges it at `POST /recover/assisted` in `recover/index.ts`. See the [admin API](../../docs/api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) and the [recovery API](../../docs/api/v1/recover/README.md#post-tslugapiv1recoverassisted).
-
+- `accounts.ts` (suspension and roles, [ADR 0012](../../docs/adr/0012-suspension-and-roles.md)): `POST /users/status` suspends or reactivates 1 to 50 users, and `POST /users/:id/role` grants or revokes admin. Both need step-up, refuse the acting admin as target and write only while the acting admin is still an active admin. Suspending deletes the users' sessions, codes, recovery links, grants and invitations, and cancels open assisted recoveries, in one batch. See the [admin API](../../docs/api/v1/admin/README.md#post-tslugapiv1adminusersstatus).
 
 ## OIDC endpoints
 

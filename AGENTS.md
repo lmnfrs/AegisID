@@ -67,6 +67,7 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 - `RP_ID` is effectively permanent: changing it invalidates every registered passkey.
 - Dev routes have no auth: never build or deploy with `VITE_SHOW_DEV=true` on a public origin.
 - Session routes need `Content-Type: application/json` on every non-GET request (`requireSession` returns 415 otherwise). This is the CSRF guard for cookie routes.
+- Any new route that reads a user outside `requireSession` must require `users.status = 'active'`. See [ADR 0012](docs/adr/0012-suspension-and-roles.md).
 - New Worker paths outside `runWorkerFirst` get swallowed by the SPA fallback. Future OIDC endpoints must be covered too; see `docs/adr/0003-oidc-endpoint-paths.md`.
 - React StrictMode (`src/web/main.tsx`) double-runs effects in dev, so pages must not fetch from D1 on mount. Dev pages load tenants on user action via the cache in `src/web/lib/tenants.ts`.
 - `DataTable.use(DT)` needs an inline oxlint `rules-of-hooks` disable (false positive: `use` is not a React hook).

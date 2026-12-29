@@ -37,7 +37,7 @@ Checks run in this order.
 | 6 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge_method` is not `S256`, or missing, or repeated. |
 | 7 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge` missing, repeated, or not 43 base64url characters. |
 | 8 | `302` | Location | `redirect_uri` with `error=invalid_request` | `state` repeated or longer than 512 characters. `state` is not echoed. |
-| 9 | `302` | Location | `/t/<slug>/login?return=<encoded path and query>` | No valid session for this tenant. No code is created. |
+| 9 | `302` | Location | `/t/<slug>/login?return=<encoded path and query>` | No valid session for this tenant, including a session of a suspended user. No code is created. |
 | 10 | `302` | Location | `redirect_uri` with `code`, `state` and `iss` | Success. `Cache-Control: no-store` is set. |
 | 11 | `500` | `text/plain` | `Server error` | Any exception in the lookup or insert (for example a database error). |
 
