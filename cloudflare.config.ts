@@ -19,6 +19,8 @@ export default defineConfig((ctx) => {
 				compatibilityDate: "2026-10-12",
 				entrypoint: "src/worker/index.ts",
 				workersDev: false,
+				// Off: workers.dev addresses are not behind Cloudflare Access and would reach the live database.
+				previewUrls: false,
 				// No cron trigger on purpose: previews share the production database, so a second trigger would only repeat the work.
 				observability: {
 					enabled: true,
@@ -76,6 +78,8 @@ export default defineConfig((ctx) => {
 			compatibilityDate: "2026-10-12",
 			entrypoint: "src/worker/index.ts",
 			workersDev: false,
+			// Off: workers.dev addresses are not behind Cloudflare Access and would reach the live database.
+			previewUrls: false,
 			// Daily cleanup of IP addresses and user agents older than 90 days (ADR 0013).
 			triggers: [triggers.scheduled({ schedule: "17 3 * * *" })],
 			observability: {
