@@ -1,0 +1,31 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Write all OpenSpec artifacts, capability specs, and traceability entries in English.
+  Never claim NIST SP 800-63B-4 AAL2 compliance or OIDC conformance in specs, proposals, designs, code, or comments; describe AAL2 as a design target and OIDC as partial/not conformance-tested.
+  Actual implementation and accepted ADRs are authoritative when older external design docs conflict; distinguish Implemented, Partial, and Planned behavior explicitly.
+  Use stable IDs across specs and changes: Business Rules (`BR-XX`), User Stories (`US-UXX` for standard users, `US-AXX` for tenant admins), and Acceptance Criteria (`AC-UXX.Y` / `AC-AXX.Y`).
+  Keep `openspec/traceability-matrix.md` synchronized whenever a change adds, modifies, or removes any Business Rule, User Story, or Acceptance Criterion.
+  Every new public authentication or recovery route must apply `authRateLimit` and `requireTurnstile` where appropriate, and every new Worker-handled path must be listed in `runWorkerFirst` in `cloudflare.config.ts`.
+
+rules:
+  proposal:
+    - List the affected capability specs and IDs (`BR-*`, `US-*`, `AC-*`) in scope, and explicitly state what is out of scope.
+  specs:
+    - Reference the governing `BR-*` and `US-*` IDs in each requirement and map each `AC-*` ID to a `#### Scenario:` block using `WHEN` and `THEN` clauses.
+    - Use RFC 2119 modal verbs (`SHALL`, `MUST`, `SHOULD`, `MAY`) in requirement statements.
+    - Never claim NIST AAL2 compliance or OIDC conformance.
+  design:
+    - Note any required D1 migration (never edit an already-applied migration), `cloudflare.config.ts` preview/production parity, and ADR references when making hard-to-reverse decisions.
+  tasks:
+    - Include verification tasks covering `pnpm build`, `pnpm lint`, and `openspec validate --all`, plus updating `openspec/traceability-matrix.md`.
+
+operations:
+  apply:
+    guidance:
+      - Read the affected `openspec/specs/<capability>/spec.md` files and `openspec/traceability-matrix.md` before editing code.
+      - Update `openspec/traceability-matrix.md` statuses (`Implemented`, `Partial`, `Planned`) to match the real code after implementing tasks.
+  archive:
+    guidance:
+      - Confirm `openspec validate --all --strict` passes and `openspec/traceability-matrix.md` reflects the archived delta specs before finishing.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, FormField, Input, Spinner } from '../../components/ui';
 import BrandLogo from '../../components/BrandLogo';
 import ThemeToggle from '../../components/ThemeToggle';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme } from '../../context/theme';
 
 const COLOR_TOKENS = [
   '--bg', '--surface', '--fg', '--fg-muted', '--border',
@@ -74,7 +74,7 @@ export function DevShowcase() {
         <h2>Input and FormField</h2>
         <div className="grid">
           <FormField label="Work email" hint="Use the address your organization has on file.">
-            {(props) => <Input type="email" placeholder="name@company.com" autoComplete="email" {...props} />}
+            {(props) => <Input type="email" placeholder="name@example.com" autoComplete="email" {...props} />}
           </FormField>
           
           <FormField label="Authenticator code" error="Enter all 6 digits.">

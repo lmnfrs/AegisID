@@ -2,7 +2,7 @@
 // Usage: node scripts/gen-jwt-key.mjs
 // Prints the private JWK as one line. Store it as secret JWT_PRIVATE_JWK:
 //   local: add to .dev.vars as JWT_PRIVATE_JWK='<json>'
-//   prod:  pnpm exec wrangler secret put JWT_PRIVATE_JWK
+//   prod:  pnpm exec cf workers secrets update JWT_PRIVATE_JWK --worker aegisid --text '<json>'
 // Never commit the output.
 import { generateKeyPairSync, createHash } from "node:crypto";
 

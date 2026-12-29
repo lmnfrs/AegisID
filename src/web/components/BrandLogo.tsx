@@ -1,6 +1,6 @@
 import LogoLight from '../assets/LogoLight.png';
 import LogoDark from '../assets/LogoDark.png';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme } from '../context/theme';
 
 interface BrandLogoProps {
   height?: number;

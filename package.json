@@ -3,36 +3,39 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "cf-typegen": "wrangler types",
+    "build": "cf workers types && tsc -b && vite build",
+    "cf-typegen": "cf workers types",
     "lint": "oxlint",
-    "preview": "pnpm run build && wrangler dev",
-    "deploy": "pnpm run build && wrangler deploy"
+    "preview": "cf dev",
+    "deploy": "cf deploy"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "^14.0.0",
-    "@simplewebauthn/server": "^14.1.0",
-    "datatables.net-dt": "^3.1.6",
+    "@fortawesome/fontawesome-svg-core": "^7.3.1",
+    "@fortawesome/free-regular-svg-icons": "^7.3.1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "@fortawesome/react-fontawesome": "^3.5.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "datatables.net-dt": "^3.1.8",
     "datatables.net-react": "^2.0.1",
-    "hono": "^4.13.23",
+    "hono": "^5.0.6",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
-    "zod": "^4.6.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.2",
-    "@types/node": "^24.19.4",
-    "@types/react": "^19.3.3",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.95.0",
-    "typescript": "~6.0.3",
-    "vite": "^8.4.0",
-    "wrangler": "^4.169.0"
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "oxlint": "^1.100.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.6"
   }
 }

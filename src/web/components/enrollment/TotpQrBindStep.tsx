@@ -1,23 +1,45 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import OtpInput6 from '../OtpInput6';
+import { completeEnrollment, enrollmentErrorKind, enrollmentServerMessage } from '../../lib/enrollment';
+import type { EnrollmentError, TotpSetup } from '../../lib/enrollment';
 
-// DEMO FOR TESTING ONLY
-const MOCK_TOTP_SECRET = 'HXJEDO4OMCJC5ALOVIOVLAODDC3I2DJSLKLDNCCCCSD';
-const MOCK_OTPAUTH_URI = `otpauth://totp/AegisID:Silverhand1234@gmail.com?secret=${MOCK_TOTP_SECRET}&issuer=AegisID`;
+interface TotpQrBindStepProps {
+  slug: string;
+  token: string;
+  setup: TotpSetup;
+  isVerified: boolean;
+  onVerified: () => void;
+  onSessionEnded: () => void;
+}
 
-export default function TotpQrBindStep({ onSuccess }: { onSuccess: () => void }) {
+const FAILED = 'Cannot complete enrollment. Please try again.';
+const MESSAGES: Partial<Record<EnrollmentError, string>> = {
+  invalid: 'Invalid 6-digit code. Please check your authenticator app.',
+  duplicate: 'This Passkey is already registered. Open your invitation link again and use a different authenticator.',
+  rate_limited: 'Too many requests. Please wait a minute and try again.',
+  // The server may have finished before the connection dropped.
+  network: 'Network error. Your account may already be active: try signing in with your new Passkey, or enter a new code here.',
+};
+
+export default function TotpQrBindStep({
+  slug,
+  token,
+  setup,
+  isVerified,
+  onVerified,
+  onSessionEnded,
+}: TotpQrBindStepProps) {
   const [isManualMode, setIsManualMode] = useState(false);
   const [copied, setCopied] = useState(false);
   const [code, setCode] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
-  const [isVerified, setIsVerified] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
 
   const handleCopySecret = async () => {
     try {
-      await navigator.clipboard.writeText(MOCK_TOTP_SECRET);
+      await navigator.clipboard.writeText(setup.secret);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -31,17 +53,16 @@ export default function TotpQrBindStep({ onSuccess }: { onSuccess: () => void })
     setErrorMessage(null);
 
     try {
-      // TODO: REPLACE THIS MOCK WITH REAL BACKEND API CALL TO VERIFY TOTP CODE ----------------------------------------
-      await new Promise((resolve) => setTimeout(resolve, 400));
-
-      if (submittedCode === '123456') {
-        setIsVerified(true);
-        onSuccess();
+      await completeEnrollment(slug, token, submittedCode);
+      onVerified();
+    } catch (err) {
+      const kind = enrollmentErrorKind(err);
+      if (kind === 'unauthorized') {
+        onSessionEnded();
         return;
       }
-
       setCode('');
-      setErrorMessage('Invalid 6-digit code. Please check your authenticator app.');
+      setErrorMessage(enrollmentServerMessage(err) ?? MESSAGES[kind] ?? FAILED);
       setFocusSignal((prev) => prev + 1);
     } finally {
       setIsVerifying(false);
@@ -68,7 +89,7 @@ export default function TotpQrBindStep({ onSuccess }: { onSuccess: () => void })
               display: 'inline-flex',
             }}
           >
-            <QRCodeSVG value={MOCK_OTPAUTH_URI} size={148} level="M" />
+            <QRCodeSVG value={setup.otpauth} size={148} level="M" />
           </div>
 
           <button
@@ -107,7 +128,7 @@ export default function TotpQrBindStep({ onSuccess }: { onSuccess: () => void })
               wordBreak: 'break-all',
             }}
           >
-            <code style={{ fontFamily: 'var(--mono)', fontSize: '12px' }}>{MOCK_TOTP_SECRET}</code>
+            <code style={{ fontFamily: 'var(--mono)', fontSize: '12px' }}>{setup.secret}</code>
           </div>
 
           <div>
@@ -170,7 +191,7 @@ export default function TotpQrBindStep({ onSuccess }: { onSuccess: () => void })
 
         {isVerified && (
           <div className="alert alert--success" style={{ width: '100%', fontSize: '13px' }}>
-            TOTP code verified successfully! You can now proceed to finish the enrollment process.
+            Your account is active. Select Finish to sign in with your new Passkey.
           </div>
         )}
       </div>

@@ -1,3 +1,7 @@
+# "." keeps `cf deploy` working at the root, which otherwise refuses to run in a workspace root.
+packages:
+  - "."
+  - docs-site
 allowBuilds:
   esbuild: true
   workerd: true

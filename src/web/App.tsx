@@ -1,19 +1,43 @@
-import { lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Fragment, lazy, Suspense } from 'react';
+import type { ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { DevLayout } from './pages/dev/DevLayout';
 import { devPages } from './pages/dev/devPages';
 import { Home } from './pages/Home';
-import './App.css';
 import Enrollment from './pages/Enrollment';
 import Recovery from './pages/Recovery';
+import VerifyEmail from './pages/VerifyEmail';
 import Login from './pages/Login';
-import Authorize from './pages/Authorize';
+import NeutralLogin from './pages/NeutralLogin';
 import { ThemeProvider } from './context/ThemeContext';
+import { useSessionMe } from './context/sessionMe';
+import UserPortalShell from './components/portal/UserPortalShell';
+import RequireSession from './components/portal/RequireSession';
+import DashProfile from './pages/dash/DashProfile';
+import DashPasskeys from './pages/dash/DashPasskeys';
+import DashAddPasskey from './pages/dash/DashAddPasskey';
+import DashTotp from './pages/dash/DashTotp';
+import DashActivity from './pages/dash/DashActivity';
+import DashSettings from './pages/dash/DashSettings';
+import DashContact from './pages/dash/DashContact';
+import TenantRoleGuard from './components/portal/TenantRoleGuard';
+import AdminServices from './pages/admin/AdminServices';
+import AdminAuditLog from './pages/admin/AdminAuditLog';
+import AdminRecoveries from './pages/admin/AdminRecoveries';
+import StepUp from './pages/StepUp';
+import NotFoundPage from './pages/NotFoundPage';
 
 const DevIndex = lazy(() => import('./pages/dev/DevIndex').then((m) => ({ default: m.DevIndex })));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 
 // Single gate for every dev route: dev server, or an explicit VITE_SHOW_DEV=true build.
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
+
+// Remounts the portal subtree when the signed-in tenant or user changes so no state carries across accounts.
+function SessionBoundary({ children }: { children: ReactNode }) {
+  const me = useSessionMe();
+  return <Fragment key={JSON.stringify([me.tenantSlug, me.tenantId, me.userId])}>{children}</Fragment>;
+}
 
 export default function App() {
   return (
@@ -21,12 +45,46 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/authorize" element={<Authorize />} />
+          <Route path="/login" element={<NeutralLogin />} />
           <Route path="/t/:slug/login" element={<Login />} />
-          <Route path="/t/:slug/authorize" element={<Authorize />} />
-          <Route path="/enroll" element={<Enrollment />} />
-          <Route path="/recovery" element={<Recovery />} />
+          <Route path="/t/:slug/enroll" element={<Enrollment />} />
+          <Route path="/t/:slug/recovery" element={<Recovery />} />
+          <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />
+          {/* RequireSession sits on the /t/:slug route so useParams() yields the slug for the session check. */}
+          <Route path="/t/:slug" element={<RequireSession />}>
+            <Route path="stepup" element={<StepUp />} />
+            <Route
+              element={
+                <SessionBoundary>
+                  <UserPortalShell />
+                </SessionBoundary>
+              }
+            >
+              {/* User Portal */}
+              <Route path="dash" element={<Navigate to="profile" replace />} />
+              <Route path="dash/profile" element={<DashProfile />} />
+              <Route path="dash/passkey" element={<DashPasskeys />} />
+              <Route path="dash/passkey/add" element={<DashAddPasskey />} />
+              <Route path="dash/recovery" element={<DashTotp />} />
+              <Route path="dash/activity" element={<DashActivity />} />
+              <Route path="dash/settings" element={<DashSettings />} />
+              <Route path="dash/contact" element={<DashContact />} />
+
+              {/* Admin Portal */}
+              <Route element={<TenantRoleGuard />}>
+                <Route path="admin" element={<Navigate to="users" replace />} />
+                <Route
+                  path="admin/users"
+                  element={<Suspense fallback={<p role="status">Loading users...</p>}><AdminUsers /></Suspense>}
+                />
+                <Route path="admin/services" element={<AdminServices />} />
+                <Route path="admin/audit-log" element={<AdminAuditLog />} />
+                <Route path="admin/recoveries" element={<AdminRecoveries />} />
+                {/* Old menu route, kept so existing links still land on the recoveries page. */}
+                <Route path="admin/recovery-request" element={<Navigate to="../recoveries" relative="path" replace />} />
+              </Route>
+            </Route>
+          </Route>
           {showDev && (
             // Dev shell: one nav bar, every dev page rendered in its Outlet (no full reloads)
             <Route path="/dev" element={<DevLayout />}>
@@ -36,6 +94,8 @@ export default function App() {
               ))}
             </Route>
           )}
+
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>

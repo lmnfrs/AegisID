@@ -7,9 +7,10 @@ interface Props {
   onNext: () => void;
   onBack: () => void;
   isNextDisabled: boolean;
+  isBackDisabled?: boolean;
 }
 
-export default function EnrollmentWizardShell({ currentStep, children, onNext, onBack, isNextDisabled }: Props) {    
+export default function EnrollmentWizardShell({ currentStep, children, onNext, onBack, isNextDisabled, isBackDisabled = false }: Props) {
     const steps = [
         "1. Identity Verification",
         "2. Passkey Registration",
@@ -61,7 +62,7 @@ export default function EnrollmentWizardShell({ currentStep, children, onNext, o
                 <button 
                     className="btn" 
                     onClick={onBack} 
-                    disabled={currentStep === 1}
+                    disabled={currentStep === 1 || isBackDisabled}
                 >
                     &lt; Back
                 </button>

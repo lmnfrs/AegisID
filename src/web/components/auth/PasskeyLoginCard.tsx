@@ -4,23 +4,38 @@ import { Alert, Button } from '../ui';
 import { usePasskeyAuth } from '../../hooks/usePasskeyAuth';
 import type { AuthErrorKind } from '../../hooks/usePasskeyAuth';
 import BiometricWaitingBox from './BiometricWaitingBox';
+import { tenantPathFor } from '../../lib/tenantPath';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
-const SSO_SESSION_KEY = 'aegis_demo_sso_user';
-const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
-const DEFAULT_POST_LOGIN_ROUTE = '/account/profile';
+const MAX_RETURN_TARGET_LENGTH = 2048;
+
+// Accepts only this tenant's Worker authorize endpoint as a post-login target. Anything else
+// (other paths, protocol-relative or backslash tricks, control characters, overlong values) is dropped.
+function safeReturnTarget(raw: string | null, slug: string | undefined): string | null {
+  if (!slug || raw === null) return null;
+  if (!raw.startsWith(`/t/${slug}/api/v1/oidc/authorize?`)) return null;
+  if (raw.length > MAX_RETURN_TARGET_LENGTH) return null;
+  // The fixed same-origin prefix above already rules out protocol-relative targets, and the query
+  // may legitimately hold an unencoded redirect_uri containing "//".
+  if (raw.includes('\\')) return null;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  return raw;
+}
 
 interface LoginLocationState {
   enrollmentSuccess?: boolean;
   recoverySuccess?: boolean;
-  returnToAuthorize?: boolean;
 }
 
-export default function PasskeyLoginCard() {
+export default function PasskeyLoginCard({ slug }: { slug?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = (location.state as LoginLocationState | null) ?? null;
+  const tenantPath = (path: string) => tenantPathFor(slug, path);
 
   const {
     status,
@@ -49,26 +64,24 @@ export default function PasskeyLoginCard() {
   const activeErrorMessage = devErrorOverride?.message ?? errorMessage;
   const isWaiting = status === 'waiting' || status === 'verifying_server';
 
-  const completeLoginRedirect = (signedInUser: string) => {
-    sessionStorage.setItem(SSO_SESSION_KEY, signedInUser);
-
-    const pendingAuthorizeQuery = sessionStorage.getItem(PENDING_AUTHORIZE_KEY);
-    if (pendingAuthorizeQuery) {
-      sessionStorage.removeItem(PENDING_AUTHORIZE_KEY);
-      navigate(`/authorize${pendingAuthorizeQuery}`, { replace: true });
+  const completeLoginRedirect = () => {
+    // The authorize target is a Worker route, so leave the SPA with a full page navigation.
+    const target = safeReturnTarget(new URLSearchParams(location.search).get('return'), slug);
+    if (target) {
+      window.location.assign(target);
       return;
     }
 
-    navigate(DEFAULT_POST_LOGIN_ROUTE, { replace: true });
+    navigate(tenantPath('/dash/profile'), { replace: true });
   };
 
   const handlePasskeyLogin = async () => {
     if (activeCooldown > 0) return;
     setDevErrorOverride(null);
 
-    const result = await loginWithPasskey();
+    const result = await loginWithPasskey(undefined, { tenantSlug: slug });
     if (result?.ok) {
-      completeLoginRedirect(result.username);
+      completeLoginRedirect();
     }
   };
 
@@ -92,12 +105,6 @@ export default function PasskeyLoginCard() {
       {locationState?.recoverySuccess && (
         <Alert variant="success" title="Recovery complete">
           Your recovery session has closed. Sign in again using your newly registered Passkey.
-        </Alert>
-      )}
-
-      {locationState?.returnToAuthorize && (
-        <Alert variant="info" title="Sign-in required">
-          Authenticate with your Passkey to continue authorizing the requesting application.
         </Alert>
       )}
 
@@ -159,7 +166,7 @@ export default function PasskeyLoginCard() {
         }}
       >
         <span>Can&apos;t sign in? </span>
-        <Link to="/recovery" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+        <Link to={tenantPath('/recovery')} style={{ color: 'var(--accent)', fontWeight: 600 }}>
           Recover your account
         </Link>
       </div>
@@ -179,14 +186,6 @@ export default function PasskeyLoginCard() {
         >
           <span style={{ fontWeight: 600 }}>[Dev Only] Simulate states:</span>
           <div className="row" style={{ gap: 'var(--space-2)' }}>
-            <button
-              type="button"
-              className="btn"
-              style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
-              onClick={() => completeLoginRedirect('Silverhand1234@gmail.com')}
-            >
-              Simulate SSO Login
-            </button>
             <button
               type="button"
               className="btn"
