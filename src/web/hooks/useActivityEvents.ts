@@ -4,7 +4,8 @@ import { tenantPathFor } from '../lib/tenantPath';
 
 export interface ActivityEvent {
   id: string;
-  kind: 'sign_in' | 'oidc_authorized' | 'oidc_client_registered' | 'passkey_recovered'
+  kind: 'sign_in' | 'oidc_authorized' | 'oidc_client_registered' | 'oidc_client_updated'
+    | 'oidc_client_disabled' | 'oidc_client_enabled' | 'passkey_recovered'
     | 'user_created' | 'user_invited' | 'user_enrolled' | 'recovery_issued' | 'recovery_cancelled'
     | 'user_suspended' | 'user_reactivated' | 'admin_granted' | 'admin_revoked';
   createdAt: number;
@@ -30,6 +31,9 @@ export const AUDIT_ACTION_LABELS: Record<ActivityEvent['kind'], string> = {
   sign_in: 'Sign in',
   oidc_authorized: 'OIDC authorized',
   oidc_client_registered: 'OIDC client registered',
+  oidc_client_updated: 'App updated',
+  oidc_client_disabled: 'App disabled',
+  oidc_client_enabled: 'App enabled',
   passkey_recovered: 'Passkey recovered',
   user_created: 'User created',
   user_invited: 'User invited',

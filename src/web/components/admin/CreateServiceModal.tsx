@@ -3,13 +3,10 @@ import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ICONS } from '../../lib/icons';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
+import type { NewService } from '../../lib/adminServices';
 
 
-export type CreateServiceInput = {
-  name: string;
-  clientId: string;
-  redirectUri: string;
-};
+export type CreateServiceInput = NewService;
 
 interface CreateServiceModalProps {
   tenantName: string;
@@ -48,6 +45,7 @@ export default function CreateServiceModal({
   const [manualClientId, setManualClientId] = useState<string | null>(null);
   const [uriInput, setUriInput] = useState('');
   const [redirectUri, setRedirectUri] = useState('');
+  const [scopes, setScopes] = useState<string[]>([...AVAILABLE_OIDC_SCOPES]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
@@ -55,6 +53,12 @@ export default function CreateServiceModal({
 
   const handleClose = () => {
     if (!submitting.current) onClose();
+  };
+
+  const toggleScope = (scope: string) => {
+    setScopes((current) => current.includes(scope)
+      ? current.filter((item) => item !== scope)
+      : [...current, scope]);
   };
 
   const handleAddRedirectUri = () => {
@@ -92,11 +96,14 @@ export default function CreateServiceModal({
       return;
     }
 
+    // openid is always required, and the list keeps the order of AVAILABLE_OIDC_SCOPES.
+    const selectedScopes = AVAILABLE_OIDC_SCOPES.filter((scope) => scope === 'openid' || scopes.includes(scope));
+
     setError(null);
     submitting.current = true;
     setSaving(true);
     try {
-      await onCreate({ name: cleanName, clientId: cleanClientId, redirectUri: uri });
+      await onCreate({ name: cleanName, clientId: cleanClientId, redirectUri: uri, scopes: selectedScopes });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not register service.');
     } finally {
@@ -281,14 +288,22 @@ export default function CreateServiceModal({
             <div className="field">
               <span className="field__label">Allowed Scopes</span>
               <div className="scope-grid">
-                {AVAILABLE_OIDC_SCOPES.map((scope) => (
-                  <label key={scope} className="scope-option scope-option--locked">
-                    <input type="checkbox" checked disabled />
-                    <code style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{scope}</code>
-                  </label>
-                ))}
+                {AVAILABLE_OIDC_SCOPES.map((scope) => {
+                  const isLocked = scope === 'openid';
+                  return (
+                    <label key={scope} className={`scope-option ${isLocked ? 'scope-option--locked' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={isLocked || scopes.includes(scope)}
+                        disabled={isLocked}
+                        onChange={() => toggleScope(scope)}
+                      />
+                      <code style={{ fontFamily: 'var(--mono)', fontSize: '13px' }}>{scope}</code>
+                    </label>
+                  );
+                })}
               </div>
-              <span className="field__hint">Scopes are set by the provider.</span>
+              <span className="field__hint">openid is always required.</span>
             </div>
 
             {error && (

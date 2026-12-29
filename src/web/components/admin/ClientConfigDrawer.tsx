@@ -1,20 +1,18 @@
 import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
+import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import type { FormEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import type { OidcService } from '../../lib/adminTypes';
+import { updateService } from '../../lib/adminServices';
+import type { OidcService, ServiceChanges, ServiceStatus } from '../../lib/adminServices';
 import { AVAILABLE_OIDC_SCOPES } from '../../lib/oidcScopes';
 import { ICONS } from '../../lib/icons';
 
 interface ClientConfigDrawerProps {
-  service: (Omit<OidcService, 'status'> & { status?: OidcService['status'] }) | null;
+  tenantSlug: string;
+  service: OidcService | null;
   onClose: () => void;
-  onSave?: (
-    serviceId: string,
-    patch: Partial<
-      Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>
-    >
-  ) => void;
+  onSaved: (service: OidcService) => void;
 }
 
 function isValidHttpUrl(value: string): boolean {
@@ -26,38 +24,49 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export default function ClientConfigDrawer({
-  service,
-  onClose,
-  onSave,
-}: ClientConfigDrawerProps) {
+// openid is always granted, so it is part of every scope set.
+function scopeSet(list: readonly string[]): Set<string> {
+  return new Set(['openid', ...list]);
+}
+
+function sameScopes(a: readonly string[], b: readonly string[]): boolean {
+  const left = scopeSet(a);
+  const right = scopeSet(b);
+  return left.size === right.size && [...left].every((scope) => right.has(scope));
+}
+
+export default function ClientConfigDrawer({ tenantSlug, service, onClose, onSaved }: ClientConfigDrawerProps) {
+  const { isBusy, needsConfirm, error, setError, submit, reset } = useStepUpSubmit(tenantSlug);
   const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
-  const [status, setStatus] = useState<OidcService['status'] | undefined>(undefined);
-  const [redirectUris, setRedirectUris] = useState<string[]>([]);
-  const [uriInput, setUriInput] = useState('');
-  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>([]);
-  const [logoutUriInput, setLogoutUriInput] = useState('');
+  const [redirectUri, setRedirectUri] = useState('');
+  const [status, setStatus] = useState<ServiceStatus | ''>('');
   const [scopes, setScopes] = useState<string[]>([]);
   const [copiedClientId, setCopiedClientId] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useResetOnChange([service], () => {
-    if (service) {
-      setName(service.name);
-      setUrl(service.url);
-      setStatus(service.status);
-      setRedirectUris(service.redirectUris);
-      setUriInput('');
-      setPostLogoutRedirectUris(service.postLogoutRedirectUris);
-      setLogoutUriInput('');
-      setScopes(service.scopes);
-      setCopiedClientId(false);
-      setError(null);
-    }
+    setName(service?.name ?? '');
+    setRedirectUri(service?.redirectUri ?? '');
+    setStatus(service?.status ?? '');
+    setScopes(service?.scopes ?? []);
+    setCopiedClientId(false);
+    reset();
   });
 
   if (!service) return null;
+
+  const { clientUuid } = service;
+  const cleanName = name.trim();
+  const cleanRedirectUri = redirectUri.trim();
+  const changes: ServiceChanges = {};
+  if (cleanName !== service.name) changes.name = cleanName;
+  if (cleanRedirectUri !== service.redirectUri) changes.redirectUri = cleanRedirectUri;
+  if (!sameScopes(scopes, service.scopes)) changes.scopes = [...scopeSet(scopes)];
+  if (status && status !== service.status) changes.status = status;
+  const hasChanges = Object.keys(changes).length > 0;
+  const redirectChanged = changes.redirectUri !== undefined;
+  const disabling = service.status === 'active' && changes.status === 'disabled';
+  const created = new Date(service.createdAt);
+  const createdLabel = Number.isNaN(created.getTime()) ? 'Unavailable' : created.toISOString().slice(0, 10);
 
   const handleCopyClientId = async () => {
     try {
@@ -69,38 +78,6 @@ export default function ClientConfigDrawer({
     }
   };
 
-  const handleAddRedirectUri = () => {
-    const clean = uriInput.trim();
-    if (!clean) return;
-    if (!isValidHttpUrl(clean)) {
-      setError('Redirect URI must be a valid http:// or https:// URL.');
-      return;
-    }
-    if (redirectUris.includes(clean)) {
-      setError('This Redirect URI already exists.');
-      return;
-    }
-    setRedirectUris((prev) => [...prev, clean]);
-    setUriInput('');
-    setError(null);
-  };
-
-  const handleAddLogoutUri = () => {
-    const clean = logoutUriInput.trim();
-    if (!clean) return;
-    if (!isValidHttpUrl(clean)) {
-      setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
-      return;
-    }
-    if (postLogoutRedirectUris.includes(clean)) {
-      setError('This Post-Logout Redirect URI already exists.');
-      return;
-    }
-    setPostLogoutRedirectUris((prev) => [...prev, clean]);
-    setLogoutUriInput('');
-    setError(null);
-  };
-
   const toggleScope = (scope: string) => {
     if (scope === 'openid') return;
     setScopes((prev) =>
@@ -110,59 +87,20 @@ export default function ClientConfigDrawer({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!onSave) return;
-    const cleanName = name.trim();
-    const cleanUrl = url.trim();
-
-    if (!cleanName) {
+    if (isBusy || !hasChanges) return;
+    if (changes.name !== undefined && !cleanName) {
       setError('Service name cannot be empty.');
       return;
     }
-    if (!isValidHttpUrl(cleanUrl)) {
-      setError('Application URL must be a valid http:// or https:// URL.');
+    if (changes.redirectUri !== undefined && !isValidHttpUrl(cleanRedirectUri)) {
+      setError('Redirect URI must be a valid http:// or https:// URL.');
       return;
     }
-
-    let finalRedirectUris = [...redirectUris];
-    const pendingRedirect = uriInput.trim();
-    if (pendingRedirect) {
-      if (!isValidHttpUrl(pendingRedirect)) {
-        setError('Redirect URI must be a valid http:// or https:// URL.');
-        return;
-      }
-      if (!finalRedirectUris.includes(pendingRedirect)) {
-        finalRedirectUris = [...finalRedirectUris, pendingRedirect];
-      }
-    }
-
-    if (finalRedirectUris.length === 0) {
-      setError('At least one Redirect URI is required.');
-      return;
-    }
-
-    let finalLogoutUris = [...postLogoutRedirectUris];
-    const pendingLogout = logoutUriInput.trim();
-    if (pendingLogout) {
-      if (!isValidHttpUrl(pendingLogout)) {
-        setError('Post-Logout Redirect URI must be a valid http:// or https:// URL.');
-        return;
-      }
-      if (!finalLogoutUris.includes(pendingLogout)) {
-        finalLogoutUris = [...finalLogoutUris, pendingLogout];
-      }
-    }
-
-    // TODO: Gọi API PATCH /t/:slug/api/admin/clients/:id khi Backend sẵn sàng
-    const patch: Partial<Pick<OidcService, 'name' | 'url' | 'status' | 'redirectUris' | 'postLogoutRedirectUris' | 'scopes'>> = {
-      name: cleanName,
-      url: cleanUrl,
-      redirectUris: finalRedirectUris,
-      postLogoutRedirectUris: finalLogoutUris,
-      scopes,
-    };
-    if (status) patch.status = status;
-    onSave(service.id, patch);
-    onClose();
+    const requested = changes;
+    void submit(async () => {
+      const updated = await updateService(tenantSlug, clientUuid, requested);
+      onSaved(updated);
+    });
   };
 
   return (
@@ -172,7 +110,7 @@ export default function ClientConfigDrawer({
       aria-modal="true"
       aria-labelledby="service-drawer-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isBusy) onClose();
       }}
     >
       <form onSubmit={handleSubmit} className="drawer">
@@ -182,10 +120,10 @@ export default function ClientConfigDrawer({
               Configure {service.name}
             </h2>
             <div style={{ fontSize: '13px', color: 'var(--fg-muted)', marginTop: '2px' }}>
-              Service ID: {service.id} &bull; Created {service.createdAt}
+              Service ID: {service.clientId} &bull; Created {createdLabel}
             </div>
           </div>
-          <button type="button" className="inline-icon-btn" aria-label="Close drawer" onClick={onClose}>
+          <button type="button" className="inline-icon-btn" aria-label="Close drawer" disabled={isBusy} onClick={onClose}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
@@ -211,27 +149,14 @@ export default function ClientConfigDrawer({
             </span>
           </div>
           <div className="drawer__kv">
-            <span className="drawer__kv-label">Client Type</span>
-            <span className="drawer__kv-value">
-              {service.clientType === 'PUBLIC' ? 'Public (PKCE S256)' : 'Confidential (Secret + PKCE)'}
-            </span>
-          </div>
-          <div className="drawer__kv">
             <span className="drawer__kv-label">Client Secret</span>
             <span className="drawer__kv-value" style={{ color: 'var(--fg-muted)', fontWeight: 500 }}>
-              {service.clientType === 'PUBLIC'
-                ? 'Not applicable (Public Client)'
-                : 'Hashed (cannot be viewed again)'}
+              Not applicable (Public Client)
             </span>
           </div>
         </div>
-        
-        {!onSave && (
-          <div className="field__hint" role="status" style={{ padding: '0 var(--space-4)' }}>
-            Client configuration changes are managed directly in D1 for now.
-          </div>
-        )}
-        <fieldset disabled={!onSave} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+
+        <fieldset disabled={isBusy} onChange={() => setError(null)} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="field">
             <label htmlFor="edit-service-name" className="field__label">
               Service Name
@@ -241,10 +166,8 @@ export default function ClientConfigDrawer({
               type="text"
               className="input"
               value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (error) setError(null);
-              }}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
               required
             />
           </div>
@@ -257,14 +180,55 @@ export default function ClientConfigDrawer({
               id="edit-service-url"
               type="url"
               className="input"
-              value={url}
-              placeholder={!url ? 'Unavailable' : undefined}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                if (error) setError(null);
-              }}
+              placeholder="Unavailable"
+              disabled
+            />
+            <span className="field__hint">Application URL is unavailable.</span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-service-client-type" className="field__label">
+              Client Type
+            </label>
+            <select id="edit-service-client-type" className="input" value="public" disabled>
+              <option value="public">Public Client (PKCE S256)</option>
+            </select>
+            <span className="field__hint">Changing the client type is unavailable.</span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-redirect-uri" className="field__label">
+              Redirect URI
+            </label>
+            <input
+              id="edit-redirect-uri"
+              type="url"
+              className="input"
+              value={redirectUri}
+              maxLength={2048}
+              onChange={(e) => setRedirectUri(e.target.value)}
               required
             />
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-logout-uri" className="field__label">
+              Post-Logout Redirect URIs
+            </label>
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              <input
+                id="edit-logout-uri"
+                type="url"
+                className="input"
+                placeholder="Unavailable"
+                disabled
+              />
+              <button type="button" className="btn" disabled>
+                <FontAwesomeIcon icon={ICONS.add} />
+                <span>Add</span>
+              </button>
+            </div>
+            <span className="field__hint">Post-logout redirect URIs are unavailable.</span>
           </div>
 
           <div className="field">
@@ -274,109 +238,13 @@ export default function ClientConfigDrawer({
             <select
               id="edit-service-status"
               className="input"
-              value={status ?? ''}
-              onChange={(e) => setStatus(e.target.value as OidcService['status'])}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as ServiceStatus)}
             >
               {!status && <option value="">Unavailable</option>}
-              <option value="ACTIVE">Active (Accepting OIDC requests)</option>
-              <option value="INACTIVE">Inactive (Blocked from sign-in)</option>
+              <option value="active">Active (Accepting OIDC requests)</option>
+              <option value="disabled">Disabled (Blocked from sign-in)</option>
             </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="edit-redirect-uri" className="field__label">
-              Redirect URIs ({redirectUris.length})
-            </label>
-            <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <input
-                id="edit-redirect-uri"
-                type="url"
-                className="input"
-                placeholder="http://localhost:5174/callback"
-                value={uriInput}
-                onChange={(e) => {
-                  setUriInput(e.target.value);
-                  if (error) setError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddRedirectUri();
-                  }
-                }}
-              />
-              <button type="button" className="btn" onClick={handleAddRedirectUri}>
-                <FontAwesomeIcon icon={ICONS.add} />
-                <span>Add</span>
-              </button>
-            </div>
-
-            {redirectUris.length > 0 && (
-              <ul className="uri-list" style={{ marginTop: 'var(--space-2)' }}>
-                {redirectUris.map((uri) => (
-                  <li key={uri} className="uri-item">
-                    <span>{uri}</span>
-                    <button
-                      type="button"
-                      className="inline-icon-btn"
-                      aria-label={`Remove ${uri}`}
-                      onClick={() => setRedirectUris((prev) => prev.filter((item) => item !== uri))}
-                    >
-                      <FontAwesomeIcon icon={ICONS.close} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="field">
-            <label htmlFor="edit-logout-uri" className="field__label">
-              Post-Logout Redirect URIs ({postLogoutRedirectUris.length})
-            </label>
-            <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <input
-                id="edit-logout-uri"
-                type="url"
-                className="input"
-                placeholder="http://localhost:5174/"
-                value={logoutUriInput}
-                onChange={(e) => {
-                  setLogoutUriInput(e.target.value);
-                  if (error) setError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddLogoutUri();
-                  }
-                }}
-              />
-              <button type="button" className="btn" onClick={handleAddLogoutUri}>
-                <FontAwesomeIcon icon={ICONS.add} />
-                <span>Add</span>
-              </button>
-            </div>
-
-            {postLogoutRedirectUris.length > 0 && (
-              <ul className="uri-list" style={{ marginTop: 'var(--space-2)' }}>
-                {postLogoutRedirectUris.map((uri) => (
-                  <li key={uri} className="uri-item">
-                    <span>{uri}</span>
-                    <button
-                      type="button"
-                      className="inline-icon-btn"
-                      aria-label={`Remove ${uri}`}
-                      onClick={() =>
-                        setPostLogoutRedirectUris((prev) => prev.filter((item) => item !== uri))
-                      }
-                    >
-                      <FontAwesomeIcon icon={ICONS.close} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
 
           <div className="field">
@@ -391,7 +259,7 @@ export default function ClientConfigDrawer({
                   >
                     <input
                       type="checkbox"
-                      checked={scopes.includes(scope)}
+                      checked={isLocked || scopes.includes(scope)}
                       disabled={isLocked}
                       onChange={() => toggleScope(scope)}
                     />
@@ -401,21 +269,41 @@ export default function ClientConfigDrawer({
               })}
             </div>
           </div>
-
-          {error && (
-            <div className="alert alert--error" style={{ fontSize: '13px' }}>
-              {error}
-            </div>
-          )}
         </fieldset>
 
+        {redirectChanged && (
+          <div className="alert alert--info" style={{ fontSize: '13px' }}>
+            Sign-in to this app stops working until the app uses the new address.
+          </div>
+        )}
+        {disabling && (
+          <div className="alert alert--info" style={{ fontSize: '13px' }}>
+            Users can no longer sign in to this app. Apps may keep sessions they already have.
+          </div>
+        )}
+        {error && (
+          <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+            {error}
+          </div>
+        )}
+        {needsConfirm && (
+          <div className="alert alert--info" role="status" style={{ fontSize: '13px' }}>
+            This change needs a recent passkey check. Confirm with your passkey to continue.
+          </div>
+        )}
+
         <div className="drawer__footer">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" disabled={isBusy} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn--primary" disabled={!onSave}>
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={isBusy || !hasChanges}
+            aria-busy={isBusy}
+          >
             <FontAwesomeIcon icon={ICONS.check} />
-            <span>Save Changes</span>
+            <span>{isBusy ? 'Saving...' : needsConfirm ? 'Confirm with Passkey' : 'Save Changes'}</span>
           </button>
         </div>
       </form>

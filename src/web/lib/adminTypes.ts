@@ -1,7 +1,6 @@
 export type ManagedUserRole = 'ADMIN' | 'USER';
 export type ManagedUserStatus = 'ACTIVE' | 'PENDING_ENROLLMENT';
 export type EffectiveUserState = 'ACTIVE' | 'PENDING_ENROLLMENT' | 'DISABLED';
-export type OidcClientType = 'PUBLIC' | 'CONFIDENTIAL';
 
 export interface ManagedUser {
   id: string;
@@ -14,19 +13,6 @@ export interface ManagedUser {
   createdAt: string; // YYYY-MM-DD
   status: ManagedUserStatus;
   disabled: boolean;
-}
-
-export interface OidcService {
-  id: string;
-  clientId: string;
-  clientType: OidcClientType;
-  name: string;
-  status: 'ACTIVE' | 'INACTIVE';
-  url: string;
-  redirectUris: string[];
-  postLogoutRedirectUris: string[];
-  scopes: string[];
-  createdAt: string; // YYYY-MM-DD
 }
 
 export interface BulkSuspendPreview {

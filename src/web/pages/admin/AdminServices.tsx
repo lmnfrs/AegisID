@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useSessionMe } from "../../context/sessionMe";
-import type { OidcService } from "../../lib/adminTypes";
+import { createService } from "../../lib/adminServices";
+import type { OidcService, ServiceStatus } from "../../lib/adminServices";
 import AdminPagination from "../../components/admin/AdminPagination";
 import CreateServiceModal from "../../components/admin/CreateServiceModal";
 import { AVAILABLE_OIDC_SCOPES } from "../../lib/oidcScopes";
@@ -10,35 +11,24 @@ import ClientConfigDrawer from "../../components/admin/ClientConfigDrawer";
 import { ICONS } from "../../lib/icons";
 import { tenantPathFor } from "../../lib/tenantPath";
 
-type Service = {
-  clientId: string;
-  name: string;
-  redirectUri: string;
-  createdAt: number;
-  scopes: string[];
-};
-
 type ServicesPage = {
   ok: true;
-  services: Service[];
+  services: OidcService[];
   total: number;
   page: number;
   pageSize: number;
 };
 
-function toDrawerService(service: Service): Omit<OidcService, "status"> {
-  const createdAt = new Date(service.createdAt);
-  return {
-    id: service.clientId,
-    clientId: service.clientId,
-    clientType: "PUBLIC",
-    name: service.name,
-    createdAt: Number.isFinite(createdAt.getTime()) ? createdAt.toISOString().slice(0, 10) : "Unavailable",
-    url: "",
-    redirectUris: [service.redirectUri],
-    postLogoutRedirectUris: [],
-    scopes: service.scopes,
-  };
+function renderStatusPill(service: OidcService) {
+  if (service.status === "active") {
+    return (
+      <span className="status-pill status-pill--active">
+        <span className="status-pill__dot" aria-hidden="true" />
+        Active
+      </span>
+    );
+  }
+  return <span className="status-pill status-pill--danger">Disabled</span>;
 }
 
 export default function AdminServices() {
@@ -46,6 +36,7 @@ export default function AdminServices() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ServiceStatus | "">("");
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -54,12 +45,14 @@ export default function AdminServices() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [activeDrawerService, setActiveDrawerService] = useState<Omit<OidcService, "status"> | null>(null);
+  const [activeDrawerService, setActiveDrawerService] = useState<OidcService | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const search = searchQuery.trim();
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (search) query.set("q", search);
   if (dateFilter) query.set("date", dateFilter);
+  if (statusFilter) query.set("status", statusFilter);
 
   const servicesUrl = tenantPathFor(tenantSlug, "/api/v1/admin/services");
   const url = `${servicesUrl}?${query}`;
@@ -113,20 +106,34 @@ export default function AdminServices() {
   const handleResetFilters = () => {
     setSearchQuery("");
     setDateFilter("");
+    setStatusFilter("");
     setPage(1);
   };
 
+  const openCreateModal = () => {
+    setNotice(null);
+    setIsCreateOpen(true);
+  };
+
+  const openDrawer = (service: OidcService) => {
+    setNotice(null);
+    setActiveDrawerService(service);
+  };
+
+  // Reload on close, so reopening an app after a 409 shows its current values.
+  const closeDrawer = () => {
+    setActiveDrawerService(null);
+    setAttempt((value) => value + 1);
+  };
+
+  const handleServiceSaved = (service: OidcService) => {
+    setActiveDrawerService(null);
+    setNotice(`Saved changes to ${service.name}.`);
+    setAttempt((value) => value + 1);
+  };
+
   const handleCreateService = async (input: CreateServiceInput) => {
-    const response = await fetch(servicesUrl, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    const body = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
-    if (!response.ok || body?.ok !== true) {
-      throw new Error(body?.error || "Could not register service.");
-    }
+    await createService(tenantSlug, input);
 
     setIsCreateOpen(false);
     handleResetFilters();
@@ -143,11 +150,32 @@ export default function AdminServices() {
         </p>
       </div>
 
+      {notice && (
+        <div
+          className="alert alert--success"
+          role="status"
+          style={{ justifyContent: "space-between", alignItems: "center" }}
+        >
+          <div className="row" style={{ gap: "var(--space-2)", fontSize: "13px" }}>
+            <FontAwesomeIcon icon={ICONS.check} />
+            <span>{notice}</span>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            style={{ minHeight: "30px" }}
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="admin-toolbar">
         <button
           type="button"
           className="btn btn--primary"
-          onClick={() => setIsCreateOpen(true)}
+          onClick={openCreateModal}
         >
           <FontAwesomeIcon icon={ICONS.add} />
           <span>Add Service</span>
@@ -183,12 +211,15 @@ export default function AdminServices() {
         <label className="filter-control">
           <select
             aria-label="Filter by service status"
-            disabled
-            title="Service status is unavailable"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as ServiceStatus | "");
+              setPage(1);
+            }}
           >
-            <option>Status: All</option>
-            <option>Active</option>
-            <option>Inactive</option>
+            <option value="">Status: All</option>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled</option>
           </select>
         </label>
 
@@ -244,7 +275,7 @@ export default function AdminServices() {
             <span>
               Selected <b>{selectedIds.length}</b> service(s)
             </span>
-            <span style={{ color: "var(--fg-muted)" }}>Service status changes are unavailable.</span>
+            <span style={{ color: "var(--fg-muted)" }}>Bulk changes are unavailable. Change apps one at a time.</span>
           </div>
 
           <div className="admin-bulk-bar__actions">
@@ -337,7 +368,7 @@ export default function AdminServices() {
                     {service.clientId}
                   </div>
                 </td>
-                <td>Unavailable</td>
+                <td>{renderStatusPill(service)}</td>
                 <td
                   style={{
                     fontFamily: "var(--mono)",
@@ -351,7 +382,7 @@ export default function AdminServices() {
                   <button
                     type="button"
                     className="admin-action-link"
-                    onClick={() => setActiveDrawerService(toDrawerService(service))}
+                    onClick={() => openDrawer(service)}
                   >
                     Action
                   </button>
@@ -378,7 +409,7 @@ export default function AdminServices() {
                         Retry
                       </button>
                     </span>
-                  ) : search || dateFilter ? (
+                  ) : search || dateFilter || statusFilter ? (
                     "No services match your current search or filter criteria."
                   ) : (
                     "No OIDC apps registered for this tenant."
@@ -408,8 +439,10 @@ export default function AdminServices() {
       )}
 
       <ClientConfigDrawer
+        tenantSlug={tenantSlug}
         service={activeDrawerService}
-        onClose={() => setActiveDrawerService(null)}
+        onClose={closeDrawer}
+        onSaved={handleServiceSaved}
       />
     </div>
   );

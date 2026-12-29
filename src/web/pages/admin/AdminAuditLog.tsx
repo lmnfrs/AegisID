@@ -162,6 +162,9 @@ export default function AdminAuditLog() {
                 <option value="sign_in">Sign in</option>
                 <option value="oidc_authorized">OIDC authorized</option>
                 <option value="oidc_client_registered">OIDC client registered</option>
+                <option value="oidc_client_updated">App updated</option>
+                <option value="oidc_client_disabled">App disabled</option>
+                <option value="oidc_client_enabled">App enabled</option>
                 <option value="passkey_recovered">Passkey recovered</option>
                 <option value="user_created">User created</option>
                 <option value="user_invited">User invited</option>
