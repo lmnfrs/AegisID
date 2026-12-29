@@ -21,6 +21,7 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Register a public OIDC app |
 | PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Change an app's name, redirect URI, scopes or status |
+| POST | `/t/:slug/api/v1/admin/services/status` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Disable or enable 1 to 50 apps |
 | PUT | `/t/:slug/api/v1/admin/contact` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Replace the tenant's Contact Us details |
 
 Every route in the `admin` router runs `requireSession`, then `requireAdmin`, before routing. This applies to other methods and unknown paths too. See [Guard order](#guard-order).
@@ -470,6 +471,8 @@ The [dashboard activity log](../dash/README.md#activity-log) never returns `ipAd
 
 `GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), `date` (`YYYY-MM-DD`, UTC), and `status` (`active` or `disabled`). Any other `status` value returns `400`. Results are newest first, with ties ordered by client ID.
 
+The optional `scope` parameter (`openid`, `profile` or `email`) returns only apps that have that scope enabled. It combines with `q`, `date`, `status`, paging and `total`. Any other `scope` value, including an empty one, returns `400` with `{"ok": false, "error": "Invalid services query"}`.
+
 `POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, `redirectUri`, and optional `scopes`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
 
 Include optional `scopes` to set the app's allowlist. It is an array of distinct supported names, and it must include `openid`. The supported names are `openid`, `profile`, and `email`. Omit the list to use `["openid", "profile", "email"]`. Unsupported or repeated names are rejected with `400`. `scopeIds` is no longer accepted and returns `400`.
@@ -562,6 +565,53 @@ curl -sS -X PATCH http://localhost:5173/t/acme/api/v1/admin/services/<client-uui
 
 ---
 
+## POST /t/:slug/api/v1/admin/services/status
+
+Disables or enables 1 to 50 OIDC apps of this tenant in one request. A disabled app is refused at `/oidc/authorize`, `/oidc/token` and `/oidc/userinfo`, as described in [PATCH](#patch-tslugapiv1adminservicesclientuuid). The route follows the same pattern as [user status](#post-tslugapiv1adminusersstatus) (see [ADR 0012](../../../adr/0012-suspension-and-roles.md)).
+
+Guards run in this order: `requireSession`, `requireAdmin`, `bodyLimit` (8 KiB), `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `clientUuids` | array of strings | 1 to 50 distinct app UUIDs (`clientUuid`), each 1 to 64 characters. |
+| `status` | string | `active` or `disabled`. |
+
+- The body must contain only `clientUuids` and `status`. Any other field returns `400`.
+- The request applies to all listed apps or to none. If any UUID is not an app of this tenant, the response is `404` and nothing changes.
+- An app already in the requested state is left alone and gets no event. `changed` counts only the apps whose status changed.
+- Disabling also deletes the unused authorization codes of each app being disabled. Apps may keep the sessions they already have.
+- The status changes, the authorization code deletions and the audit events are written in one batch. Each changed app records `oidc_client_disabled` or `oidc_client_enabled`, with the acting admin, the app, and the request's `ipAddress` and `userAgent` (see [Audit Log](#audit-log)).
+
+**Success `200`**
+
+```json
+{ "ok": true, "changed": 2 }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Expected a JSON object"}` | The body is not a JSON object, for example an array or invalid JSON. |
+| `400` | `{"ok": false, "error": "Provide only clientUuids and status"}` | The body has any other field. |
+| `400` | `{"ok": false, "error": "Provide 1-50 distinct app IDs"}` | `clientUuids` is missing, not an array, empty, longer than 50, has repeats, or has a value that is not a string of 1 to 64 characters. |
+| `400` | `{"ok": false, "error": "Status must be active or disabled"}` | `status` has another value. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `404` | `{"ok": false, "error": "Unknown app"}` | Any UUID is not an app of this tenant. Nothing changes. |
+| `413` | `{"ok": false, "error": "Request body is too large"}` | Body above 8 KiB. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. The error is logged on the server and not returned. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/services/status \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"clientUuids":["<client-uuid>"],"status":"disabled"}'
+```
+
+---
+
 ## PUT /t/:slug/api/v1/admin/contact
 
 Replaces the Contact Us details of this tenant: a support email, a phone number, a web link and a note. Users see them at [`GET /dash/contact`](../dash/README.md#get-tslugapiv1dashcontact). Every save replaces all four values. There is no partial update.
@@ -649,4 +699,4 @@ After the update, the user's next request to an admin route succeeds without a n
 - More than one redirect URI per app.
 - Confidential clients. Apps are public clients with no secret.
 - Changing an app's client ID.
-- Bulk changes to apps.
+- Bulk changes to apps other than their status.

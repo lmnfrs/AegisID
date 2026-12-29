@@ -22,6 +22,7 @@ Step-up is a short window on the signed-in session that opens after the user re-
 | `POST /admin/users/status` and `POST /admin/users/:id/role` | A stolen admin cookie could otherwise suspend users or grant the admin role. |
 | `POST /admin/services` | A stolen admin cookie could otherwise register an app with a redirect URI of its choice. |
 | `PATCH /admin/services/:clientUuid` | A stolen admin cookie could otherwise point an app's redirect URI at another site, or turn an app off. |
+| `POST /admin/services/status` | A stolen admin cookie could otherwise turn off up to 50 apps in one request. |
 | `PUT /admin/contact` | A stolen admin cookie could otherwise send users to a fake support address from Contact Us. |
 
 While the window is closed each of these returns, before running the handler:
