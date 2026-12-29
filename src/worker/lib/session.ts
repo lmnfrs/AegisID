@@ -25,9 +25,10 @@ export function sessionCookieName(requestUrl: string): string {
   return isHttps(requestUrl) ? "__Secure-aegis_session" : "aegis_session";
 }
 
-// Every session route is mounted under /t/:slug and validates the slug before reaching here.
-function cookiePath(c: Context<{ Bindings: Env }>): string {
-  return `/t/${c.req.param("slug") ?? ""}`;
+// `slug` must come from a validated source: a tenant route's :slug after validSlug, or the tenants
+// table (tenant-neutral sign-in), whose slugs are validated when the tenant is created.
+function cookiePath(slug: string): string {
+  return `/t/${slug}`;
 }
 
 // Sessions before per-tenant scoping used Path=/ (and __Host- on https). Clear them so a stale
@@ -40,6 +41,7 @@ function clearLegacyCookies(c: Context<{ Bindings: Env }>): void {
 export async function createSession(
   c: Context<{ Bindings: Env }>,
   tenantId: string,
+  slug: string,
   userId: string,
   credentialId: string,
   attachment: "platform" | "cross-platform" | null,
@@ -81,7 +83,7 @@ export async function createSession(
     httpOnly: true,
     secure: isHttps(c.req.url),
     sameSite: "Lax",
-    path: cookiePath(c),
+    path: cookiePath(slug),
     maxAge: SESSION_TTL_SECONDS,
   });
   clearLegacyCookies(c);
@@ -123,7 +125,7 @@ export async function destroySession(
       .bind(idHash, tenantId)
       .run();
   }
-  deleteCookie(c, name, { path: cookiePath(c), secure: isHttps(c.req.url) });
+  deleteCookie(c, name, { path: cookiePath(c.req.param("slug") ?? ""), secure: isHttps(c.req.url) });
   clearLegacyCookies(c);
 }
 

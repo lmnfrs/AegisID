@@ -4,6 +4,7 @@ import { generateRegistrationOptions, verifyRegistrationResponse } from "@simple
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { encryptSecret, randomToken, sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
+import { passkeyLabel } from "../lib/passkey-label";
 import { authRateLimit } from "../lib/ratelimit";
 import { requestDetails } from "../lib/request-details";
 import { base32Encode, generateTotpSecret, otpauthUri, verifyTotp } from "../lib/totp";
@@ -47,6 +48,7 @@ type EnrollmentInfo = {
   tenantId: string;
   userId: string;
   username: string;
+  tenantName: string;
   userHandle: Uint8Array<ArrayBuffer>;
   txHash: Uint8Array<ArrayBuffer>;
 };
@@ -69,18 +71,21 @@ const requireEnrollment: MiddlewareHandler<{ Bindings: Env }, any> = async (c, n
     const txHash = await sha256(match[1]);
     const row = await c.env.DB
       .prepare(
-        "SELECT users.id, users.username, users.user_handle FROM enrollment_invitations " +
+        "SELECT users.id, users.username, users.user_handle, tenants.name AS tenant_name " +
+          "FROM enrollment_invitations " +
           "JOIN users ON users.tenant_id = enrollment_invitations.tenant_id " +
           "AND users.id = enrollment_invitations.user_id " +
+          "JOIN tenants ON tenants.id = enrollment_invitations.tenant_id " +
           `WHERE enrollment_invitations.${LIVE_TX}`,
       )
       .bind(tenantId, txHash, Date.now())
-      .first<{ id: string; username: string; user_handle: unknown }>();
+      .first<{ id: string; username: string; user_handle: unknown; tenant_name: string }>();
     if (!row) return c.json(UNAUTHORIZED, 401, NO_STORE);
     c.set("enrollment", {
       tenantId,
       userId: row.id,
       username: row.username,
+      tenantName: row.tenant_name,
       userHandle: toBytes(row.user_handle),
       txHash,
     });
@@ -136,12 +141,13 @@ enroll.post("/start", authRateLimit, requireTurnstile("enroll_start"), async (c)
 });
 
 enroll.post("/passkey/options", authRateLimit, requireEnrollment, async (c) => {
-  const { tenantId, userId, username, userHandle } = c.get("enrollment");
+  const { tenantId, userId, username, tenantName, userHandle } = c.get("enrollment");
   try {
     const options = await generateRegistrationOptions({
       rpName: c.env.RP_NAME,
       rpID: c.env.RP_ID,
-      userName: username,
+      userName: passkeyLabel(username, tenantName),
+      userDisplayName: passkeyLabel(username, tenantName),
       userID: userHandle,
       attestationType: "none",
       authenticatorSelection: { residentKey: "required", userVerification: "required" },

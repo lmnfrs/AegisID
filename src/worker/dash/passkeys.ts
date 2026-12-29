@@ -4,6 +4,7 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { expectedOrigin } from "../lib/origin";
+import { passkeyLabel } from "../lib/passkey-label";
 import { authRateLimit } from "../lib/ratelimit";
 import { requireStepUp } from "../lib/stepup";
 import {
@@ -133,16 +134,20 @@ passkeys.post("/passkeys/register/options", authRateLimit, requireStepUp, async 
   const { tenantId, userId, username } = c.get("session");
   try {
     const handle = await c.env.DB
-      .prepare("SELECT user_handle FROM users WHERE tenant_id = ? AND id = ?")
+      .prepare(
+        "SELECT u.user_handle, t.name AS tenant_name FROM users u JOIN tenants t ON t.id = u.tenant_id " +
+          "WHERE u.tenant_id = ? AND u.id = ?",
+      )
       .bind(tenantId, userId)
-      .first<{ user_handle: unknown }>();
+      .first<{ user_handle: unknown; tenant_name: string }>();
     if (!handle) return c.json({ ok: false, error: "Unauthorized" }, 401, NO_STORE);
 
     const existing = await credentialsOf(c.env.DB, tenantId, userId);
     const options = await generateRegistrationOptions({
       rpName: c.env.RP_NAME,
       rpID: c.env.RP_ID,
-      userName: username,
+      userName: passkeyLabel(username, handle.tenant_name),
+      userDisplayName: passkeyLabel(username, handle.tenant_name),
       userID: toBytes(handle.user_handle),
       attestationType: "none",
       authenticatorSelection: { residentKey: "required", userVerification: "required" },

@@ -5,6 +5,7 @@ import { devTenants } from "./dev/tenants";
 import { devToken } from "./dev/token";
 import { recover } from "./recover";
 import { login } from "./login";
+import { neutralLogin } from "./login/neutral";
 import { enroll } from "./enroll";
 import { dash } from "./dash";
 import { admin } from "./admin";
@@ -44,6 +45,9 @@ if (showDev) t.route("/api/v1/dev/auth", auth);
 
 if (showDev) app.route("/api/v1/dev/tenants", devTenants);
 if (showDev) app.route("/api/v1/dev/token", devToken);
+
+// Tenant-neutral sign-in: the one production route outside /t/:slug (ADR 0014). Not dev-gated.
+app.route("/api/v1/login", neutralLogin);
 
 app.route("/", t);
 

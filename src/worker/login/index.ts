@@ -1,12 +1,7 @@
 import { Hono } from "hono";
-import { isoBase64URL } from "@simplewebauthn/server/helpers";
-import {
-  generateAuthenticationOptions,
-  verifyAuthenticationResponse,
-} from "@simplewebauthn/server";
-import { expectedOrigin } from "../lib/origin";
+import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import { authRateLimit } from "../lib/ratelimit";
-import { createSession, destroySession } from "../lib/session";
+import { destroySession } from "../lib/session";
 import {
   credentialsOf,
   errorMessage,
@@ -18,18 +13,13 @@ import {
   takeChallenge,
   validSlug,
 } from "../lib/webauthn-db";
+import { ACCOUNT_DISABLED, completeSignIn, requireJson } from "./shared";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 
 // Passkey sign-in for the tenant portal. Mounted under /t/:slug/api/v1/login by
 // src/worker/index.ts. Successful sign-in sets a server-side session cookie (see ../lib/session.ts);
 // no token is returned in the body.
 export const login = new Hono<{ Bindings: Env }>();
-
-const ACCOUNT_DISABLED = {
-  ok: false,
-  code: "ACCOUNT_DISABLED",
-  error: "This account has been disabled. Contact your administrator.",
-} as const;
 
 function parseUsername(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -80,7 +70,7 @@ login.post("/options", authRateLimit, async (c) => {
   }
 });
 
-login.post("/verify", authRateLimit, async (c) => {
+login.post("/verify", authRateLimit, requireJson, async (c) => {
   const slug = c.req.param("slug") ?? "";
   if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
 
@@ -103,35 +93,22 @@ login.post("/verify", authRateLimit, async (c) => {
     if (stored.userId && stored.userId !== known.userId) {
       return c.json({ ok: false, error: "Credential does not belong to this username" }, 400);
     }
-    const presentedHandle = response.response?.userHandle;
-    if (presentedHandle !== undefined && presentedHandle !== null) {
-      if (presentedHandle !== isoBase64URL.fromBuffer(known.userHandle)) {
-        return c.json({ ok: false, error: "User handle does not match credential" }, 400);
-      }
-    }
-
-    const result = await verifyAuthenticationResponse({
+    const result = await completeSignIn(c, {
+      tenantId,
+      slug,
+      known,
       response,
-      expectedChallenge: stored.challenge,
-      expectedOrigin: expectedOrigin(c.env.RP_ORIGIN, c.req.url),
-      expectedRPID: c.env.RP_ID,
-      credential: known.credential,
-      requireUserVerification: true,
+      challenge: stored.challenge,
     });
-    if (!result.verified) return c.json({ ok: false, error: "Authentication not verified" }, 400);
-    // Answered only after a valid assertion, so the response does not reveal suspension to anyone else.
-    if (!known.active) return c.json(ACCOUNT_DISABLED, 403);
-
-    await c.env.DB
-      .prepare(
-        "UPDATE credentials SET counter = ?, last_used_at = ? WHERE tenant_id = ? AND id = ?",
-      )
-      .bind(result.authenticationInfo.newCounter, Date.now(), tenantId, known.credential.id)
-      .run();
-    const attachment = response.authenticatorAttachment === "platform" ||
-      response.authenticatorAttachment === "cross-platform" ? response.authenticatorAttachment : null;
-    const created = await createSession(c, tenantId, known.userId, known.credential.id, attachment);
-    if (!created) return c.json(ACCOUNT_DISABLED, 403);
+    // A library error is logged and answered by the catch below.
+    if (result.outcome === "invalid") throw result.error;
+    if (result.outcome === "handle_mismatch") {
+      return c.json({ ok: false, error: "User handle does not match credential" }, 400);
+    }
+    if (result.outcome === "unverified") {
+      return c.json({ ok: false, error: "Authentication not verified" }, 400);
+    }
+    if (result.outcome === "disabled") return c.json(ACCOUNT_DISABLED, 403);
     return c.json({ ok: true, username: known.username });
   } catch (error) {
     console.error(JSON.stringify({ msg: "login verify failed", error: errorMessage(error) }));

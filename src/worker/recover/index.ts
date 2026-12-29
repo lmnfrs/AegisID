@@ -11,6 +11,7 @@ import {
 } from "../lib/jwt";
 import { sha256 } from "../lib/crypto";
 import { expectedOrigin } from "../lib/origin";
+import { passkeyLabel } from "../lib/passkey-label";
 import { authRateLimit } from "../lib/ratelimit";
 import { requestDetails } from "../lib/request-details";
 import { requireToken } from "../lib/auth";
@@ -342,9 +343,12 @@ recover.post(
       if (!tenantId || !(await grantIsLive(c.env.DB, claims.jti, tenantId, claims.sub))) return unauthorized();
 
       const user = await c.env.DB
-        .prepare("SELECT username, user_handle FROM users WHERE tenant_id = ? AND id = ?")
+        .prepare(
+          "SELECT u.username, u.user_handle, t.name AS tenant_name FROM users u " +
+            "JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ?",
+        )
         .bind(tenantId, claims.sub)
-        .first<{ username: string; user_handle: unknown }>();
+        .first<{ username: string; user_handle: unknown; tenant_name: string }>();
       if (!user) return unauthorized();
 
       // Old credentials stay excluded: a lost authenticator cannot be re-added as the new one.
@@ -352,7 +356,8 @@ recover.post(
       const options = await generateRegistrationOptions({
         rpName: c.env.RP_NAME,
         rpID: c.env.RP_ID,
-        userName: user.username,
+        userName: passkeyLabel(user.username, user.tenant_name),
+        userDisplayName: passkeyLabel(user.username, user.tenant_name),
         userID: toBytes(user.user_handle),
         attestationType: "none",
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
