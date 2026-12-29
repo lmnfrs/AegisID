@@ -13,8 +13,8 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 
 - `/` renders `Home` and is always mounted. It has one **Sign in** button, a `<Link>` to `/login`. Below it, under "Your organizations", are the tenants this browser has signed in to, read from `lib/knownTenants.ts` (`localStorage`). Each links to `/t/<slug>/dash`. Home links to no fixed tenant.
 - `/login` renders `NeutralLogin` (`pages/NeutralLogin.tsx`), the tenant-neutral passkey sign-in. It is outside `/t/:slug` and calls `/api/v1/login/options` and `/api/v1/login/verify` through `usePasskeyAuth`. It takes no slug and ignores any `return` parameter. After a successful sign-in it opens `/t/<slug>/dash/profile`, using the `slug` from the response. A user with no passkey gets only text: use your organization's own sign-in link, or contact your administrator.
-- Tenant pages live under `/t/:slug/`: `login`, `authorize`, `enroll`, `recovery`, `verify-email`, and `dash` (the User Portal, with children `profile`, `passkey`, `recovery`, `activity`, `settings` and `contact`). Read `slug` with `useParams()` and build links with `encodeURIComponent(slug)`.
-- `/dev` is a parent route. `DevLayout` draws the nav bar and an `<Outlet />`. Its children are `index`, `components`, `email`, `webauthn`, `tenants` and `users`.
+- Tenant pages live under `/t/:slug/`: `login`, `enroll`, `recovery`, `verify-email`, `stepup`, `admin` (admins only: `users`, `services`, `audit-log` and `recoveries`), and `dash` (the User Portal, with children `profile`, `passkey`, `recovery`, `activity`, `settings` and `contact`). Read `slug` with `useParams()` and build links with `encodeURIComponent(slug)`.
+- `/dev` is a parent route. `DevLayout` draws the nav bar and an `<Outlet />`. Its children are an index page and the entries in `pages/dev/devPages.ts`: `components`, `tenants`, `users`, `webauthn`, `email`, `token` and `recovery-setup`.
 - One expression gates every dev route, in `App.tsx`:
 
   ```ts
@@ -59,8 +59,8 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 - Dark mode: `prefers-color-scheme: dark` redefines the tokens, unless `<html>` has `data-theme="light"`. `data-theme="dark"` forces dark. `DevShowcase` sets the attribute.
 - Reuse the component classes: `.btn` (with `--primary`, `--danger` or `--block`), `.input`, `.field`, `.card` and `.alert` (with `--info`, `--success` or `--error`). `ui.tsx` already applies them.
 - DataTables overrides are scoped under `.dt-container`. Add table styles there and nowhere else.
-- Logos use `<picture>` with a `prefers-color-scheme: dark` source (`Home.tsx`). The `data-theme` attribute does not change the logo.
-- `App.css` is leftover Vite starter CSS. No component uses its classes. Put new styles in `index.css`.
+- Use `components/BrandLogo.tsx` for the logo. It follows the chosen theme.
+- Put new global styles in `index.css`.
 
 ## Type checking and lint
 
@@ -71,7 +71,7 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 
 ## Gotchas
 
-- `showDev` is written twice, in `App.tsx` and `Home.tsx`. Change both together.
+- `showDev` is written three times, in `App.tsx`, `Home.tsx` and `PasskeyLoginCard.tsx`. Change them together.
 - Passkeys work only at `http://localhost:5173`. Do not use `127.0.0.1` or a LAN IP.
 - StrictMode renders and runs effects twice in dev. Keep effects safe to repeat, and clean up in the return function.
 - DataTable reads `columns` and `options` once, at mount. Later changes are ignored. A change to `data` clears the table and redraws it. Define column and options objects at module level, as `DevTenants.tsx` does.
