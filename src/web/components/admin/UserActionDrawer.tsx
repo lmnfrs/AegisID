@@ -4,19 +4,17 @@ import { ICONS } from "../../lib/icons";
 
 interface UserActionDrawerProps {
   user: ManagedUser | null;
-  isLastActiveAdmin: boolean;
   // True when the drawer's user is the signed-in administrator.
   isSelf: boolean;
   onClose: () => void;
   onRequestApproveEnrollment: (user: ManagedUser) => void;
   onRequestAssistedRecovery: (user: ManagedUser) => void;
-  onToggleRole: (userId: string) => void;
-  onToggleSuspend: (userId: string) => void;
+  onToggleRole: (user: ManagedUser) => void;
+  onToggleSuspend: (user: ManagedUser) => void;
 }
 
 export default function UserActionDrawer({
   user,
-  isLastActiveAdmin,
   isSelf,
   onClose,
   onRequestApproveEnrollment,
@@ -28,6 +26,7 @@ export default function UserActionDrawer({
 
   const isPending = user.status === "PENDING_ENROLLMENT";
   const isDisabled = user.disabled;
+  const selfReason = "You cannot change your own account. Ask another administrator.";
   const recoveryBlockedReason = isDisabled
     ? "A disabled user cannot be recovered."
     : !user.email
@@ -193,13 +192,9 @@ export default function UserActionDrawer({
           <button
             type="button"
             className="btn btn--block"
-            disabled={isLastActiveAdmin && user.role === "ADMIN"}
-            title={
-              isLastActiveAdmin && user.role === "ADMIN"
-                ? "Cannot demote the last active Administrator in this tenant."
-                : undefined
-            }
-            onClick={() => onToggleRole(user.id)}
+            disabled={isSelf}
+            title={isSelf ? selfReason : undefined}
+            onClick={() => onToggleRole(user)}
           >
             <FontAwesomeIcon icon={ICONS.adminShield} />
             <span>
@@ -209,32 +204,24 @@ export default function UserActionDrawer({
             </span>
           </button>
 
-          {!isPending && (
-            <button
-              type="button"
-              className={
-                isDisabled
-                  ? "btn btn--primary btn--block"
-                  : "btn btn--danger btn--block"
-              }
-              disabled={isLastActiveAdmin && !isDisabled}
-              title={
-                isLastActiveAdmin && !isDisabled
-                  ? "Cannot disable the last active Administrator in this tenant."
-                  : undefined
-              }
-              onClick={() => onToggleSuspend(user.id)}
-            >
-              <FontAwesomeIcon icon={isDisabled ? ICONS.check : ICONS.ban} />
-              <span>{isDisabled ? "Enable Account" : "Disable Account"}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={
+              isDisabled
+                ? "btn btn--primary btn--block"
+                : "btn btn--danger btn--block"
+            }
+            disabled={isSelf}
+            title={isSelf ? selfReason : undefined}
+            onClick={() => onToggleSuspend(user)}
+          >
+            <FontAwesomeIcon icon={isDisabled ? ICONS.check : ICONS.ban} />
+            <span>{isDisabled ? "Enable Account" : "Disable Account"}</span>
+          </button>
 
-          {isLastActiveAdmin && (
+          {isSelf && (
             <div className="alert alert--info" style={{ fontSize: "12px" }}>
-              Protected: This account is the last active Administrator in the
-              tenant. Assign another Administrator before changing role or
-              suspending.
+              {selfReason}
             </div>
           )}
         </div>

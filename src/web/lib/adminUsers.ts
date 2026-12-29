@@ -18,7 +18,7 @@ export type AdminUsersQuery = {
   page: number; pageSize: number; q?: string; date?: string;
   role?: 'admin' | 'user'; status?: 'active' | 'pending_enrollment' | 'disabled';
 };
-export type AdminUsersResult = { users: ManagedUser[]; page: number; pageSize: number; total: number; activeAdminCount: number };
+export type AdminUsersResult = { users: ManagedUser[]; page: number; pageSize: number; total: number };
 const pending = new Map<string, Promise<AdminUsersResult>>();
 
 export function loadAdminUsers(slug: string, tenantId: string, userId: string, query: AdminUsersQuery): Promise<AdminUsersResult> {
@@ -33,9 +33,9 @@ export function loadAdminUsers(slug: string, tenantId: string, userId: string, q
     credentials: 'same-origin', headers: { Accept: 'application/json' },
   }).then(async (res) => {
     if (!res.ok) throw new Error('Unable to load users.');
-    const body = await res.json() as { ok?: boolean; users?: ApiUser[]; page: number; pageSize: number; total: number; activeAdminCount: number } | null;
+    const body = await res.json() as { ok?: boolean; users?: ApiUser[]; page: number; pageSize: number; total: number } | null;
     if (body?.ok !== true || !Array.isArray(body.users)) throw new Error('Unable to load users.');
-    return { page: body.page, pageSize: body.pageSize, total: body.total, activeAdminCount: body.activeAdminCount, users: body.users.map((user): ManagedUser => ({
+    return { page: body.page, pageSize: body.pageSize, total: body.total, users: body.users.map((user): ManagedUser => ({
       id: user.id,
       name: user.fullName?.trim() || user.username,
       email: user.email ?? '',
@@ -91,4 +91,14 @@ export function inviteAdminUser(slug: string, userId: string): Promise<void> {
 // everywhere and removes the authenticator app. Any earlier recovery link for this user stops working.
 export function startAssistedRecovery(slug: string, userId: string): Promise<void> {
   return post(slug, `/users/${encodeURIComponent(userId)}/recovery`, {});
+}
+
+// Sets every listed user to active or suspended. The server applies all of them or none.
+export function setUsersStatus(slug: string, userIds: string[], status: 'active' | 'suspended'): Promise<void> {
+  return post(slug, '/users/status', { userIds, status });
+}
+
+// Grants or removes the administrator role. The server refuses changes to the signed-in administrator's own account.
+export function setUserRole(slug: string, userId: string, role: 'admin' | 'user'): Promise<void> {
+  return post(slug, `/users/${encodeURIComponent(userId)}/role`, { role });
 }

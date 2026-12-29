@@ -31,7 +31,7 @@ export interface OidcService {
 
 export interface BulkSuspendPreview {
   eligibleUsers: ManagedUser[];
-  protectedAdmins: ManagedUser[];
+  self: ManagedUser | null;
   skippedNonActive: ManagedUser[];
 }
 
@@ -40,30 +40,14 @@ export function getEffectiveUserState(user: ManagedUser): EffectiveUserState {
   return user.status;
 }
 
-export function resolveSuspendTargets(
-  allUsers: ManagedUser[],
-  requestedIds: string[],
-  activeAdminCount = allUsers.filter(
-    (u) => u.role === 'ADMIN' && u.status === 'ACTIVE' && !u.disabled
-  ).length
-): BulkSuspendPreview {
-  const idSet = new Set(requestedIds);
-  const selected = allUsers.filter((u) => idSet.has(u.id));
-
-  const activeSelected = selected.filter((u) => u.status === 'ACTIVE' && !u.disabled);
-  const skippedNonActive = selected.filter((u) => u.status !== 'ACTIVE' || u.disabled);
-
-  const selectedActiveAdmins = activeSelected.filter((u) => u.role === 'ADMIN');
-  const remainingAdmins = activeAdminCount - selectedActiveAdmins.length;
-
-  const protectedAdminIds = new Set<string>();
-  if (remainingAdmins <= 0 && selectedActiveAdmins.length > 0) {
-    protectedAdminIds.add(selectedActiveAdmins[0].id);
-  }
+// The server refuses to change the signed-in administrator's own account, so that user is reported apart.
+export function resolveSuspendTargets(selected: ManagedUser[], selfId: string): BulkSuspendPreview {
+  const self = selected.find((u) => u.id === selfId) ?? null;
+  const others = selected.filter((u) => u.id !== selfId);
 
   return {
-    eligibleUsers: activeSelected.filter((u) => !protectedAdminIds.has(u.id)),
-    protectedAdmins: activeSelected.filter((u) => protectedAdminIds.has(u.id)),
-    skippedNonActive,
+    eligibleUsers: others.filter((u) => u.status === 'ACTIVE' && !u.disabled),
+    self,
+    skippedNonActive: others.filter((u) => u.status !== 'ACTIVE' || u.disabled),
   };
 }

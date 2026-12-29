@@ -79,10 +79,10 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
         WHEN 'user_enrolled' THEN 'user enrolled'
         WHEN 'recovery_issued' THEN 'recovery issued'
         WHEN 'recovery_cancelled' THEN 'recovery cancelled'
-        WHEN 'user_suspended' THEN 'user suspended'
-        WHEN 'user_reactivated' THEN 'user reactivated'
-        WHEN 'admin_granted' THEN 'admin granted'
-        WHEN 'admin_revoked' THEN 'admin revoked' ELSE '' END, lower(?)) > 0)`);
+        WHEN 'user_suspended' THEN 'user disabled'
+        WHEN 'user_reactivated' THEN 'user enabled'
+        WHEN 'admin_granted' THEN 'admin role granted'
+        WHEN 'admin_revoked' THEN 'admin role revoked' ELSE '' END, lower(?)) > 0)`);
     bindings.push(search, search, search, search, search, search, search);
   }
 

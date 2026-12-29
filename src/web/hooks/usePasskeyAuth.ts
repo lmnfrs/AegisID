@@ -163,6 +163,18 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
         }),
       });
 
+      if (verifyRes.status === 403) {
+        const denied = (await verifyRes.clone().json().catch(() => null)) as { code?: string } | null;
+        if (denied?.code === 'ACCOUNT_DISABLED') {
+          setStatus('error');
+          setErrorKind('disabled');
+          setErrorMessage(
+            'This account has been disabled by your Tenant Administrator. Please contact IT support.',
+          );
+          return null;
+        }
+      }
+
       if (!verifyRes.ok) {
         const body = (await verifyRes.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? 'Passkey verification failed. Please try again.');

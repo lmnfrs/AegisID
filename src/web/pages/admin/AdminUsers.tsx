@@ -18,6 +18,8 @@ import type {
   ManagedUserRole,
 } from "../../lib/adminTypes";
 import BulkSuspendDialog from "../../components/admin/BulkSuspendDialog";
+import AccountChangeDialog from "../../components/admin/AccountChangeDialog";
+import type { AccountChange } from "../../components/admin/AccountChangeDialog";
 
 type UserFilters = Pick<AdminUsersQuery, "date" | "role" | "status">;
 
@@ -121,6 +123,11 @@ const userTableOptions: DataTableOptions = {
 };
 
 const emptyUsers: ManagedUser[] = [];
+const emptySuspendPreview: BulkSuspendPreview = {
+  eligibleUsers: [],
+  self: null,
+  skippedNonActive: [],
+};
 
 export default function AdminUsers() {
   const me = useSessionMe();
@@ -143,12 +150,9 @@ export default function AdminUsers() {
 
   const [inviteTarget, setInviteTarget] = useState<ManagedUser | null>(null);
   const [recoveryTarget, setRecoveryTarget] = useState<ManagedUser | null>(null);
+  const [accountChange, setAccountChange] = useState<{ user: ManagedUser; change: AccountChange } | null>(null);
 
-  const [suspendDialog, setSuspendDialog] = useState<BulkSuspendPreview>({
-    eligibleUsers: [],
-    protectedAdmins: [],
-    skippedNonActive: [],
-  });
+  const [suspendDialog, setSuspendDialog] = useState<BulkSuspendPreview>(emptySuspendPreview);
 
   const fetchUsers: DataTableOptions["ajax"] = (input, drawPage, settings) => {
     const token = Symbol();
@@ -184,7 +188,6 @@ export default function AdminUsers() {
     );
   };
   const users = result?.users ?? emptyUsers;
-  const activeAdminCount = result?.activeAdminCount ?? 0;
   const paginatedUsers = users;
   const activeDrawerUser = users.find((u) => u.id === activeDrawerUserId) ?? null;
 
@@ -196,7 +199,7 @@ export default function AdminUsers() {
     [selectedUsers],
   );
 
-  const suspendPreview = resolveSuspendTargets(selectedUsers, selectedIds, activeAdminCount);
+  const suspendPreview = resolveSuspendTargets(selectedUsers, me.userId);
 
   const allOnPageSelected =
     paginatedUsers.length > 0 &&
@@ -227,8 +230,6 @@ export default function AdminUsers() {
     updateFilters({});
   };
 
-  const actionUnavailable = () => setNotice({ kind: "error", text: "This action is not available yet." });
-
   const handleUserCreated = (name: string) => {
     setIsCreateOpen(false);
     setNotice({
@@ -252,9 +253,34 @@ export default function AdminUsers() {
     setNotice({ kind: "success", text: `Assisted recovery link sent to ${user.email}. It is valid for 15 minutes and works once.` });
   };
 
-  const handleConfirmBulkSuspend = () => {
-    setSuspendDialog({ eligibleUsers: [], protectedAdmins: [], skippedNonActive: [] });
-    actionUnavailable();
+  const handleSuspended = (users: ManagedUser[]) => {
+    setSuspendDialog(emptySuspendPreview);
+    setActiveDrawerUserId(null);
+    setSelectedUsers([]);
+    setNotice({
+      kind: "success",
+      text: users.length > 1
+        ? `${users.length} users were disabled. Their sessions have ended.`
+        : users[0].status === "PENDING_ENROLLMENT"
+          ? `${users[0].name} was disabled. Any invitation link they had no longer works.`
+          : `${users[0].name} was disabled. Their sessions have ended.`,
+    });
+    table.current?.dt()?.ajax.reload();
+  };
+
+  const handleAccountChanged = (user: ManagedUser, change: AccountChange) => {
+    const messages: Record<AccountChange, string> = {
+      reactivate: user.status === "PENDING_ENROLLMENT"
+        ? `${user.name}'s account was enabled. Open Action to issue a new enrollment link.`
+        : `${user.name}'s account was enabled.`,
+      make_admin: `${user.name} is now an Administrator.`,
+      remove_admin: `${user.name} is no longer an Administrator.`,
+    };
+    setAccountChange(null);
+    setActiveDrawerUserId(null);
+    setSelectedUsers([]);
+    setNotice({ kind: "success", text: messages[change] });
+    table.current?.dt()?.ajax.reload();
   };
 
   return (
@@ -378,7 +404,7 @@ export default function AdminUsers() {
             </span>
             <span style={{ color: "var(--fg-muted)" }}>&bull;</span>
             <span>
-              <b>{suspendPreview.eligibleUsers.length}</b> suspendable
+              <b>{suspendPreview.eligibleUsers.length}</b> can be disabled
             </span>
           </div>
 
@@ -408,15 +434,15 @@ export default function AdminUsers() {
               disabled={suspendPreview.eligibleUsers.length === 0}
               title={
                 suspendPreview.eligibleUsers.length === 0
-                  ? suspendPreview.protectedAdmins.length > 0
-                    ? "Cannot suspend the last active Administrator in this tenant."
-                    : "Only Active users can be suspended."
-                  : "Suspend selected active users"
+                  ? suspendPreview.self
+                    ? "You cannot change your own account. Ask another administrator."
+                    : "Only Active users can be disabled in bulk."
+                  : "Disable selected active users"
               }
               onClick={() => setSuspendDialog(suspendPreview)}
             >
               <FontAwesomeIcon icon={ICONS.ban} />
-              <span>Suspend ({suspendPreview.eligibleUsers.length})</span>
+              <span>Disable ({suspendPreview.eligibleUsers.length})</span>
             </button>
 
             <button
@@ -480,19 +506,19 @@ export default function AdminUsers() {
 
       <UserActionDrawer
         user={activeDrawerUser}
-        isLastActiveAdmin={
-          Boolean(activeDrawerUser) &&
-          activeDrawerUser?.role === "ADMIN" &&
-          activeDrawerUser?.status === "ACTIVE" &&
-          !activeDrawerUser?.disabled &&
-          activeAdminCount <= 1
-        }
         isSelf={activeDrawerUser?.id === me.userId}
         onClose={() => setActiveDrawerUserId(null)}
         onRequestApproveEnrollment={setInviteTarget}
         onRequestAssistedRecovery={setRecoveryTarget}
-        onToggleRole={actionUnavailable}
-        onToggleSuspend={actionUnavailable}
+        onToggleRole={(user) =>
+          setAccountChange({ user, change: user.role === "ADMIN" ? "remove_admin" : "make_admin" })
+        }
+        onToggleSuspend={(user) =>
+          user.disabled
+            ? setAccountChange({ user, change: "reactivate" })
+            // Passed directly so a pending user is included. The drawer never offers the signed-in admin.
+            : setSuspendDialog({ eligibleUsers: [user], self: null, skippedNonActive: [] })
+        }
       />
 
       <ApproveEnrollmentDialog
@@ -510,17 +536,20 @@ export default function AdminUsers() {
       />
 
       <BulkSuspendDialog
+        tenantSlug={me.tenantSlug}
         users={suspendDialog.eligibleUsers}
-        protectedAdmins={suspendDialog.protectedAdmins}
+        self={suspendDialog.self}
         skippedNonActiveCount={suspendDialog.skippedNonActive.length}
-        onCancel={() =>
-          setSuspendDialog({
-            eligibleUsers: [],
-            protectedAdmins: [],
-            skippedNonActive: [],
-          })
-        }
-        onConfirm={handleConfirmBulkSuspend}
+        onCancel={() => setSuspendDialog(emptySuspendPreview)}
+        onSuspended={handleSuspended}
+      />
+
+      <AccountChangeDialog
+        tenantSlug={me.tenantSlug}
+        user={accountChange?.user ?? null}
+        change={accountChange?.change ?? null}
+        onCancel={() => setAccountChange(null)}
+        onChanged={handleAccountChanged}
       />
     </div>
   );

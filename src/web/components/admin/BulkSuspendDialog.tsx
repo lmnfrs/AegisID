@@ -1,45 +1,51 @@
 import { useState } from 'react';
 import { useResetOnChange } from '../../hooks/useResetOnChange';
-import type { FormEvent } from 'react';
+import { useStepUpSubmit } from '../../hooks/useStepUpSubmit';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { ManagedUser } from '../../lib/adminTypes';
+import { setUsersStatus } from '../../lib/adminUsers';
 import { ICONS } from '../../lib/icons';
 
+// Matches the server limit for POST /users/status.
+const MAX_BULK_USERS = 50;
+
 interface BulkSuspendDialogProps {
+  tenantSlug: string;
   users: ManagedUser[];
-  protectedAdmins: ManagedUser[];
+  self: ManagedUser | null;
   skippedNonActiveCount: number;
   onCancel: () => void;
-  onConfirm: (userIds: string[], reason: string) => void;
+  onSuspended: (users: ManagedUser[]) => void;
 }
 
 export default function BulkSuspendDialog({
+  tenantSlug,
   users,
-  protectedAdmins,
+  self,
   skippedNonActiveCount,
   onCancel,
-  onConfirm,
+  onSuspended,
 }: BulkSuspendDialogProps) {
-  const [reason, setReason] = useState('');
   const [confirmedImpact, setConfirmedImpact] = useState(false);
+  const { isBusy, needsConfirm, error, submit, reset } = useStepUpSubmit(tenantSlug);
 
   useResetOnChange([users], () => {
-    setReason('');
     setConfirmedImpact(false);
+    reset();
   });
 
   if (users.length === 0) return null;
 
   const isBulk = users.length > 1;
+  const tooMany = users.length > MAX_BULK_USERS;
+  // Only the drawer can offer a pending user, one at a time. Bulk selection covers active users.
+  const isPending = !isBulk && users[0].status === 'PENDING_ENROLLMENT';
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!confirmedImpact) return;
-    onConfirm(
-      users.map((u) => u.id),
-      reason
-    );
-  };
+  const handleSuspend = () =>
+    void submit(async () => {
+      await setUsersStatus(tenantSlug, users.map((u) => u.id), 'suspended');
+      onSuspended(users);
+    });
 
   return (
     <div
@@ -48,25 +54,32 @@ export default function BulkSuspendDialog({
       aria-modal="true"
       aria-labelledby="bulk-suspend-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget && !isBusy) onCancel();
       }}
     >
       <div className="modal" style={{ maxWidth: '520px' }}>
         <div className="modal__header">
           <h2 id="bulk-suspend-title" className="modal__title">
-            {isBulk ? `Suspend ${users.length} Users?` : `Suspend ${users[0].name}?`}
+            {isBulk ? `Disable ${users.length} Users?` : `Disable ${users[0].name}?`}
           </h2>
-          <button type="button" className="inline-icon-btn" aria-label="Close modal" onClick={onCancel}>
+          <button type="button" className="inline-icon-btn" aria-label="Close modal" disabled={isBusy} onClick={onCancel}>
             <FontAwesomeIcon icon={ICONS.close} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="stack">
+        <div className="stack">
           <p style={{ margin: 0, fontSize: '14px' }}>
-            The following <b>{users.length}</b> active account(s) will be immediately disabled and blocked from signing in to this tenant:
+            {isPending ? (
+              'This account has not finished enrollment. It will be disabled:'
+            ) : (
+              <>
+                The following <b>{users.length}</b> active account(s) will be disabled and blocked from signing in to
+                this tenant:
+              </>
+            )}
           </p>
 
-          <ul className="bulk-recipient-list" aria-label="Users to be suspended">
+          <ul className="bulk-recipient-list" aria-label="Users to be disabled">
             {users.map((u) => (
               <li key={u.id} className="bulk-recipient-list__item">
                 <span>
@@ -84,11 +97,20 @@ export default function BulkSuspendDialog({
             ))}
           </ul>
 
-          {protectedAdmins.length > 0 && (
+          <div className="alert alert--info" style={{ fontSize: '13px' }}>
+            <FontAwesomeIcon icon={ICONS.lock} style={{ marginTop: '2px', flexShrink: 0 }} />
+            <span>
+              {isPending
+                ? 'They have no sessions or passkeys yet. Any invitation link they have stops working.'
+                : 'Sessions end immediately. Passkeys and authenticator app are kept. Apps the user is already signed in to may keep their own session.'}
+            </span>
+          </div>
+
+          {self && (
             <div className="alert alert--info" style={{ fontSize: '13px' }}>
               <FontAwesomeIcon icon={ICONS.adminShield} style={{ marginTop: '2px', flexShrink: 0 }} />
               <span>
-                <b>Protected:</b> {protectedAdmins.map((a) => a.name).join(', ')} was automatically excluded to ensure this tenant keeps at least one active Administrator.
+                <b>Your own account</b> was left out. An administrator cannot disable their own account.
               </span>
             </div>
           )}
@@ -102,19 +124,11 @@ export default function BulkSuspendDialog({
             </div>
           )}
 
-          <div className="field">
-            <label htmlFor="bulk-suspend-reason" className="field__label">
-              Reason for suspension (optional, recorded in Audit Log)
-            </label>
-            <input
-              id="bulk-suspend-reason"
-              type="text"
-              className="input"
-              placeholder="e.g. Offboarding batch, suspected compromised device"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </div>
+          {tooMany && (
+            <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+              You can disable up to {MAX_BULK_USERS} users at a time. Select fewer users and try again.
+            </div>
+          )}
 
           <label
             style={{
@@ -136,20 +150,50 @@ export default function BulkSuspendDialog({
               style={{ marginTop: '2px' }}
             />
             <span>
-              I understand that active SSO sessions for {isBulk ? 'these accounts' : 'this account'} will be revoked immediately and logged in the Tenant Audit Log.
+              I understand that{' '}
+              {isPending
+                ? "this account's invitation link stops working"
+                : `sessions for ${isBulk ? 'these accounts' : 'this account'} end immediately`}{' '}
+              and the change is recorded in the Tenant Audit Log.
             </span>
           </label>
 
-          <div className="modal__footer">
-            <button type="button" className="btn" onClick={onCancel}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--danger" disabled={!confirmedImpact}>
-              <FontAwesomeIcon icon={ICONS.ban} />
-              <span>{isBulk ? `Disable (${users.length})` : 'Disable User'}</span>
-            </button>
-          </div>
-        </form>
+          {error && (
+            <div className="alert alert--error" role="alert" style={{ fontSize: '13px' }}>
+              {error}
+            </div>
+          )}
+
+          {needsConfirm && (
+            <div className="alert alert--info" role="status" style={{ fontSize: '13px' }}>
+              Disabling an account needs a recent passkey check. Confirm with your passkey to continue.
+            </div>
+          )}
+        </div>
+
+        <div className="modal__footer">
+          <button type="button" className="btn" disabled={isBusy} onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={!confirmedImpact || isBusy || tooMany}
+            aria-busy={isBusy}
+            onClick={handleSuspend}
+          >
+            <FontAwesomeIcon icon={ICONS.ban} />
+            <span>
+              {isBusy
+                ? 'Disabling...'
+                : needsConfirm
+                  ? 'Confirm with Passkey'
+                  : isBulk
+                    ? `Disable (${users.length})`
+                    : 'Disable User'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );
