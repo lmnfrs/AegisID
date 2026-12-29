@@ -9,7 +9,6 @@ import Enrollment from './pages/Enrollment';
 import Recovery from './pages/Recovery';
 import VerifyEmail from './pages/VerifyEmail';
 import Login from './pages/Login';
-import Authorize from './pages/Authorize';
 import { ThemeProvider } from './context/ThemeContext';
 import { useSessionMe } from './context/sessionMe';
 import UserPortalShell from './components/portal/UserPortalShell';
@@ -25,7 +24,6 @@ import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminRecoveryRequests from './pages/admin/AdminRecoveryRequests';
 import SessionScopeGuard from './components/portal/SessionScopeGuard';
-import LogoutPage from './pages/Logout';
 import StepUp from './pages/StepUp';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -46,10 +44,8 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/logout" element={<LogoutPage />} />
           <Route path="/" element={<Home />} />
           <Route path="/t/:slug/login" element={<Login />} />
-          <Route path="/t/:slug/authorize" element={<Authorize />} />
           <Route path="/t/:slug/enroll" element={<Enrollment />} />
           <Route path="/t/:slug/recovery" element={<Recovery />} />
           <Route path="/t/:slug/verify-email" element={<VerifyEmail />} />

@@ -8,8 +8,6 @@ import { tenantPathFor } from '../../lib/tenantPath';
 
 const showDev = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEV === 'true';
 
-const SSO_SESSION_KEY = 'aegis_demo_sso_user';
-const PENDING_AUTHORIZE_KEY = 'aegis_pending_authorize_query';
 const MAX_RETURN_TARGET_LENGTH = 2048;
 
 // Accepts only this tenant's Worker authorize endpoint as a post-login target. Anything else
@@ -31,7 +29,6 @@ function safeReturnTarget(raw: string | null, slug: string | undefined): string 
 interface LoginLocationState {
   enrollmentSuccess?: boolean;
   recoverySuccess?: boolean;
-  returnToAuthorize?: boolean;
 }
 
 export default function PasskeyLoginCard({ slug }: { slug?: string }) {
@@ -67,20 +64,11 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
   const activeErrorMessage = devErrorOverride?.message ?? errorMessage;
   const isWaiting = status === 'waiting' || status === 'verifying_server';
 
-  const completeLoginRedirect = (signedInUser: string) => {
+  const completeLoginRedirect = () => {
     // The authorize target is a Worker route, so leave the SPA with a full page navigation.
     const target = safeReturnTarget(new URLSearchParams(location.search).get('return'), slug);
     if (target) {
       window.location.assign(target);
-      return;
-    }
-
-    sessionStorage.setItem(SSO_SESSION_KEY, signedInUser);
-
-    const pendingAuthorizeQuery = sessionStorage.getItem(PENDING_AUTHORIZE_KEY);
-    if (pendingAuthorizeQuery) {
-      sessionStorage.removeItem(PENDING_AUTHORIZE_KEY);
-      navigate(tenantPath(`/authorize${pendingAuthorizeQuery}`), { replace: true });
       return;
     }
 
@@ -93,7 +81,7 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
 
     const result = await loginWithPasskey(undefined, { tenantSlug: slug });
     if (result?.ok) {
-      completeLoginRedirect(result.username);
+      completeLoginRedirect();
     }
   };
 
@@ -117,12 +105,6 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
       {locationState?.recoverySuccess && (
         <Alert variant="success" title="Recovery complete">
           Your recovery session has closed. Sign in again using your newly registered Passkey.
-        </Alert>
-      )}
-
-      {locationState?.returnToAuthorize && (
-        <Alert variant="info" title="Sign-in required">
-          Authenticate with your Passkey to continue authorizing the requesting application.
         </Alert>
       )}
 
@@ -204,14 +186,6 @@ export default function PasskeyLoginCard({ slug }: { slug?: string }) {
         >
           <span style={{ fontWeight: 600 }}>[Dev Only] Simulate states:</span>
           <div className="row" style={{ gap: 'var(--space-2)' }}>
-            <button
-              type="button"
-              className="btn"
-              style={{ minHeight: '28px', padding: '0 8px', fontSize: '12px' }}
-              onClick={() => completeLoginRedirect('Silverhand1234@gmail.com')}
-            >
-              Simulate SSO Login
-            </button>
             <button
               type="button"
               className="btn"

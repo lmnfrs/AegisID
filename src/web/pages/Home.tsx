@@ -17,9 +17,6 @@ export function Home() {
         <Link to={`/t/${DEMO_SLUG}/login`}>Login</Link>
       </p>
       <p>
-        <Link to={`/t/${DEMO_SLUG}/authorize`}>Authorize</Link>
-      </p>
-      <p>
         <Link to={`/t/${DEMO_SLUG}/enroll`}>Enroll</Link>
       </p>
       <p>

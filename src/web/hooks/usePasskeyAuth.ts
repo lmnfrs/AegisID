@@ -24,9 +24,6 @@ export interface LoginPasskeyOptions {
   tenantSlug?: string;
 }
 
-// Sign-in calls the production routes under /t/:slug/api/v1/login (cookie session, no Turnstile).
-export const USE_REAL_LOGIN = true;
-
 const TENANT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 function sanitizeTenantSlug(raw?: string | null): string | null {
@@ -45,25 +42,6 @@ function resolveTenantSlug(explicitSlug?: string): string | null {
     return sanitizeTenantSlug(pathMatch?.[1]);
   }
   return null;
-}
-
-function randomBase64Url(byteLength = 32): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function createMockAuthenticationOptions(): PublicKeyCredentialRequestOptionsJSON {
-  return {
-    challenge: randomBase64Url(32),
-    rpId: window.location.hostname,
-    allowCredentials: [],
-    userVerification: 'required',
-    timeout: 60000,
-  };
 }
 
 export function usePasskeyAuth(defaultTenantSlug?: string) {
@@ -88,7 +66,7 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
     setErrorKind(null);
   };
 
-  // A tenant slug is required when USE_REAL_LOGIN is true.
+  // A tenant slug is required for sign-in.
   const loginWithPasskey = async (
     usernameOrEmail?: string,
     opts?: LoginPasskeyOptions,
@@ -108,89 +86,74 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
       let optionsJSON: PublicKeyCredentialRequestOptionsJSON;
       let challengeId: string | undefined;
 
-      if (!USE_REAL_LOGIN) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        optionsJSON = createMockAuthenticationOptions();
-      } else {
-        if (!slug) {
-          setStatus('error');
-          setErrorKind('generic');
-          setErrorMessage('Open the sign-in link for your organization (/t/<slug>/login).');
-          return null;
-        }
-        const base = `/t/${encodeURIComponent(slug)}/api/v1/login`;
-        const optionsRes = await fetch(`${base}/options`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            username: trimmedUsername || undefined,
-          }),
-        });
-
-        if (optionsRes.status === 429) {
-          const retryHeader = Number(optionsRes.headers.get('Retry-After') ?? '30');
-          const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
-          setRetryAfterSeconds(waitSec);
-          setStatus('error');
-          setErrorKind('rate_limited');
-          setErrorMessage(`Too many sign-in attempts. Please wait ${waitSec} seconds before retrying.`);
-          return null;
-        }
-
-        if (optionsRes.status === 403) {
-          const body = (await optionsRes.json().catch(() => null)) as { code?: string; error?: string } | null;
-          setStatus('error');
-          if (body?.code === 'PENDING_ENROLLMENT') {
-            setErrorKind('not_activated');
-            setErrorMessage(
-              'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
-            );
-          } else if (body?.code === 'ACCOUNT_DISABLED' || body?.code === 'USER_DISABLED') {
-            setErrorKind('disabled');
-            setErrorMessage(
-              'This account has been disabled by your Tenant Administrator. Please contact IT support.',
-            );
-          } else if (body?.code === 'TENANT_MISMATCH') {
-            setErrorKind('tenant_mismatch');
-            setErrorMessage(
-              `This account does not belong to tenant "${slug}". Please sign in with an authorized tenant account.`,
-            );
-          } else {
-            setErrorKind('generic');
-            setErrorMessage(body?.error ?? 'Sign-in is not allowed for this account.');
-          }
-          return null;
-        }
-
-        if (!optionsRes.ok) {
-          const body = (await optionsRes.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error ?? 'Failed to fetch sign-in options from server.');
-        }
-
-        const data = (await optionsRes.json()) as {
-          challengeId?: string;
-          options?: PublicKeyCredentialRequestOptionsJSON;
-        } & Partial<PublicKeyCredentialRequestOptionsJSON>;
-        challengeId = data.challengeId;
-        optionsJSON = data.options ?? (data as PublicKeyCredentialRequestOptionsJSON);
+      if (!slug) {
+        setStatus('error');
+        setErrorKind('generic');
+        setErrorMessage('Open the sign-in link for your organization (/t/<slug>/login).');
+        return null;
       }
+      const base = `/t/${encodeURIComponent(slug)}/api/v1/login`;
+      const optionsRes = await fetch(`${base}/options`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          username: trimmedUsername || undefined,
+        }),
+      });
+
+      if (optionsRes.status === 429) {
+        const retryHeader = Number(optionsRes.headers.get('Retry-After') ?? '30');
+        const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 30;
+        setRetryAfterSeconds(waitSec);
+        setStatus('error');
+        setErrorKind('rate_limited');
+        setErrorMessage(`Too many sign-in attempts. Please wait ${waitSec} seconds before retrying.`);
+        return null;
+      }
+
+      if (optionsRes.status === 403) {
+        const body = (await optionsRes.json().catch(() => null)) as { code?: string; error?: string } | null;
+        setStatus('error');
+        if (body?.code === 'PENDING_ENROLLMENT') {
+          setErrorKind('not_activated');
+          setErrorMessage(
+            'Your account has not been activated yet. Please check your email for the first-time enrollment link.',
+          );
+        } else if (body?.code === 'ACCOUNT_DISABLED' || body?.code === 'USER_DISABLED') {
+          setErrorKind('disabled');
+          setErrorMessage(
+            'This account has been disabled by your Tenant Administrator. Please contact IT support.',
+          );
+        } else if (body?.code === 'TENANT_MISMATCH') {
+          setErrorKind('tenant_mismatch');
+          setErrorMessage(
+            `This account does not belong to tenant "${slug}". Please sign in with an authorized tenant account.`,
+          );
+        } else {
+          setErrorKind('generic');
+          setErrorMessage(body?.error ?? 'Sign-in is not allowed for this account.');
+        }
+        return null;
+      }
+
+      if (!optionsRes.ok) {
+        const body = (await optionsRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? 'Failed to fetch sign-in options from server.');
+      }
+
+      const data = (await optionsRes.json()) as {
+        challengeId?: string;
+        options?: PublicKeyCredentialRequestOptionsJSON;
+      } & Partial<PublicKeyCredentialRequestOptionsJSON>;
+      challengeId = data.challengeId;
+      optionsJSON = data.options ?? (data as PublicKeyCredentialRequestOptionsJSON);
 
       const assertionResponse = await startAuthentication({ optionsJSON });
 
       setStatus('verifying_server');
 
-      if (!USE_REAL_LOGIN) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        setStatus('success');
-        return {
-          ok: true,
-          username: trimmedUsername || 'Silverhand1234@gmail.com',
-          tenantSlug: slug ?? 'demo',
-        };
-      }
-
-      const verifyRes = await fetch(`/t/${encodeURIComponent(slug ?? '')}/api/v1/login/verify`, {
+      const verifyRes = await fetch(`/t/${encodeURIComponent(slug)}/api/v1/login/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -210,7 +173,7 @@ export function usePasskeyAuth(defaultTenantSlug?: string) {
       return {
         ok: true,
         username: verified.username || trimmedUsername || 'user',
-        tenantSlug: slug ?? '',
+        tenantSlug: slug,
       };
     } catch (err: unknown) {
       setStatus('error');
