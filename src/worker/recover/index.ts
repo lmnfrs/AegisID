@@ -30,7 +30,8 @@ import {
 
 // Email recovery. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //
-// - Public: POST /recover/request, POST /recover and POST /email/verify. They run behind
+// - Public: POST /recover/request, POST /recover, POST /recover/assisted (admin-issued link,
+//   ADR 0011) and POST /email/verify. They run behind
 //   authRateLimit and requireTurnstile (ADR 0007). Every failure looks the same, so the
 //   response never reveals whether an email or token exists.
 // - Session-guarded TOTP enrollment and email change (POST /totp/enroll, /totp/confirm and /email)
@@ -66,6 +67,57 @@ async function findTenantId(db: D1Database, slug: string): Promise<string | null
     .bind(slug)
     .first<{ id: string }>();
   return row?.id ?? null;
+}
+
+// The JWT alone cannot be revoked. The grant row makes it single use: the passkey replacement
+// below only succeeds while this row exists, and deletes it. Returns null when the assisted
+// recovery was cancelled in the meantime, so no grant was stored.
+async function issueRecoveryGrant(
+  env: Env,
+  input: {
+    issuer: string;
+    tenantId: string;
+    userId: string;
+    username: string;
+    assistedRecoveryId: string | null;
+  },
+): Promise<{ token: string; expiresAt: number } | null> {
+  const { tenantId, userId, assistedRecoveryId } = input;
+  const { token, expiresAt, jti } = await signAccessToken(env, {
+    issuer: input.issuer,
+    audience: RECOVERY_AUDIENCE,
+    userId,
+    username: input.username,
+    ttlSeconds: RECOVERY_TOKEN_TTL_SECONDS,
+    scope: "register_passkey",
+  });
+
+  const [, inserted] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM recovery_grants WHERE expires_at <= ?").bind(Date.now()),
+    env.DB
+      .prepare(
+        "INSERT INTO recovery_grants (jti, tenant_id, user_id, expires_at, assisted_recovery_id) " +
+          "SELECT ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM assisted_recoveries " +
+          "WHERE id = ? AND tenant_id = ? AND user_id = ? AND cancelled_at IS NULL)",
+      )
+      .bind(jti, tenantId, userId, expiresAt, assistedRecoveryId,
+        assistedRecoveryId, assistedRecoveryId, tenantId, userId),
+  ]);
+  return inserted.meta.changes === 1 ? { token, expiresAt } : null;
+}
+
+async function sendRecoveryNotice(env: Env, email: string | null): Promise<void> {
+  if (!email) return;
+  try {
+    await sendMail(
+      env,
+      email,
+      "Account recovery was used",
+      "A recovery sign-in was just completed for your account. If this was not you, contact your administrator right away.",
+    );
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "recovery notice failed", error: errorMessage(error) }));
+  }
 }
 
 // Public: always 200 {ok:true} once the body is valid, whether or not an account matched.
@@ -177,36 +229,17 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
 
     await c.env.DB.prepare("DELETE FROM recovery_tokens WHERE id = ?").bind(row.id).run();
 
-    const { token, expiresAt, jti } = await signAccessToken(c.env, {
+    const grant = await issueRecoveryGrant(c.env, {
       issuer: `${origin}/t/${slug}`,
-      audience: RECOVERY_AUDIENCE,
+      tenantId,
       userId: row.user_id,
       username: user.username,
-      ttlSeconds: RECOVERY_TOKEN_TTL_SECONDS,
-      scope: "register_passkey",
+      assistedRecoveryId: null,
     });
+    if (!grant) return fail();
+    const { token, expiresAt } = grant;
 
-    // The JWT alone cannot be revoked. The grant row makes it single use: the passkey
-    // replacement below only succeeds while this row exists, and deletes it.
-    await c.env.DB.batch([
-      c.env.DB.prepare("DELETE FROM recovery_grants WHERE expires_at <= ?").bind(Date.now()),
-      c.env.DB
-        .prepare("INSERT INTO recovery_grants (jti, tenant_id, user_id, expires_at) VALUES (?, ?, ?, ?)")
-        .bind(jti, tenantId, row.user_id, expiresAt),
-    ]);
-
-    if (user.email) {
-      try {
-        await sendMail(
-          c.env,
-          user.email,
-          "Account recovery was used",
-          "A recovery sign-in was just completed for your account. If this was not you, contact your administrator right away.",
-        );
-      } catch (error) {
-        console.error(JSON.stringify({ msg: "recovery notice failed", error: errorMessage(error) }));
-      }
-    }
+    await sendRecoveryNotice(c.env, user.email);
 
     return c.json({ ok: true, token, expiresAt });
   } catch (error) {
@@ -218,8 +251,66 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 const NICKNAME_MAX = 64;
 
-// Recovery passkey registration. Authorized by the recovery JWT from POST /recover (Bearer),
-// never by a cookie. The JWT must name a live row in recovery_grants for this tenant and user.
+// Public: exchanges an admin-issued link (ADR 0011) for the same recovery token as POST /recover,
+// without TOTP. One generic 400 for every token failure.
+recover.post("/recover/assisted", authRateLimit, requireTurnstile("recover_assisted"), async (c) => {
+  const fail = () => c.json({ ok: false, error: GENERIC_FAILURE }, 400, NO_STORE);
+
+  const slug = c.req.param("slug") ?? "";
+  if (!validSlug(slug)) return fail();
+
+  const body = await readBody(c.req.raw);
+  if (typeof body.token !== "string") return fail();
+
+  try {
+    const tenantId = await findTenantId(c.env.DB, slug);
+    if (!tenantId) return fail();
+
+    // As in POST /recover: fail before the link is spent.
+    const origin = expectedOrigin(c.env.RP_ORIGIN, c.req.url);
+    if (origin.includes("*")) return fail();
+
+    // One conditional update, so two requests cannot both open the same link.
+    const now = Date.now();
+    const row = await c.env.DB
+      .prepare(
+        "UPDATE assisted_recoveries SET opened_at = ? WHERE token_hash = ? AND tenant_id = ? " +
+          "AND expires_at > ? AND opened_at IS NULL AND completed_at IS NULL AND cancelled_at IS NULL " +
+          "AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = assisted_recoveries.tenant_id " +
+          "AND u.id = assisted_recoveries.user_id AND u.status = 'active' AND u.email_verified_at IS NOT NULL) " +
+          "RETURNING id, user_id",
+      )
+      .bind(now, await sha256(body.token), tenantId, now)
+      .first<{ id: string; user_id: string }>();
+    if (!row) return fail();
+
+    const user = await c.env.DB
+      .prepare("SELECT username, email FROM users WHERE tenant_id = ? AND id = ?")
+      .bind(tenantId, row.user_id)
+      .first<{ username: string; email: string | null }>();
+    if (!user) return fail();
+
+    const grant = await issueRecoveryGrant(c.env, {
+      issuer: `${origin}/t/${slug}`,
+      tenantId,
+      userId: row.user_id,
+      username: user.username,
+      assistedRecoveryId: row.id,
+    });
+    if (!grant) return fail();
+
+    await sendRecoveryNotice(c.env, user.email);
+
+    return c.json({ ok: true, token: grant.token, expiresAt: grant.expiresAt }, 200, NO_STORE);
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "assisted recovery failed", error: errorMessage(error) }));
+    return fail();
+  }
+});
+
+// Recovery passkey registration. Authorized by the recovery JWT from POST /recover or
+// POST /recover/assisted (Bearer), never by a cookie. The JWT must name a live row in
+// recovery_grants for this tenant and user.
 const recoveryToken = requireToken(RECOVERY_AUDIENCE, "register_passkey");
 
 function grantIsLive(db: D1Database, jti: string, tenantId: string, userId: string) {
@@ -274,7 +365,8 @@ recover.post(
 
 // Registers the new passkey and retires everything else in ONE batch: the insert only happens
 // while the grant is live, and the deletes only happen once the new credential exists. A replayed
-// or raced token inserts nothing and changes nothing.
+// or raced token inserts nothing and changes nothing. A grant from an assisted recovery also
+// removes TOTP and the user's other grants, and completes that recovery.
 recover.post(
   "/recover/passkey/verify",
   authRateLimit,
@@ -323,7 +415,15 @@ recover.post(
       )?.username;
       if (!userName) return unauthorized();
 
-      const newExists = "EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ? AND id = ?)";
+      // created_at limits this to the row inserted below. An existing credential ID, sent after the
+      // grant was cancelled or expired, must not open the deletes.
+      const newExists =
+        "EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ? AND id = ? AND created_at = ?)";
+      const newKey = [tenantId, claims.sub, credential.id, now] as const;
+      const assisted =
+        `${newExists} AND EXISTS (SELECT 1 FROM recovery_grants ` +
+        "WHERE jti = ? AND tenant_id = ? AND user_id = ? AND assisted_recovery_id IS NOT NULL)";
+      const assistedKey = [...newKey, claims.jti, tenantId, claims.sub] as const;
       let batch: D1Result[];
       try {
         batch = await c.env.DB.batch([
@@ -331,7 +431,10 @@ recover.post(
             .prepare(
               "INSERT INTO credentials (id, tenant_id, user_id, public_key, counter, transports, created_at, nickname) " +
                 "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (" +
-                "SELECT 1 FROM recovery_grants WHERE jti = ? AND tenant_id = ? AND user_id = ? AND expires_at > ?)",
+                "SELECT 1 FROM recovery_grants g WHERE g.jti = ? AND g.tenant_id = ? AND g.user_id = ? " +
+                "AND g.expires_at > ? AND (g.assisted_recovery_id IS NULL OR EXISTS (" +
+                "SELECT 1 FROM assisted_recoveries r WHERE r.id = g.assisted_recovery_id " +
+                "AND r.tenant_id = g.tenant_id AND r.user_id = g.user_id AND r.cancelled_at IS NULL)))",
             )
             .bind(
               credential.id, tenantId, claims.sub, credential.publicKey, credential.counter,
@@ -340,17 +443,44 @@ recover.post(
             ),
           c.env.DB
             .prepare(`DELETE FROM credentials WHERE tenant_id = ? AND user_id = ? AND id != ? AND ${newExists}`)
-            .bind(tenantId, claims.sub, credential.id, tenantId, claims.sub, credential.id),
+            .bind(tenantId, claims.sub, credential.id, ...newKey),
           c.env.DB
             .prepare(`DELETE FROM sessions WHERE tenant_id = ? AND user_id = ? AND ${newExists}`)
-            .bind(tenantId, claims.sub, tenantId, claims.sub, credential.id),
+            .bind(tenantId, claims.sub, ...newKey),
           c.env.DB
             .prepare(
               "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
                 `created_at, passkey_name) SELECT ?, ?, ?, ?, ?, 'passkey_recovered', ?, ? WHERE ${newExists}`,
             )
-            .bind(crypto.randomUUID(), tenantId, claims.sub, userName, claims.sub, now, nickname,
-              tenantId, claims.sub, credential.id),
+            .bind(crypto.randomUUID(), tenantId, claims.sub, userName, claims.sub, now, nickname, ...newKey),
+          // Assisted recovery only. These read the grant, so they run before it is deleted.
+          c.env.DB
+            .prepare(
+              "UPDATE users SET totp_secret_enc = NULL, totp_enrolled_at = NULL, totp_last_step = NULL " +
+                `WHERE tenant_id = ? AND id = ? AND ${assisted}`,
+            )
+            .bind(tenantId, claims.sub, ...assistedKey),
+          c.env.DB
+            .prepare(`DELETE FROM pending_totp WHERE tenant_id = ? AND user_id = ? AND ${assisted}`)
+            .bind(tenantId, claims.sub, ...assistedKey),
+          c.env.DB
+            .prepare(
+              "UPDATE assisted_recoveries SET completed_at = ? WHERE tenant_id = ? AND user_id = ? AND id = " +
+                "(SELECT assisted_recovery_id FROM recovery_grants WHERE jti = ? AND tenant_id = ? AND user_id = ?) " +
+                `AND ${newExists}`,
+            )
+            .bind(now, tenantId, claims.sub, claims.jti, tenantId, claims.sub, ...newKey),
+          // After any recovery, an assisted link that is still open must not replace the new passkey.
+          c.env.DB
+            .prepare(
+              "UPDATE assisted_recoveries SET cancelled_at = ? WHERE tenant_id = ? AND user_id = ? " +
+                "AND completed_at IS NULL AND cancelled_at IS NULL " +
+                `AND ((opened_at IS NULL AND expires_at > ?) OR opened_at > ?) AND ${newExists}`,
+            )
+            .bind(now, tenantId, claims.sub, now, now - RECOVERY_TOKEN_TTL_SECONDS * 1000, ...newKey),
+          c.env.DB
+            .prepare(`DELETE FROM recovery_grants WHERE tenant_id = ? AND user_id = ? AND jti != ? AND ${assisted}`)
+            .bind(tenantId, claims.sub, claims.jti, ...assistedKey),
           c.env.DB.prepare("DELETE FROM recovery_grants WHERE jti = ?").bind(claims.jti),
         ]);
       } catch (error) {
@@ -361,6 +491,8 @@ recover.post(
       }
       // No row inserted means the grant was spent or expired between the check and the batch.
       if (batch[0].meta.changes !== 1) return unauthorized();
+      // The TOTP update matches a row only for an assisted grant.
+      const totpRemoved = batch[4].meta.changes === 1;
 
       const email = (
         await c.env.DB
@@ -374,7 +506,9 @@ recover.post(
             c.env,
             email,
             "Your passkeys were replaced",
-            "A recovery just replaced all passkeys on your account with a new one and signed out your sessions. If this was not you, contact your administrator right away.",
+            "A recovery just replaced all passkeys on your account with a new one and signed out your sessions. " +
+              (totpRemoved ? "It also removed your authenticator app. Set it up again after you sign in. " : "") +
+              "If this was not you, contact your administrator right away.",
           );
         } catch (error) {
           console.error(JSON.stringify({ msg: "recovery passkey notice failed", error: errorMessage(error) }));

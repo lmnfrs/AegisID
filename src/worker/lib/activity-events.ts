@@ -6,6 +6,7 @@ const DAY_MS = 86_400_000;
 const EVENT_KINDS = [
   "sign_in", "oidc_authorized", "oidc_client_registered", "passkey_recovered",
   "user_created", "user_invited", "user_enrolled",
+  "recovery_issued", "recovery_cancelled",
 ] as const;
 
 type EventPageRow = {
@@ -74,7 +75,9 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
         WHEN 'passkey_recovered' THEN 'passkey recovered'
         WHEN 'user_created' THEN 'user created'
         WHEN 'user_invited' THEN 'user invited'
-        WHEN 'user_enrolled' THEN 'user enrolled' ELSE '' END, lower(?)) > 0)`);
+        WHEN 'user_enrolled' THEN 'user enrolled'
+        WHEN 'recovery_issued' THEN 'recovery issued'
+        WHEN 'recovery_cancelled' THEN 'recovery cancelled' ELSE '' END, lower(?)) > 0)`);
     bindings.push(search, search, search, search, search, search, search);
   }
 

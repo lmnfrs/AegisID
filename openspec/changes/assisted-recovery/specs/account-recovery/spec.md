@@ -40,3 +40,7 @@ Completing an assisted recovery MUST, in one atomic batch, store the new passkey
 #### Scenario: Cancelled before completion
 - **WHEN** an admin cancels the recovery after the link was opened but before the new passkey is stored
 - **THEN** registration returns HTTP `401` and the user's passkeys, sessions and TOTP are unchanged
+
+#### Scenario: Self-service recovery finishes first
+- **WHEN** a user completes self-service recovery while an assisted recovery is pending or opened
+- **THEN** the assisted recovery is cancelled, its link and grant stop working, and TOTP is kept

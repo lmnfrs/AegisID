@@ -32,7 +32,7 @@ Paths are under `/t/:slug/api/v1`. Existing `runWorkerFirst` patterns cover them
 - **Link.** `/t/<slug>/recovery#assist=<token>`, 32 random bytes, stored only as a SHA-256 hash. It lasts 15 minutes and works once, like a self-service link. The API never returns it, so the admin cannot use it.
 - **One at a time.** Issuing again cancels the user's earlier unfinished recovery and removes its grant.
 - **Exchange.** One conditional update marks the link as opened, so two requests cannot both succeed. The result is the same 10-minute `aegisid-recovery` token and `recovery_grants` row that ADR 0006 uses. The row also names the assisted recovery. Every failure returns the same `400`.
-- **Completion.** The batch in `/recover/passkey/verify` stores the new passkey and removes the old ones and all sessions. For an assisted recovery it also removes the TOTP secret, any pending TOTP setup and the user's other recovery grants. Self-service recovery keeps TOTP.
+- **Completion.** The batch in `/recover/passkey/verify` stores the new passkey and removes the old ones and all sessions. For an assisted recovery it also removes the TOTP secret, any pending TOTP setup and the user's other recovery grants. Self-service recovery keeps TOTP. Either kind of recovery cancels any other assisted recovery that is still open for that user.
 - **Cancelling.** Works until the new passkey is stored, including after the link was opened. It needs no step-up, because it only removes access.
 - **Mail failure.** The recovery is cancelled and the route returns `502`. An unresolved wildcard origin returns `503` before anything is stored.
 - **Notices.** The user is emailed when the link is opened and when passkeys are replaced, as in self-service recovery.

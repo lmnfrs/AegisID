@@ -2,12 +2,12 @@
 
 ## 1. Worker and database
 
-- [ ] 1.1 Add `migrations/0015_assisted_recoveries.sql`; verify all migrations apply in order to an empty database
-- [ ] 1.2 Add `POST /admin/users/:id/recovery` in `src/worker/admin/recoveries.ts`; verify each eligibility, step-up and mail failure scenario
-- [ ] 1.3 Add `GET /admin/recoveries` and `POST /admin/recoveries/:id/cancel`; verify every status, tenant isolation, invalid parameters and cancelling in each state
-- [ ] 1.4 Extract the grant helper and add `POST /recover/assisted`; verify the exchange scenarios, including two simultaneous requests
-- [ ] 1.5 Extend the completion batch for assisted grants; verify TOTP is removed for assisted recovery and kept for self-service recovery
-- [ ] 1.6 Add the two audit kinds to `src/worker/lib/activity-events.ts`; verify filter and search return them
+- [x] 1.1 Add `migrations/0015_assisted_recoveries.sql`; verify all migrations apply in order to an empty database
+- [x] 1.2 Add `POST /admin/users/:id/recovery` in `src/worker/admin/recoveries.ts`; verify each eligibility, step-up and mail failure scenario
+- [x] 1.3 Add `GET /admin/recoveries` and `POST /admin/recoveries/:id/cancel`; verify every status, tenant isolation, invalid parameters and cancelling in each state
+- [x] 1.4 Extract the grant helper and add `POST /recover/assisted`; verify the exchange scenarios, including two simultaneous requests
+- [x] 1.5 Extend the completion batch for assisted grants; verify TOTP is removed for assisted recovery and kept for self-service recovery
+- [x] 1.6 Add the two audit kinds to `src/worker/lib/activity-events.ts`; verify filter and search return them
 
 ## 2. SPA
 
