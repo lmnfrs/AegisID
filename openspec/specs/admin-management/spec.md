@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*` guarded by `requireSession` and `requireAdmin`: admin access verification, paginated user directory with secret redaction, OIDC app management, enrollment approval, assisted recovery, and planned suspension and role workflows.
+Define tenant-scoped administrative capabilities under `/t/:slug/api/v1/admin/*` guarded by `requireSession` and `requireAdmin`: admin access verification, paginated user directory with secret redaction, OIDC app management, enrollment approval, assisted recovery, and suspension and role workflows.
 
 ## Requirements
 
 ### Requirement: Admin Access Check and Tenant-Scoped User Directory with Secret Redaction
-`GET /admin/ping` MUST confirm admin role (`{ ok: true, role: "admin" }`). `GET /admin/users` MUST return paginated users strictly within `session.tenantId` with search/date/role/status filters and non-sensitive auth metadata (`passkeyCount`, `totpEnabled`, `lastLoginAt`, `activeAdminCount`), never exposing TOTP ciphertexts or raw public keys. (Governs `BR-02`, `BR-03`, `BR-04`, `US-A01`; Status: Implemented)
+`GET /admin/ping` MUST confirm admin role (`{ ok: true, role: "admin" }`). `GET /admin/users` MUST return paginated users strictly within `session.tenantId` with search/date/role/status filters and non-sensitive auth metadata (`passkeyCount`, `totpEnabled`, `lastLoginAt`, `emailVerified`, and top-level `activeAdminCount`), never exposing TOTP ciphertexts or raw public keys. (Governs `BR-02`, `BR-03`, `BR-04`, `US-A01`; Status: Implemented)
 
 #### Scenario: AC-A01.4 — Sensitive credential redaction in admin user responses
 - **WHEN** a tenant admin calls `GET /t/:slug/api/v1/admin/users`

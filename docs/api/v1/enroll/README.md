@@ -30,7 +30,7 @@ Body: `{"token": "<link token>"}`. Send the Turnstile token in `cf-turnstile-res
   "ok": true,
   "token": "<transaction token>",
   "expiresAt": 1798398727643,
-  "user": { "username": "tiana", "fullName": "Tiana P", "email": "tiana@example.test" }
+  "user": { "username": "alice", "fullName": "Alice Example", "email": "alice@example.com" }
 }
 ```
 

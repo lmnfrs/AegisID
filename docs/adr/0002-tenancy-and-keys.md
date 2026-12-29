@@ -24,3 +24,7 @@ AegisID is a multi-tenant identity provider. Each tenant has its own OIDC issuer
 - Usernames are case-sensitive today. `parseUsername` trims whitespace but does not lowercase, and the column has no `COLLATE NOCASE`. So `Alice` and `alice` are two users. Open follow-up: decide on normalisation before OIDC relies on usernames.
 - Text UUIDs are larger than binary keys and index less compactly. They are easier to read in logs and the D1 console, which is the trade we accept.
 - The `sub` stability promise depends on the user UUID never being reused or regenerated. Nothing in the schema prevents deleting and recreating a user, so the admin flows that can delete users must be designed with this in mind.
+
+## Update (2026-12-29)
+
+The user UUID is now the OIDC `sub`. The access and ID tokens take `sub` from `users.id` (`src/worker/lib/jwt.ts`, called from `src/worker/oidc/token.ts`), and `userinfo` returns it. The "Intent, not implemented" line in the Decision is out of date. The rest of this ADR is unchanged.

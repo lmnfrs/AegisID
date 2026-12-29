@@ -45,6 +45,8 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/recover/request` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover/assisted` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverassisted) |
+| POST | `/t/:slug/api/v1/recover/passkey/options` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverpasskeyoptions) |
+| POST | `/t/:slug/api/v1/recover/passkey/verify` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverpasskeyverify) |
 | POST | `/t/:slug/api/v1/email/verify` | [Recovery](api/v1/recover/README.md) |
 | GET | `/t/:slug/api/v1/dash/me` | [Dashboard](api/v1/dash/README.md) |
 | GET | `/t/:slug/api/v1/dash/activity` | [Personal activity](api/v1/dash/README.md#activity-log) |

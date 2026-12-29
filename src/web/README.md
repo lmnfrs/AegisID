@@ -56,7 +56,7 @@ React 19 single-page app, built by Vite and served as Cloudflare Workers static 
 ## Styling
 
 - Take colors, spacing and radius from the tokens on `:root` in `index.css`, such as `--bg`, `--surface`, `--fg`, `--fg-muted`, `--border`, `--accent`, `--danger`, `--space-4` and `--radius`. Do not hardcode colors.
-- Dark mode: `prefers-color-scheme: dark` redefines the tokens, unless `<html>` has `data-theme="light"`. `data-theme="dark"` forces dark. `DevShowcase` sets the attribute.
+- Dark mode: `prefers-color-scheme: dark` redefines the tokens, unless `<html>` has `data-theme="light"`. `data-theme="dark"` forces dark. `ThemeProvider` in `src/web/context/ThemeContext.tsx` sets or removes the attribute from the saved mode (`auto` removes it).
 - Reuse the component classes: `.btn` (with `--primary`, `--danger` or `--block`), `.input`, `.field`, `.card` and `.alert` (with `--info`, `--success` or `--error`). `ui.tsx` already applies them.
 - DataTables overrides are scoped under `.dt-container`. Add table styles there and nowhere else.
 - Use `components/BrandLogo.tsx` for the logo. It follows the chosen theme.

@@ -1,6 +1,6 @@
 # Worker (src/worker)
 
-One Hono app is the Worker entry (`main` in `cloudflare.config.ts` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
+One Hono app is the Worker entry (`entrypoint` in `cloudflare.config.ts` points at `src/worker/index.ts`). It shares one origin with the SPA. Tenancy is by path: tenant routes hang off `new Hono().basePath("/t/:slug")`.
 
 Production passkey sign-in sets a cookie session, both per tenant (`/t/:slug/api/v1/login`) and tenant-neutral (`/api/v1/login`, [Login and session](#login-and-session)). The [OIDC endpoints](#oidc-endpoints) provide an authorization code flow with PKCE, discovery, and JWKS. The dev passkey routes are dev-only tests. Dev `login/verify` returns an access token (see [Access tokens](#access-tokens)). Only `userinfo` checks an OIDC access token.
 
@@ -82,7 +82,7 @@ Dev routes put the exception message in 500 bodies so the dev pages can show it.
 - `signAccessToken(env, { issuer, audience, userId, username })` returns `{ token, expiresAt }`. TTL is 60 minutes. It adds `preferred_username` when a username is provided. OIDC tokens include it with `profile` scope.
 - `verifyAccessToken(env, token, { issuer, audience })` returns `{ ok: true, claims }` or `{ ok: false, error }`. It does not throw on a bad token.
 - `iss` is `<request origin>/t/{slug}`. `aud` is passed in by the caller. The dev routes use `DASHBOARD_AUDIENCE` (`aegisid-dashboard`), recovery uses `RECOVERY_AUDIENCE` and OIDC uses `OIDC_ACCESS_AUDIENCE`.
-- `requireToken` (`lib/auth.ts`) is not called by any route. No production route accepts an `aegisid-dashboard` token (see [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md)).
+- `requireToken` (`lib/auth.ts`) guards the two recovery passkey routes (`recover/passkey/options` and `recover/passkey/verify`), which accept only `RECOVERY_AUDIENCE` with scope `register_passkey`. No production route accepts an `aegisid-dashboard` token (see [ADR 0008](../../docs/adr/0008-pkce-and-sessions.md)).
 - Dev callers: `POST /t/:slug/api/v1/dev/auth/login/verify` (returns `token` and `expiresAt` after a passkey check), `POST /api/v1/dev/token` (`{ slug, userId }`, no passkey check) and `POST /api/v1/dev/token/verify` (`{ slug, token }`). Dev page: `/dev/token`.
 - Tokens cannot be revoked before `exp`.
 

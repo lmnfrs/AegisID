@@ -13,15 +13,15 @@ The cookie is set by `POST /t/:slug/api/v1/login/verify`. See [login.md](../logi
 | GET | `/t/:slug/api/v1/dash/contact` | Session cookie | `requireSession` | Read the tenant's Contact Us details |
 | GET | `/t/:slug/api/v1/dash/passkeys` | Session cookie | `requireSession` | List the user's passkeys |
 | PATCH | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Rename a passkey |
-| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit` | Revoke a passkey (never the last one). Needs step-up. |
+| DELETE | `/t/:slug/api/v1/dash/passkeys/:id` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Revoke a passkey (never the last one). Needs step-up. |
 | GET | `/t/:slug/api/v1/dash/stepup` | Session cookie | `requireSession` | Read whether the step-up window is open |
 | POST | `/t/:slug/api/v1/dash/stepup/options` | Session cookie | `requireSession`, `authRateLimit` | Start a step-up |
 | POST | `/t/:slug/api/v1/dash/stepup/verify` | Session cookie | `requireSession`, `authRateLimit` | Verify the step-up, open a 5 minute window |
-| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit` | Get registration options. Needs step-up. |
-| POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit` | Save the new passkey |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/options` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Get registration options. Needs step-up. |
+| POST | `/t/:slug/api/v1/dash/passkeys/register/verify` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Save the new passkey |
 | POST | `/t/:slug/api/v1/dash/totp/enroll` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Start setup or reset. |
 | POST | `/t/:slug/api/v1/dash/totp/confirm` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Activate the verified authenticator. |
-| POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit` | Send a verification link to a new address. Needs step-up. |
+| POST | `/t/:slug/api/v1/dash/email` | Session cookie | `requireSession`, `authRateLimit`, `requireStepUp` | Send a verification link to a new address. Needs step-up. |
 
 `requireSession` runs first for every request under `/dash`, including other methods and unknown paths. Those get the session errors below before any `404`.
 
@@ -144,7 +144,7 @@ curl -sS http://localhost:5173/t/acme/api/v1/dash/me \
 | `date` | Optional `YYYY-MM-DD` calendar date in UTC. |
 | `sort` | `newest` (default) or `oldest`. Event ID breaks timestamp ties. |
 | `kind` | Optional event type, such as `sign_in` or `oidc_authorized`. |
-| `status` | Optional `success` or `failed`. The current log records successful events. |
+| `status` | Optional `success` or `failed`. Only successful events are recorded, so `status=failed` returns no events. The web UI has no status filter. |
 
 The `200` response contains `{ ok: true, events, total, page, pageSize }`. Each event has `id`, `kind`, `createdAt` (Unix milliseconds), and nullable `country`, `passkeyName`, `authenticatorAttachment`, `serviceId` (app UUID), and `serviceName`. Invalid queries return `400`. Responses use `Cache-Control: no-store`.
 

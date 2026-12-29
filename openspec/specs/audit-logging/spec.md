@@ -7,7 +7,7 @@ Define tenant-scoped security event persistence in `activity_events`, personal a
 ## Requirements
 
 ### Requirement: Tenant-Scoped Activity Event Persistence and Secret Hygiene
-Security events MUST be stored in `activity_events` scoped to `tenant_id` (`sign_in`, `oidc_authorized`, `oidc_client_registered`, `passkey_recovered`) and MUST NEVER contain raw cookies, JWTs, challenges, magic-link tokens, TOTP secrets, or public keys. Each new event MUST store the IP address (from `CF-Connecting-IP` only) and user agent (at most 512 characters) of the request that caused it, or `NULL` when absent. (Governs `BR-01`, `BR-16`, `US-U08`, `US-A05`; Status: Implemented)
+Security events MUST be stored in `activity_events` scoped to `tenant_id` (the kinds listed under `BR-16` in the traceability matrix) and MUST NEVER contain raw cookies, JWTs, challenges, magic-link tokens, TOTP secrets, or public keys. Each new event MUST store the IP address (from `CF-Connecting-IP` only) and user agent (at most 512 characters) of the request that caused it, or `NULL` when absent. (Governs `BR-01`, `BR-16`, `US-U08`, `US-A05`; Status: Implemented)
 
 #### Scenario: AC-A05.1 — Complete tenant-scoped audit trail query
 - **WHEN** a tenant admin calls `GET /t/:slug/api/v1/admin/audit`
@@ -15,7 +15,7 @@ Security events MUST be stored in `activity_events` scoped to `tenant_id` (`sign
 
 #### Scenario: AC-A05.2 — Audit log filtering, sorting, and secret hygiene
 - **WHEN** a tenant admin queries `GET /t/:slug/api/v1/admin/audit` with `page`, `pageSize` (1–100), `date` (`YYYY-MM-DD`), `sort` (`newest|oldest`), `kind`, `status` (`success|failed`), or search `q` (≤256 chars)
-- **THEN** the Worker validates parameters (HTTP `400` on invalid input), returns matching tenant-scoped events, and never leaks raw tokens or secrets
+- **THEN** the Worker validates parameters (HTTP `400` on invalid input), returns matching tenant-scoped events, and never leaks raw tokens or secrets. Only successful events are recorded, so `status=failed` returns no events.
 
 #### Scenario: Request details are for admins only
 - **WHEN** a user calls `GET /t/:slug/api/v1/dash/activity`

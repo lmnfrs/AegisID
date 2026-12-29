@@ -48,6 +48,10 @@ All routes accept and return JSON. Other methods on these paths are not register
 
 Parsed as JSON. A body that is not valid JSON, or not an object, is treated as `{}`.
 
+### Response caching
+
+Every `/recover*` and `/email/verify` response carries `Cache-Control: no-store`.
+
 ### Rate limiting
 
 Every route runs `authRateLimit` first: 10 requests per 60 seconds, keyed by tenant slug and `cf-connecting-ip` (or `unknown`). Exceeded: `429`, header `Retry-After: 60`, body `{"ok": false, "error": "Too many requests"}`. If the limiter binding throws, the request is allowed and the error is logged ([ADR 0005](../../../adr/0005-rate-limiting.md)). Requests that later fail Turnstile or validation still count.
@@ -163,7 +167,7 @@ A wrong code does not delete the token; it only uses an attempt.
 | `iat`, `exp` | `exp - iat` is 600 seconds |
 | `jti` | Random UUID |
 
-**Side effects.** Consumes the link token. Updates `users.totp_last_step`. If the user has an `email`, sends "Account recovery was used" to it; a failure to send is logged and does not change the response. This route does not check for an unresolved wildcard origin, so `iss` could contain `*` in that case.
+**Side effects.** Consumes the link token. Updates `users.totp_last_step`. If the user has an `email`, sends "Account recovery was used" to it; a failure to send is logged and does not change the response. If the origin still contains `*`, the route answers the generic `400` before it spends an attempt, so no `iss` containing `*` is issued.
 
 ```sh
 curl -i -X POST http://localhost:5173/t/acme/api/v1/recover \
@@ -275,7 +279,7 @@ Public. Consumes an email verification link and sets the user's email. The link 
 | --- | --- | --- |
 | `200` | `{"ok": true}` | Token valid, `users.email` and `email_verified_at` set. |
 | `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
-| `400` | `{"ok": false, "error": "Invalid or expired"}` | `token` not a string; no matching `verify_email` token for this tenant; token expired or has no email; the `UPDATE` changed no row; or any other exception. |
+| `400` | `{"ok": false, "error": "Invalid or expired"}` | `token` not a string; no matching `verify_email` token for this tenant; token expired or has no email; the user is not `active` (suspended); the `UPDATE` changed no row; or any other exception. |
 | `404` | `{"ok": false, "error": "Unknown tenant"}` | Valid slug, no such tenant. |
 | `409` | `{"ok": false, "error": "This email cannot be used"}` | Another user in the tenant already holds this address (unique index `users_email_unique` on `(tenant_id, email)`). |
 | `403` | `{"ok": false, "error": "Verification failed"}` | Turnstile failed. |

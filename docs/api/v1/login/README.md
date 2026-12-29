@@ -26,7 +26,8 @@ None of these routes runs `requireTurnstile`, including the tenant-neutral route
 - `options` and `verify` have no session check. `verify` is the step that creates the session.
 - The tenant-neutral `options` and `verify` have no session check either.
 - `logout` does not require a session. It acts on the cookie if one is sent. It returns `ok` either way.
-- No route here requires `Content-Type: application/json`. The JSON check in `requireSession` applies only to the [dash routes](../dash/README.md).
+- `verify` on both routes requires `Content-Type: application/json` and answers `415` otherwise. `options` and `logout` do not check the header. The JSON check in `requireSession` applies only to the [dash routes](../dash/README.md).
+- Every response from `options`, `verify` and `logout` has `Cache-Control: no-store`.
 
 ## Rate limiting
 
@@ -186,7 +187,7 @@ curl -i -X POST http://localhost:5173/t/acme/api/v1/login/logout \
 - Every refused sign-in has the same `400` answer, except a suspended account after a valid assertion, which gets `403 ACCOUNT_DISABLED`. The `403` does not name the tenant.
 - A successful sign-in creates an ordinary session for the one tenant that owns the passkey. It sets that tenant's cookie (see [Session cookie](#session-cookie)).
 - Every response from both routes has `Cache-Control: no-store`.
-- Neither route checks `Content-Type`. The body is parsed as JSON whatever the header says.
+- `verify` requires `Content-Type: application/json` and answers `415` otherwise. `options` does not check the header.
 
 ### POST /api/v1/login/options
 

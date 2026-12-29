@@ -22,3 +22,7 @@
 - Expired challenges are still only swept when a new challenge is created. A cron trigger for the sweep is not part of this decision.
 - Production login and enrollment routes must apply `authRateLimit` too. Today only the dev routes use it.
 - This ADR does not claim AAL2 compliance or OIDC conformance.
+
+## Update (2026-12-29)
+
+The "Applied to" and "Today only the dev routes" statements above are out of date. `authRateLimit` now also guards the production login `options` and `verify` (tenant and tenant-neutral; the neutral routes are keyed by client IP alone), enrollment, recovery, `POST /oidc/token`, and the admin and dash write routes. `login/logout`, GET routes and `/oidc/userinfo` are not limited. The production `verify` routes are limited too.

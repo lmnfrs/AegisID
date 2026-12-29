@@ -94,3 +94,12 @@ sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "INS
 - `created_at` is epoch milliseconds, for example from `Date.now()`.
 - `redirect_uri` must start with `https://`. For a local app, `http://localhost` or `http://127.0.0.1` with a port is allowed. The Worker does not check this rule. The operator must follow it.
 - Do not use single quotes in the values. The SQL above does not escape them.
+
+## Update (2026-12-29): discovery, JWKS and the admin API
+
+The statements that discovery, JWKS and a client admin API are not built are out of date. These exist now:
+
+- Discovery: `GET /t/:slug/.well-known/openid-configuration`. It lists the JWKS URI `/t/:slug/api/v1/oidc/jwks`, so clients can check the `id_token` signature.
+- Apps are registered with `POST /t/:slug/api/v1/admin/services` (see the admin API), so the SQL steps in "Registering a client" are no longer needed.
+
+The rest of the Consequences and Not built lists still apply.

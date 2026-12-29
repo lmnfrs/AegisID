@@ -20,7 +20,7 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
 | GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Register a public OIDC app |
-| PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Change an app's name, redirect URI, scopes or status |
+| PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Change an app's name, redirect URI, scopes or status |
 | POST | `/t/:slug/api/v1/admin/services/status` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Disable or enable 1 to 50 apps |
 | PUT | `/t/:slug/api/v1/admin/contact` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `bodyLimit`, `authRateLimit`, `requireStepUp` | Replace the tenant's Contact Us details |
 
@@ -139,9 +139,10 @@ Invalid query values return `400` with `{"ok":false,"error":"Invalid users query
   "users": [
     {
       "id": "user-uuid",
-      "username": "alex",
+      "username": "alice",
       "fullName": null,
-      "email": "alex@example.test",
+      "email": "alice@example.com",
+      "emailVerified": true,
       "role": "user",
       "status": "active",
       "createdAt": 1735689600000,
@@ -165,6 +166,7 @@ Invalid query values return `400` with `{"ok":false,"error":"Invalid users query
 | `users[].username` | string | Username. |
 | `users[].fullName` | string or `null` | Stored full name. |
 | `users[].email` | string or `null` | Email address. |
+| `users[].emailVerified` | boolean | `true` when `users.email_verified_at` is not null. |
 | `users[].role` | `admin` or `user` | Tenant role. |
 | `users[].status` | `active` or `suspended` | Raw stored status, not derived enrollment status. |
 | `users[].createdAt` | integer | Creation time in Unix milliseconds. |
@@ -175,7 +177,7 @@ Invalid query values return `400` with `{"ok":false,"error":"Invalid users query
 Success and handler errors send `Cache-Control: no-store` and `Pragma: no-cache`. Database failures are logged server-side and return `500` with `{"ok":false,"error":"Server error"}`.
 
 ```sh
-curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=alex&date=2025-01-01&role=user&status=active' \
+curl -sS 'http://localhost:5173/t/acme/api/v1/admin/users?page=1&pageSize=10&q=alice&date=2025-01-01&role=user&status=active' \
   -H 'Cookie: aegis_session=<value>'
 ```
 
@@ -293,9 +295,9 @@ Invalid values return `400` with `{"ok": false, "error": "Invalid recoveries que
     {
       "id": "recovery-uuid",
       "userId": "user-uuid",
-      "username": "alex",
+      "username": "alice",
       "fullName": null,
-      "email": "alex@example.test",
+      "email": "alice@example.com",
       "createdBy": "admin-user-uuid",
       "createdByName": "sam",
       "createdAt": 1796659200000,
@@ -459,7 +461,7 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/role 
 
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations, enrollments and contact detail changes. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way. A contact details change records `tenant_contact_updated`, which you can filter by `kind` too.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations, enrollments and contact detail changes. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way. A contact details change records `tenant_contact_updated`, which you can filter by `kind` too. The `status` parameter accepts `success` or `failed`, but only successful events are recorded, so `status=failed` returns no events. The web UI has no status filter.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 
@@ -504,7 +506,7 @@ With this allowlist, `scope=openid email` is accepted. A request for `profile` r
 
 Changes one app of this tenant. Send any non-empty subset of the fields below. Fields you leave out keep their values. The client ID and `clientUuid` never change. Design: [ADR 0008](../../../adr/0008-pkce-and-sessions.md#update-2026-12-29-app-status-and-editing).
 
-Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window. The body is limited to 8 KiB.
+Guards run in this order: `requireSession`, `requireAdmin`, `bodyLimit` (8 KiB), `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
 
 | Field | Type | Validation |
 | --- | --- | --- |
