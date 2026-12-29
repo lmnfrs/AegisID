@@ -10,7 +10,7 @@ Admins can register an app but not change it. Fixing a redirect URI, removing a 
 - A disabled app cannot start sign-in, exchange codes or read UserInfo.
 - The app list shows and filters by status.
 - Admins can choose the scopes when they register an app. The API already accepts them.
-- Controls with nothing behind them are removed: application URL, post-logout URIs, client type choice, scope filter and bulk status buttons.
+- Fields without server support stay visible but disabled, marked as unavailable: application URL, post-logout URIs, client type, scope filter and bulk status buttons. They are never sent to the server.
 
 In scope: `BR-02`, `BR-06`, `BR-16`, `BR-17`, `BR-19`, `US-U03` (`AC-U03.1`), `US-A04` (`AC-A04.1`, `AC-A04.2`), `US-A05` (`AC-A05.1`).
 

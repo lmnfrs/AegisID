@@ -9,8 +9,8 @@
 
 ## 2. SPA
 
-- [ ] 2.1 Rebuild the app drawer as a working edit form with step-up, and remove unsupported fields from it and from the registration dialog; verify with the type check and review
-- [ ] 2.2 Show and filter status in the list, choose scopes at registration, and remove the bulk bar and scope filter; verify with the type check and review
+- [ ] 2.1 Rebuild the app drawer as a working edit form with step-up, keeping unsupported fields visible but disabled; verify with the type check and review
+- [ ] 2.2 Show and filter status in the list, and choose scopes at registration; verify with the type check and review
 
 ## 3. Documentation
 

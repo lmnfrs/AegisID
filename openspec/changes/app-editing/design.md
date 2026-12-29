@@ -29,6 +29,8 @@
 
 **7. Step-up for edits.** A stolen admin cookie could otherwise point an app's redirect URI at another site.
 
+**8. Unsupported fields stay disabled.** The maintainer chose to keep them visible. They must not block saving, so they are not `required` and are left out of the request.
+
 ADR 0008 gets a dated update for app status and editing.
 
 ## Risks / Trade-offs
