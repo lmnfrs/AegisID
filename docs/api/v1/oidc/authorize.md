@@ -8,7 +8,7 @@ Starts the flow for a signed-in user. Parameters are read from the query string.
 
 | Name | Required | Rules |
 | --- | --- | --- |
-| `client_id` | Yes | Must be a row in `oidc_clients` for this tenant. Must appear once. |
+| `client_id` | Yes | Must be an `active` row in `oidc_clients` for this tenant. A disabled app counts as unknown. Must appear once. |
 | `redirect_uri` | Yes | Must equal the registered `redirect_uri` exactly. Must appear once. |
 | `response_type` | Yes | Must be `code`. |
 | `scope` | Yes | Space-separated, case-sensitive [scope names](README.md#scopes), at most 512 characters. Must include `openid`. Unsupported names such as `offline_access` are ignored. Duplicates are removed. Every supported name must be enabled for the client. Masks are no longer accepted. |
@@ -31,7 +31,7 @@ Checks run in this order.
 | --- | --- | --- | --- | --- |
 | 1 | `400` | `application/json` | `{"error": "Invalid tenant slug"}` | Slug fails `^[a-z0-9-]{1,63}$`. |
 | 2 | `404` | `application/json` | `{"error": "Unknown tenant"}` | No tenant with this slug. |
-| 3 | `400` | `text/plain` | `Invalid client or redirect_uri` | `client_id` or `redirect_uri` missing or repeated; no `oidc_clients` row for this tenant and `client_id`; or `redirect_uri` differs from the registered value. **No redirect is sent.** |
+| 3 | `400` | `text/plain` | `Invalid client or redirect_uri` | `client_id` or `redirect_uri` missing or repeated; no active `oidc_clients` row for this tenant and `client_id` (a disabled app has no active row); or `redirect_uri` differs from the registered value. **No redirect is sent.** |
 | 4 | `302` | Location | `redirect_uri` with `error=unsupported_response_type` | `response_type` is not exactly `code`. |
 | 5 | `302` | Location | `redirect_uri` with `error=invalid_scope` | `scope` missing, repeated, malformed, or longer than 512 characters; lacks `openid`; or names a supported scope that is not enabled for the client. A value such as `15` fails here because masks are no longer accepted. |
 | 6 | `302` | Location | `redirect_uri` with `error=invalid_request` | `code_challenge_method` is not `S256`, or missing, or repeated. |
@@ -48,6 +48,7 @@ The `iss` value is the issuer, `<origin>/t/<slug>`.
 Behavior to know:
 
 - Steps 1, 2 and 3 never redirect. Until `client_id` and `redirect_uri` match a registered client, the Worker does not send the browser to `redirect_uri`.
+- A disabled app fails step 3 with the same response as an unknown app. Unused authorization codes for the app are deleted when it is disabled, so they cannot be exchanged either (see [POST /token](token.md)).
 - Checks 4 to 8 run before the session check, so a request with bad parameters gets an error redirect and never reaches sign-in.
 - The code is 32 random bytes encoded as base64url. Only its SHA-256 is stored, in `auth_codes`, with the `client_id`, `redirect_uri`, `code_challenge`, `scope` and user id. The code expires 60 seconds after creation and is single use (see [POST /token](token.md)).
 - Expired rows in `auth_codes` are deleted when a new code is created.

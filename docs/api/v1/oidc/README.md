@@ -26,15 +26,15 @@ All five routes are registered unconditionally. They are not dev-gated. Other me
 ## Before you start
 
 - **Issuer.** The issuer is `<origin>/t/<slug>`, for example `http://localhost:5173/t/acme`. The Worker computes the origin from `RP_ORIGIN`.
-- **Client registration.** A client must exist in the `oidc_clients` table before `authorize` accepts it. The client is public: there is no secret, and `token` does not read `client_secret`. Each client has exactly one `redirect_uri`. Both `authorize` and `token` compare it as an exact string.
-- **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Operators can also add a row directly with the `cf` CLI, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
+- **Client registration.** A client must exist in the `oidc_clients` table, with status `active`, before `authorize` accepts it. A disabled client is treated as unknown. The client is public: there is no secret, and `token` does not read `client_secret`. Each client has exactly one `redirect_uri`. Both `authorize` and `token` compare it as an exact string.
+- **Registration.** Use **Admin → Services → Add Service** or the [admin API](../admin/README.md#oidc-apps). Admins change an app, including its redirect URI, scopes and status, with the [PATCH route](../admin/README.md#patch-tslugapiv1adminservicesclientuuid). Operators can also add a row directly with the `cf` CLI, as described in [ADR 0008](../../../adr/0008-pkce-and-sessions.md#registering-a-client).
 
   ```sh
   sqlite3 .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/[0-9a-f]*.sqlite "INSERT INTO oidc_clients (tenant_id, client_id, name, redirect_uri, created_at) VALUES ('<tenant uuid>', '<client id>', '<name>', '<redirect uri>', <epoch ms>)"
   ```
 
   Use the UUID from `tenants.id` for manual inserts. Use HTTPS redirect URIs, with HTTP reserved for loopback development.
-- **Allowed scopes.** Each app has an allowlist of enabled scope names. The admin API accepts a `scopes` array of names at creation, and it must include `openid`. If the array is omitted, the app gets `openid`, `profile`, and `email`. [Admin API](../admin/README.md#oidc-apps)
+- **Allowed scopes.** Each app has an allowlist of enabled scope names. The admin API accepts a `scopes` array of names at creation, and it must include `openid`. If the array is omitted, the app gets `openid`, `profile`, and `email`. Admins can change the allowlist later with the PATCH route. [Admin API](../admin/README.md#oidc-apps)
 - **Discovery.** Fetch `/t/<slug>/.well-known/openid-configuration` from the configured issuer origin. See [Discovery](#discovery) for the advertised metadata.
 - **JWKS.** Fetch the advertised `/t/<slug>/api/v1/oidc/jwks` endpoint for public keys used to verify ES256 token signatures.
 
@@ -81,9 +81,9 @@ Rules for the `scope` parameter on `/authorize`:
 | --- | --- |
 | `oidc_clients` | `(tenant_id, client_uuid)` identifies the app. The public `client_id` is unique within its tenant. |
 | `oidc_scopes` | `scope_id` is the catalog key. `name` is unique. The current names are `openid`, `profile`, and `email`. |
-| `oidc_client_scopes` | `(tenant_id, client_uuid, scope_id)` identifies an assignment. `enabled` controls whether the app can use it. `scope_slot` still exists but is unused. |
+| `oidc_client_scopes` | `(tenant_id, client_uuid, scope_id)` identifies an assignment. `enabled` controls whether the app can use it. `scope_slot` is stored but never read. |
 
-`scope_slot` is kept from migration `0011`, where it is unique within the app and cannot be changed. Nothing reads it. New rows store `scope_slot = scope_id`. Disable an assignment with `enabled = 0` to stop the app from using that scope.
+`scope_slot` is kept from migration `0011`, where it is unique within the app and cannot be changed. Nothing reads it. Rows created at registration store `scope_slot = scope_id`. A scope added later by an admin edit takes the next free slot, the app's highest slot plus one. Disable an assignment with `enabled = 0` to stop the app from using that scope.
 
 ## Endpoints
 
@@ -138,6 +138,6 @@ Both tokens are ES256 JWTs signed with the key in `JWT_PRIVATE_JWK`. The header 
 - End-session endpoint.
 - Refresh tokens.
 - CORS on `/token`. Browser-only apps cannot call it.
-- Editing and deleting clients through the admin API.
+- Deleting clients through the admin API. Set the client's status to `disabled` instead.
 - Personal attributes beyond username and email, such as full name and date of birth. No columns exist for them yet.
 - Rate limit on `authorize`. The route does not run `authRateLimit`.

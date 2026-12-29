@@ -62,6 +62,7 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | [Cancel assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminrecoveriesidcancel) |
 | GET | `/t/:slug/api/v1/admin/audit` | [Tenant audit log](api/v1/admin/README.md#audit-log) |
 | GET, POST | `/t/:slug/api/v1/admin/services` | [Admin OIDC apps](api/v1/admin/README.md#oidc-apps) |
+| PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | [Edit OIDC app](api/v1/admin/README.md#patch-tslugapiv1adminservicesclientuuid) |
 | GET | `/t/:slug/api/v1/oidc/authorize` | [OIDC authorization](api/v1/oidc/authorize.md) |
 | POST | `/t/:slug/api/v1/oidc/token` | [OIDC token exchange](api/v1/oidc/token.md) |
 | GET, POST | `/t/:slug/api/v1/oidc/userinfo` | [OIDC UserInfo](api/v1/oidc/userinfo.md) |

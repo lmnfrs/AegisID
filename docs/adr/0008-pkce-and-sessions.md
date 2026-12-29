@@ -64,6 +64,22 @@ Scopes are now standard names in requests, codes, tokens and the admin API. This
 - `/token` rechecks the granted names against the allowlist, rejects a name disabled since authorization with `invalid_grant`, and returns the names as `scope`. The `access_token` carries the same `scope`.
 - `oidc_client_scopes.scope_slot` is unused. New rows store `scope_slot = scope_id`. The column is kept because migration `0011` made it immutable.
 
+## Update (2026-12-29): app status and editing
+
+Apps have an on/off status and can be edited in the admin API. This section adds to the Decision above and does not change the older updates.
+
+- `oidc_clients.status` is `active` or `disabled`. Migration `0016_oidc_client_status.sql` adds it with the default `active`, so existing apps stay active.
+- `findOidcClient` returns only active apps. `/authorize`, `/token` and `/userinfo` therefore refuse a disabled app in the same way as an unknown one. Sign-in works again with the same client ID after the app is enabled.
+- `PATCH /t/:slug/api/v1/admin/services/:clientUuid` changes an app's name, redirect URI, scopes and status. It needs step-up, because a stolen admin cookie could otherwise point an app at another site or turn it off. The batch checks the app's stored values, so a concurrent change returns `409`. A request that changes nothing records no audit event.
+- Changing the redirect URI, or disabling the app, deletes the app's unused authorization codes. A code issued for the old URI cannot be exchanged after the change.
+- A scope removed from an app makes access tokens that carry it fail at `/userinfo`. Codes that carry it fail at `/token`.
+- A scope added by an edit gets the app's next free `scope_slot` (highest plus one), not its catalog ID. Registration still stores `scope_slot = scope_id`.
+- Apps may keep sessions they already have. ID tokens already issued stay valid until they expire, up to 60 minutes. UserInfo refuses a disabled app's access tokens at once, but a service that only verifies the signature accepts them until they expire.
+- The client ID and `clientUuid` never change. Apps are disabled, not deleted, and the API does not offer deletion.
+- Three audit kinds record app changes: `oidc_client_updated`, `oidc_client_disabled` and `oidc_client_enabled`.
+- Migration `0016` must be applied to the production D1 database before the Worker is deployed. Previews use that database, and the Worker reads the new column on every `/authorize`, `/token` and `/userinfo` request.
+- The API reference is in [admin API](../api/v1/admin/README.md#patch-tslugapiv1adminservicesclientuuid).
+
 ## Registering a client
 
 There is no admin API yet. Add a client with SQL. `cf d1 query` has no `--local` mode, so use `sqlite3` on the local state file (created by `pnpm dev`), and `cf d1 query` without `--local` for the deployed D1 database.

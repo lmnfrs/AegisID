@@ -36,7 +36,7 @@ The values come from the `users` row at request time. The signed access token su
 | --- | --- | --- | --- |
 | `400` | None | `{"error": "invalid_request"}` | Slug fails `^[a-z0-9-]{1,63}$`. |
 | `401` | `Bearer` | `{"error": "invalid_request"}` | No `Authorization` header. |
-| `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; no user row for `sub` or the user is suspended; missing `client_uuid` or no app with it; or a name in `scope` is not enabled for the app. |
+| `401` | `Bearer error="invalid_token"` | `{"error": "invalid_token"}` | Header is not `Bearer <token>`; token longer than 4096 characters; no tenant with this slug; bad signature; wrong issuer or audience; expired token; no user row for `sub` or the user is suspended; missing `client_uuid` or no active app with it (a disabled app counts as unknown); or a name in `scope` is not enabled for the app. |
 | `403` | `Bearer error="insufficient_scope", scope="openid"` | `{"error": "insufficient_scope"}` | The token `scope` does not include `openid`. Access tokens issued before this change get this response. |
 | `500` | None | `{"error": "server_error"}` | Unexpected exception, for example a database error or a bad `JWT_PRIVATE_JWK`. |
 
@@ -45,7 +45,7 @@ Every response, including errors, has `Cache-Control: no-store` and `Pragma: no-
 **Behavior to know**
 
 - The route is not rate limited. It is guarded by the token, and clients share IPs.
-- Tokens cannot be revoked before they expire (60 minutes). A deleted user gets `invalid_token` on the next call.
+- Tokens cannot be revoked before they expire (60 minutes). A deleted user gets `invalid_token` on the next call. A disabled app's access token gets `invalid_token` on the next call, even before it expires.
 - Only the claims above are returned. There is no full name, date of birth or other personal attribute yet. Those need new columns and an encryption decision first.
 - Clients can verify the token signature with the public keys from the tenant JWKS endpoint (see [JWKS](README.md#jwks)).
 

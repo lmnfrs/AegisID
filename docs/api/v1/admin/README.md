@@ -18,8 +18,9 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | POST | `/t/:slug/api/v1/admin/users/status` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Suspend or reactivate 1 to 50 users |
 | POST | `/t/:slug/api/v1/admin/users/:id/role` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Grant or revoke the admin role |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
-| GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List registered OIDC apps |
+| GET | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter registered OIDC apps |
 | POST | `/t/:slug/api/v1/admin/services` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | Register a public OIDC app |
+| PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Change an app's name, redirect URI, scopes or status |
 
 Every route in the `admin` router runs `requireSession`, then `requireAdmin`, before routing. This applies to other methods and unknown paths too. See [Guard order](#guard-order).
 
@@ -456,19 +457,19 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/role 
 
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations and enrollments. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 
 ## OIDC apps
 
-`GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), and `date` (`YYYY-MM-DD`, UTC). Results are newest first, with ties ordered by client ID.
+`GET /t/:slug/api/v1/admin/services` returns `{ ok, services, total, page, pageSize }`. Optional query parameters are `page` (default `1`), `pageSize` (default `10`, range `1`–`100`), `q` (literal substring of name, client ID, or redirect URI), `date` (`YYYY-MM-DD`, UTC), and `status` (`active` or `disabled`). Any other `status` value returns `400`. Results are newest first, with ties ordered by client ID.
 
 `POST /t/:slug/api/v1/admin/services` accepts `application/json` with `name`, `clientId`, `redirectUri`, and optional `scopes`. The name has 1–120 characters after trimming. The client ID has 3–64 lowercase letters, digits, dots, underscores, or hyphens and starts with a letter or digit. The redirect URI must be HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. It must be at most 2048 characters and contain no credentials, wildcards, or fragment. Authorization matches the stored URI exactly.
 
 Include optional `scopes` to set the app's allowlist. It is an array of distinct supported names, and it must include `openid`. The supported names are `openid`, `profile`, and `email`. Omit the list to use `["openid", "profile", "email"]`. Unsupported or repeated names are rejected with `400`. `scopeIds` is no longer accepted and returns `400`.
 
-On success, `201` returns `{ ok: true, service }`. Each service in the GET and POST responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, `createdAt` (Unix milliseconds), and `scopes`. `scopes` lists the enabled names in the order `openid`, `profile`, `email`. Apps send these names in the [authorize](../oidc/README.md#scopes) `scope` parameter.
+On success, `201` returns `{ ok: true, service }`. Each service in the GET, POST and PATCH responses contains `name`, `clientId`, stable `clientUuid`, `redirectUri`, `createdAt` (Unix milliseconds), `status`, and `scopes`. `status` is `active` or `disabled`. New apps are `active`. `scopes` lists the enabled names in the order `openid`, `profile`, `email`. Apps send these names in the [authorize](../oidc/README.md#scopes) `scope` parameter.
 
 For example, this request creates an app that may use `openid` and `email`:
 
@@ -491,6 +492,71 @@ With this allowlist, `scope=openid email` is accepted. A request for `profile` r
 
 ---
 
+## PATCH /t/:slug/api/v1/admin/services/:clientUuid
+
+Changes one app of this tenant. Send any non-empty subset of the fields below. Fields you leave out keep their values. The client ID and `clientUuid` never change. Design: [ADR 0008](../../../adr/0008-pkce-and-sessions.md#update-2026-12-29-app-status-and-editing).
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window. The body is limited to 8 KiB.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `name` | string | Optional. Same rules as [registration](#oidc-apps). |
+| `redirectUri` | string | Optional. Same rules as [registration](#oidc-apps). |
+| `scopes` | array of strings | Optional. Same rules as [registration](#oidc-apps). It replaces the app's allowlist and must include `openid`. |
+| `status` | string | Optional. `active` or `disabled`. |
+
+- An empty body, or a body with a field that is not listed above, returns `400` and changes nothing.
+- The request applies in one batch. If any value fails validation, nothing changes.
+- `changed` is `false` when every given field already has that value. Nothing is written and no audit event is recorded in that case.
+- A name, redirect URI or scope change records `oidc_client_updated`. A status change records `oidc_client_disabled` or `oidc_client_enabled`. A request that changes both records both. Each event is written in the same batch as the change and names the acting admin and the app.
+- Changing the redirect URI, or setting `status` to `disabled`, also deletes the app's unused authorization codes. After a redirect URI change, sign-in to that app stops until the app uses the new address.
+- A disabled app is refused by `/oidc/authorize`, `/oidc/token` and `/oidc/userinfo`, the same way as an unknown app. Sign-in works again with the same client ID after the app is enabled. Apps may keep the sessions they already have.
+- A removed scope gets `invalid_scope` at [authorize](../oidc/authorize.md). A code that carries it gets `invalid_grant` at [token](../oidc/token.md). Access tokens that carry it fail at [UserInfo](../oidc/userinfo.md). ID tokens already issued stay valid up to 60 minutes.
+- If another request changed the app after it was read, the response is `409` and nothing changes. Reload and try again.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "changed": true,
+  "service": {
+    "name": "Example app",
+    "clientId": "example-app",
+    "clientUuid": "<client uuid>",
+    "redirectUri": "http://localhost:5174/callback",
+    "createdAt": 1796659200000,
+    "status": "disabled",
+    "scopes": ["openid", "email"]
+  }
+}
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Provide name, redirectUri, scopes or status"}` | The body is empty, has an unknown field, or has a `name` or `redirectUri` that is not a string. |
+| `400` | `{"ok": false, "error": "Expected a JSON object"}` | The body is not a JSON object, for example an array or invalid JSON. |
+| `400` | `{"ok": false, "error": "Status must be active or disabled"}` | `status` has another value. |
+| `400` | Registration messages, such as `{"ok": false, "error": "<field message>"}` | A field fails the [registration](#oidc-apps) rules. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `404` | `{"ok": false, "error": "Unknown app"}` | No app with this UUID in this tenant. |
+| `409` | `{"ok": false, "error": "This app was just changed. Reload and try again."}` | The app changed between the read and the write. Nothing changes. |
+| `413` | `{"ok": false, "error": "Request body is too large"}` | Body above 8 KiB. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS -X PATCH http://localhost:5173/t/acme/api/v1/admin/services/<client-uuid> \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"status":"disabled"}'
+```
+
+---
+
 ## How to promote a user
 
 Use [`POST /admin/users/:id/role`](#post-tslugapiv1adminusersidrole) to change roles. The first admin of a tenant has to be set with SQL, because no admin exists yet to call the route. The tenant is identified by `tenants.id`, the UUID, not by the slug.
@@ -507,4 +573,8 @@ After the update, the user's next request to an admin route succeeds without a n
 
 ## Not implemented
 
-- OIDC app updates and deletion.
+- Deleting OIDC apps. Set the app's `status` to `disabled` instead.
+- More than one redirect URI per app.
+- Confidential clients. Apps are public clients with no secret.
+- Changing an app's client ID.
+- Bulk changes to apps.

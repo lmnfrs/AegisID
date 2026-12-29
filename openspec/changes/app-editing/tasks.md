@@ -9,19 +9,25 @@
 
 ## 2. SPA
 
-- [ ] 2.1 Rebuild the app drawer as a working edit form with step-up, keeping unsupported fields visible but disabled; verify with the type check and review
-- [ ] 2.2 Show and filter status in the list, and choose scopes at registration; verify with the type check and review
+- [x] 2.1 Rebuild the app drawer as a working edit form with step-up, keeping unsupported fields visible but disabled; verify with the type check and review
+- [x] 2.2 Show and filter status in the list, and choose scopes at registration; verify with the type check and review
 
 ## 3. Documentation
 
-- [ ] 3.1 Update the API reference, ADR 0008, `docs/README.md`, `src/worker/README.md` and the step-up route list; verify against the code
-- [ ] 3.2 Update `BR-06`, `BR-16`, `BR-17`, `AC-A04.1`, `AC-A04.2` and `AC-A05.1` in the traceability matrix
+- [x] 3.1 Update the API reference, ADR 0008, `docs/README.md`, `src/worker/README.md` and the step-up route list; verify against the code
+- [x] 3.2 Update `BR-06`, `BR-16`, `BR-17`, `AC-A04.1`, `AC-A04.2` and `AC-A05.1` in the traceability matrix
 
 ## 4. Integration checks
 
-- [ ] 4.1 Run the flow test in a throwaway environment, and the existing scope, recovery and suspension flows as regression
-- [ ] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
+- [x] 4.1 Run the flow test in a throwaway environment, and the existing scope, recovery and suspension flows as regression
+- [x] 4.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`
 - [ ] 4.3 Maintainer browser check
+
+## Verification record (2026-12-29)
+
+- Temporary flow scripts against a throwaway database: app editing 53 passed, suspension 64, recovery 83, scopes 57; none failed. The scripts are not in the repository.
+- `pnpm build`, `pnpm lint` and `openspec validate --all --strict` pass.
+- The UI has not been checked in a browser yet (4.3).
 
 ## Workflow follow-up
 
