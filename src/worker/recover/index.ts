@@ -316,7 +316,9 @@ const recoveryToken = requireToken(RECOVERY_AUDIENCE, "register_passkey");
 function grantIsLive(db: D1Database, jti: string, tenantId: string, userId: string) {
   return db
     .prepare(
-      "SELECT 1 AS live FROM recovery_grants WHERE jti = ? AND tenant_id = ? AND user_id = ? AND expires_at > ?",
+      "SELECT 1 AS live FROM recovery_grants g WHERE g.jti = ? AND g.tenant_id = ? AND g.user_id = ? " +
+        "AND g.expires_at > ? AND NOT EXISTS (SELECT 1 FROM assisted_recoveries r " +
+        "WHERE r.id = g.assisted_recovery_id AND r.cancelled_at IS NOT NULL)",
     )
     .bind(jti, tenantId, userId, Date.now())
     .first();
