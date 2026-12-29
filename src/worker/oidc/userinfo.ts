@@ -60,7 +60,7 @@ userinfo.on(["GET", "POST"], "/userinfo", async (c) => {
     if (grantedScopes.some((name) => !client.scopes.includes(name))) return invalidToken(c);
 
     const user = await c.env.DB
-      .prepare("SELECT username, email, email_verified_at FROM users WHERE tenant_id = ? AND id = ?")
+      .prepare("SELECT username, email, email_verified_at FROM users WHERE tenant_id = ? AND id = ? AND status = 'active'")
       .bind(tenantId, claims.sub)
       .first<{ username: string; email: string | null; email_verified_at: number | null }>();
     if (!user) return invalidToken(c);

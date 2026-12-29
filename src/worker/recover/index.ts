@@ -137,7 +137,7 @@ recover.post("/recover/request", authRateLimit, requireTurnstile("recover_reques
       const user = await c.env.DB
         .prepare(
           "SELECT id FROM users WHERE tenant_id = ? AND email = ? " +
-            "AND email_verified_at IS NOT NULL AND totp_enrolled_at IS NOT NULL",
+            "AND email_verified_at IS NOT NULL AND totp_enrolled_at IS NOT NULL AND status = 'active'",
         )
         .bind(tenantId, email)
         .first<{ id: string }>();
@@ -200,7 +200,7 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
     const user = await c.env.DB
       .prepare(
         "SELECT username, email, totp_secret_enc, totp_last_step FROM users " +
-          "WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NOT NULL",
+          "WHERE tenant_id = ? AND id = ? AND totp_enrolled_at IS NOT NULL AND status = 'active'",
       )
       .bind(tenantId, row.user_id)
       .first<{
@@ -220,7 +220,7 @@ recover.post("/recover", authRateLimit, requireTurnstile("recover"), async (c) =
     const advanced = await c.env.DB
       .prepare(
         "UPDATE users SET totp_last_step = ? WHERE id = ? AND tenant_id = ? " +
-          "AND totp_secret_enc = ? AND totp_enrolled_at IS NOT NULL " +
+          "AND totp_secret_enc = ? AND totp_enrolled_at IS NOT NULL AND status = 'active' " +
           "AND (totp_last_step IS NULL OR totp_last_step < ?)",
       )
       .bind(step, row.user_id, tenantId, toBytes(user.totp_secret_enc), step)
@@ -318,7 +318,8 @@ function grantIsLive(db: D1Database, jti: string, tenantId: string, userId: stri
     .prepare(
       "SELECT 1 AS live FROM recovery_grants g WHERE g.jti = ? AND g.tenant_id = ? AND g.user_id = ? " +
         "AND g.expires_at > ? AND NOT EXISTS (SELECT 1 FROM assisted_recoveries r " +
-        "WHERE r.id = g.assisted_recovery_id AND r.cancelled_at IS NOT NULL)",
+        "WHERE r.id = g.assisted_recovery_id AND r.cancelled_at IS NOT NULL) " +
+        "AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = g.tenant_id AND u.id = g.user_id AND u.status = 'active')",
     )
     .bind(jti, tenantId, userId, Date.now())
     .first();
@@ -436,12 +437,13 @@ recover.post(
                 "SELECT 1 FROM recovery_grants g WHERE g.jti = ? AND g.tenant_id = ? AND g.user_id = ? " +
                 "AND g.expires_at > ? AND (g.assisted_recovery_id IS NULL OR EXISTS (" +
                 "SELECT 1 FROM assisted_recoveries r WHERE r.id = g.assisted_recovery_id " +
-                "AND r.tenant_id = g.tenant_id AND r.user_id = g.user_id AND r.cancelled_at IS NULL)))",
+                "AND r.tenant_id = g.tenant_id AND r.user_id = g.user_id AND r.cancelled_at IS NULL))) " +
+                "AND EXISTS (SELECT 1 FROM users u WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'active')",
             )
             .bind(
               credential.id, tenantId, claims.sub, credential.publicKey, credential.counter,
               credential.transports ? JSON.stringify(credential.transports) : null, now, nickname,
-              claims.jti, tenantId, claims.sub, now,
+              claims.jti, tenantId, claims.sub, now, tenantId, claims.sub,
             ),
           c.env.DB
             .prepare(`DELETE FROM credentials WHERE tenant_id = ? AND user_id = ? AND id != ? AND ${newExists}`)

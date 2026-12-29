@@ -18,7 +18,7 @@ const LINK_TTL_MS = 15 * 60 * 1000;
 const OPENED_TTL_MS = RECOVERY_TOKEN_TTL_SECONDS * 1000;
 const STATUSES = ["pending", "opened", "completed", "cancelled", "expired"];
 // Pending or opened. Binds: now, now.
-const UNFINISHED =
+export const UNFINISHED =
   "completed_at IS NULL AND cancelled_at IS NULL AND " +
   `((opened_at IS NULL AND expires_at > ?) OR (opened_at IS NOT NULL AND opened_at + ${OPENED_TTL_MS} > ?))`;
 

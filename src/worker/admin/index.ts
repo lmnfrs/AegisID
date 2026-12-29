@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { listActivityEvents } from "../lib/activity-events";
 import { requireAdmin, requireSession } from "../lib/session";
+import { accounts } from "./accounts";
 import { enrollment } from "./enrollment";
 import { recoveries } from "./recoveries";
 import { users } from "./users";
@@ -20,4 +21,5 @@ admin.get("/audit", (c) => listActivityEvents(c, "admin"));
 admin.route("/", users);
 admin.route("/", enrollment);
 admin.route("/", recoveries);
+admin.route("/", accounts);
 admin.route("/", services);

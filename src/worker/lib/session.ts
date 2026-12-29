@@ -42,7 +42,7 @@ export async function createSession(
   userId: string,
   credentialId: string,
   attachment: "platform" | "cross-platform" | null,
-): Promise<void> {
+): Promise<boolean> {
   const token = randomToken();
   const idHash = await sha256(token);
   const now = Date.now();
@@ -50,22 +50,30 @@ export async function createSession(
   const countryValue = c.req.raw.cf?.country;
   const country = typeof countryValue === "string" && /^[A-Z]{2}$/.test(countryValue)
     ? countryValue : null;
-  await c.env.DB.batch([
+  // The sign-in event and the session both require an active user, so a sign-in that races with a
+  // suspension records nothing and creates no session.
+  const [, , inserted] = await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
     c.env.DB.prepare(
       "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, " +
         "created_at, country, passkey_name, authenticator_attachment) " +
         "SELECT ?, u.tenant_id, u.id, u.username, u.id, 'sign_in', ?, ?, c.nickname, ? " +
         "FROM users u LEFT JOIN credentials c ON c.tenant_id = u.tenant_id AND c.user_id = u.id AND c.id = ? " +
-        "WHERE u.tenant_id = ? AND u.id = ?",
+        "WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'active'",
     ).bind(signInId, now, country, attachment, credentialId, tenantId, userId),
     c.env.DB
       .prepare(
         "INSERT INTO sessions (id_hash, tenant_id, user_id, created_at, expires_at, " +
-          "credential_id, country, authenticator_attachment, sign_in_event_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "credential_id, country, authenticator_attachment, sign_in_event_id) " +
+          "SELECT ?, u.tenant_id, u.id, ?, ?, ?, ?, ?, ? FROM users u " +
+          "WHERE u.tenant_id = ? AND u.id = ? AND u.status = 'active'",
       )
-      .bind(idHash, tenantId, userId, now, now + SESSION_TTL_MS, credentialId, country, attachment, signInId),
+      .bind(
+        idHash, now, now + SESSION_TTL_MS, credentialId, country, attachment, signInId,
+        tenantId, userId,
+      ),
   ]);
+  if (inserted.meta.changes !== 1) return false;
 
   setCookie(c, sessionCookieName(c.req.url), token, {
     httpOnly: true,
@@ -75,6 +83,7 @@ export async function createSession(
     maxAge: SESSION_TTL_SECONDS,
   });
   clearLegacyCookies(c);
+  return true;
 }
 
 export type Role = "user" | "admin";
@@ -90,7 +99,7 @@ export async function getSession(
     .prepare(
       "SELECT s.user_id, u.username, u.role FROM sessions s " +
         "JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id " +
-        "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.expires_at > ?",
+        "WHERE s.id_hash = ? AND s.tenant_id = ? AND s.expires_at > ? AND u.status = 'active'",
     )
     .bind(idHash, tenantId, Date.now())
     .first<{ user_id: string; username: string; role: string }>();

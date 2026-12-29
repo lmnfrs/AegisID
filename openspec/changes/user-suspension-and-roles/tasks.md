@@ -2,9 +2,9 @@
 
 ## 1. Worker
 
-- [ ] 1.1 Require an active user in `getSession`, `createSession`, sign-in, code exchange, UserInfo and all recovery steps; verify each path refuses a suspended user and still works for an active one
-- [ ] 1.2 Add the status and role routes in `src/worker/admin/accounts.ts`; verify every scenario in the spec deltas, including two admins acting on each other
-- [ ] 1.3 Add the four audit kinds; verify filter and search return them
+- [x] 1.1 Require an active user in `getSession`, `createSession`, sign-in, code exchange, UserInfo and all recovery steps; verify each path refuses a suspended user and still works for an active one
+- [x] 1.2 Add the status and role routes in `src/worker/admin/accounts.ts`; verify every scenario in the spec deltas, including two admins acting on each other
+- [x] 1.3 Add the four audit kinds; verify filter and search return them
 
 ## 2. SPA
 

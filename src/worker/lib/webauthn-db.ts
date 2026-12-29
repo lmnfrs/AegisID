@@ -16,6 +16,7 @@ export type StoredCredential = {
   userId: string;
   username: string;
   userHandle: Uint8Array<ArrayBuffer>;
+  active: boolean;
   credential: WebAuthnCredential;
 };
 
@@ -111,7 +112,7 @@ export async function findCredential(
 ): Promise<StoredCredential | null> {
   const row = await db
     .prepare(
-      "SELECT c.id, c.user_id, c.public_key, c.counter, c.transports, u.username, u.user_handle " +
+      "SELECT c.id, c.user_id, c.public_key, c.counter, c.transports, u.username, u.user_handle, u.status " +
         "FROM credentials c JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id " +
         "WHERE c.tenant_id = ? AND c.id = ?",
     )
@@ -124,12 +125,14 @@ export async function findCredential(
       transports: string | null;
       username: string;
       user_handle: unknown;
+      status: string;
     }>();
   if (!row) return null;
   return {
     userId: row.user_id,
     username: row.username,
     userHandle: toBytes(row.user_handle),
+    active: row.status === "active",
     credential: {
       id: row.id,
       publicKey: toBytes(row.public_key),

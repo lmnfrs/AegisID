@@ -25,6 +25,12 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 // no token is returned in the body.
 export const login = new Hono<{ Bindings: Env }>();
 
+const ACCOUNT_DISABLED = {
+  ok: false,
+  code: "ACCOUNT_DISABLED",
+  error: "This account has been disabled. Contact your administrator.",
+} as const;
+
 function parseUsername(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const username = value.trim();
@@ -113,6 +119,8 @@ login.post("/verify", authRateLimit, async (c) => {
       requireUserVerification: true,
     });
     if (!result.verified) return c.json({ ok: false, error: "Authentication not verified" }, 400);
+    // Answered only after a valid assertion, so the response does not reveal suspension to anyone else.
+    if (!known.active) return c.json(ACCOUNT_DISABLED, 403);
 
     await c.env.DB
       .prepare(
@@ -122,7 +130,8 @@ login.post("/verify", authRateLimit, async (c) => {
       .run();
     const attachment = response.authenticatorAttachment === "platform" ||
       response.authenticatorAttachment === "cross-platform" ? response.authenticatorAttachment : null;
-    await createSession(c, tenantId, known.userId, known.credential.id, attachment);
+    const created = await createSession(c, tenantId, known.userId, known.credential.id, attachment);
+    if (!created) return c.json(ACCOUNT_DISABLED, 403);
     return c.json({ ok: true, username: known.username });
   } catch (error) {
     console.error(JSON.stringify({ msg: "login verify failed", error: errorMessage(error) }));

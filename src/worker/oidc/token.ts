@@ -102,7 +102,7 @@ token.post("/token", authRateLimit, async (c) => {
     }
 
     const user = await c.env.DB
-      .prepare("SELECT username FROM users WHERE tenant_id = ? AND id = ?")
+      .prepare("SELECT username FROM users WHERE tenant_id = ? AND id = ? AND status = 'active'")
       .bind(tenantId, row.user_id)
       .first<{ username: string }>();
     if (!user) return tokenError(c, "invalid_grant");

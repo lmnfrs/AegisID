@@ -7,6 +7,7 @@ const EVENT_KINDS = [
   "sign_in", "oidc_authorized", "oidc_client_registered", "passkey_recovered",
   "user_created", "user_invited", "user_enrolled",
   "recovery_issued", "recovery_cancelled",
+  "user_suspended", "user_reactivated", "admin_granted", "admin_revoked",
 ] as const;
 
 type EventPageRow = {
@@ -77,7 +78,11 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
         WHEN 'user_invited' THEN 'user invited'
         WHEN 'user_enrolled' THEN 'user enrolled'
         WHEN 'recovery_issued' THEN 'recovery issued'
-        WHEN 'recovery_cancelled' THEN 'recovery cancelled' ELSE '' END, lower(?)) > 0)`);
+        WHEN 'recovery_cancelled' THEN 'recovery cancelled'
+        WHEN 'user_suspended' THEN 'user suspended'
+        WHEN 'user_reactivated' THEN 'user reactivated'
+        WHEN 'admin_granted' THEN 'admin granted'
+        WHEN 'admin_revoked' THEN 'admin revoked' ELSE '' END, lower(?)) > 0)`);
     bindings.push(search, search, search, search, search, search, search);
   }
 
