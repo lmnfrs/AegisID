@@ -175,6 +175,7 @@ export default function AdminAuditLog() {
                 <option value="user_reactivated">User enabled</option>
                 <option value="admin_granted">Admin role granted</option>
                 <option value="admin_revoked">Admin role revoked</option>
+                <option value="tenant_contact_updated">Contact details updated</option>
               </select>
             </label>
             <label className="filter-control">

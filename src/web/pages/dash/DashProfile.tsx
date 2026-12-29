@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useSessionMe } from '../../context/sessionMe';
+import ChangeEmailDialog from '../../components/dash/ChangeEmailDialog';
 import { ICONS } from '../../lib/icons';
 
 function getInitials(name: string): string {
@@ -30,6 +31,7 @@ function formatSessionTime(timestamp: number | undefined): string {
 export default function DashProfile() {
   const me = useSessionMe();
   const [copiedId, setCopiedId] = useState(false);
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const displayName = me.fullName ?? me.username;
   const { lastSession } = me;
   const country = lastSession?.country ? getCountryName(lastSession.country) : null;
@@ -92,6 +94,9 @@ export default function DashProfile() {
                   <span className="badge badge--warning">Not verified</span>
                 )
               )}
+              <button type="button" className="link-btn" onClick={() => setEmailDialogOpen(true)}>
+                {me.email === null ? 'Set email' : me.emailVerified ? 'Change' : 'Verify'}
+              </button>
             </div>
 
             <div className="profile-meta-item">
@@ -109,6 +114,15 @@ export default function DashProfile() {
           </div>
         </div>
       </section>
+
+      {emailDialogOpen && (
+        <ChangeEmailDialog
+          tenantSlug={me.tenantSlug}
+          currentEmail={me.email}
+          verified={me.emailVerified}
+          onClose={() => setEmailDialogOpen(false)}
+        />
+      )}
 
       <section className="card" style={{ marginBottom: 0 }}>
         <div className="portal-card__eyebrow">Account Status</div>

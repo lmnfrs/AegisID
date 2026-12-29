@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import BrandLogo from "../BrandLogo";
 import ThemeToggle from "../ThemeToggle";
+import TenantMenu from "./TenantMenu";
 import { useSessionMe } from "../../context/sessionMe";
 import { ICONS } from "../../lib/icons";
 import "../dash/portal.css";
@@ -47,28 +48,7 @@ export default function UserPortalShell() {
           <BrandLogo height={28} />
           <div className="portal-topbar__divider" aria-hidden="true" />
 
-          <details className="portal-tenant">
-            <summary className="portal-tenant__trigger">
-              <span>{me.tenantName}</span>
-              <span
-                className={`badge ${me.role === "admin" ? "badge--danger" : "badge--info"}`}
-              >
-                {me.role === "admin" ? "Admin" : "User"}
-              </span>
-              <FontAwesomeIcon icon={ICONS.chevronDown} aria-hidden="true" />
-            </summary>
-            {/* TODO: Load the tenants this user can access from the server. */}
-            {/* TODO: Navigate to the selected tenant's dashboard so its session is checked. */}
-            <ul className="portal-tenant__list" aria-label="Tenants">
-              <li className="portal-tenant__item">
-                <span>
-                  {me.tenantName}
-                  <code className="portal-tenant__slug">{me.tenantSlug}</code>
-                </span>
-                <span className="badge badge--info">Current</span>
-              </li>
-            </ul>
-          </details>
+          <TenantMenu />
         </div>
 
         <div className="portal-topbar__right">

@@ -4,6 +4,7 @@
 import { Hono } from "hono";
 import { listActivityEvents } from "../lib/activity-events";
 import { requireSession } from "../lib/session";
+import { contact } from "./contact";
 import { email } from "./email";
 import { me } from "./me";
 import { passkeys } from "./passkeys";
@@ -20,3 +21,4 @@ dash.route("/stepup", stepup);
 dash.route("/", totpEnroll);
 dash.route("/", totpConfirm);
 dash.route("/", email);
+dash.route("/", contact);

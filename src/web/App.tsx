@@ -18,6 +18,8 @@ import DashPasskeys from './pages/dash/DashPasskeys';
 import DashAddPasskey from './pages/dash/DashAddPasskey';
 import DashTotp from './pages/dash/DashTotp';
 import DashActivity from './pages/dash/DashActivity';
+import DashSettings from './pages/dash/DashSettings';
+import DashContact from './pages/dash/DashContact';
 import TenantRoleGuard from './components/portal/TenantRoleGuard';
 import AdminServices from './pages/admin/AdminServices';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
@@ -66,24 +68,8 @@ export default function App() {
                 <Route path="dash/passkey/add" element={<DashAddPasskey />} />
                 <Route path="dash/recovery" element={<DashTotp />} />
                 <Route path="dash/activity" element={<DashActivity />} />
-                <Route
-                  path="dash/settings"
-                  element={
-                    <div className="card">
-                      <h3 className="card__title">Settings</h3>
-                      <p className="card__desc">Customize display preferences for your AegisID portal.</p>
-                    </div>
-                  }
-                />
-                <Route
-                  path="dash/contact"
-                  element={
-                    <div className="card">
-                      <h3 className="card__title">Contact Us</h3>
-                      <p className="card__desc">Contact your Tenant Administrator for identity verification or assisted recovery.</p>
-                    </div>
-                  }
-                />
+                <Route path="dash/settings" element={<DashSettings />} />
+                <Route path="dash/contact" element={<DashContact />} />
 
                 {/* Admin Portal */}
                 <Route element={<TenantRoleGuard />}>

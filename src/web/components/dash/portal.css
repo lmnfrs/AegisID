@@ -108,6 +108,27 @@
   color: var(--fg-muted);
 }
 
+.portal-tenant__link {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.portal-tenant__link:hover {
+  text-decoration: underline;
+}
+
+.portal-tenant__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+.portal-tenant__item > .inline-icon-btn {
+  flex-shrink: 0;
+}
+
 /* Badges */
 .badge {
   display: inline-flex;
