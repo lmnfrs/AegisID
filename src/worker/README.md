@@ -43,7 +43,7 @@ t.route("/api/v1/thing", thing);
 - `Env` is a global interface generated into `.cloudflare/types/index.d.ts`. Run `pnpm cf-typegen` after you change a binding or var. Do not edit that file by hand.
 - `DB` is D1. `EMAIL` is `bindings.sendEmail` with `dev: { remote: true }`, so the dev email test sends real mail, even locally.
 - Vars: `RP_NAME`, `RP_ID`, `RP_ORIGIN`.
-- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit anything from the production branch. Repeat each var and binding there. Previews use a separate D1 database.
+- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit anything from the production branch. Repeat each var and binding there. Previews use the production D1 database, so they read and write live data. Apply a new migration there before a branch that needs it is pushed.
 - `.dev.vars` (gitignored) overrides `vars` locally. Start from `.dev.vars.example`.
 - `RP_ID` is effectively permanent. See [ADR 0001](../../docs/adr/0001-rp-id.md).
 

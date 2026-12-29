@@ -62,7 +62,7 @@ One Cloudflare Worker serves one origin; tenancy is path-based: issuer is `https
 
 - `tsconfig.app.json` covers `src/web` only (`lib: DOM`, `types: ["vite/client"]`). `tsconfig.worker.json` covers `src/worker` and `.cloudflare/types/index.d.ts`. `pnpm build` checks both.
 - `erasableSyntaxOnly` and `verbatimModuleSyntax` are on: no enums/namespaces/parameter properties; use `import type` for types.
-- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit from the production branch: repeat every binding and var there.
+- The `ctx.isPreview` branch of `cloudflare.config.ts` does not inherit from the production branch: repeat every binding and var there. Previews share the production D1 database, so preview code and migrations affect live data.
 - Never edit a migration that has been applied anywhere; add a new numbered one.
 - `RP_ID` is effectively permanent: changing it invalidates every registered passkey.
 - Dev routes have no auth: never build or deploy with `VITE_SHOW_DEV=true` on a public origin.

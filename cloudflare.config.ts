@@ -47,8 +47,9 @@ export default defineConfig((ctx) => {
 					RP_NAME: bindings.text("AegisID (preview)"),
 					RP_ORIGIN: bindings.text("https://*.aegis.lmnfrs.org"),
 					TURNSTILE_HOSTNAMES: bindings.text("*.aegis.lmnfrs.org"),
+					// Same database as production: previews read and write live data.
 					DB: bindings.d1({
-						id: "cae7cfe6-91b5-4d74-af0d-4a834b2fde61",
+						id: "6b492111-7b13-44a4-b4fa-7ee471ae7686",
 					}),
 					EMAIL: bindings.sendEmail({
 						dev: {
