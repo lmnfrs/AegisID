@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Bulk Enrollment Invitations
-`POST /admin/users/invitations` MUST accept 1 to 50 distinct user IDs and MUST issue each eligible user their own enrollment link under the same rules as a single invitation. It MUST require `authRateLimit` and step-up, and MUST NOT return any link or token. (Governs `BR-02`, `BR-07`, `BR-12`, `BR-16`, `BR-17`, `US-A02`; Status: Planned)
+`POST /admin/users/invitations` MUST accept 1 to 50 distinct user IDs and MUST issue each eligible user their own enrollment link under the same rules as a single invitation. It MUST require `authRateLimit` and step-up, and MUST NOT return any link or token. (Governs `BR-02`, `BR-07`, `BR-12`, `BR-16`, `BR-17`, `US-A02`; Status: Implemented)
 
 #### Scenario: AC-A02.3 — Invite several pending users
 - **WHEN** a tenant admin with an open step-up window submits several pending users of the tenant
@@ -26,7 +26,7 @@
 - **THEN** the Worker returns HTTP `403` and sends no email
 
 ### Requirement: Bulk Invitation Results
-The response to a bulk invitation MUST report each listed user as exactly one of sent, failed or skipped. A failed email MUST NOT stop the remaining emails or undo those already sent. (Governs `BR-12`, `BR-16`, `US-A02`; Status: Planned)
+The response to a bulk invitation MUST report each listed user as exactly one of sent, failed or skipped. A failed email MUST NOT stop the remaining emails or undo those already sent. (Governs `BR-12`, `BR-16`, `US-A02`; Status: Implemented)
 
 #### Scenario: Some emails fail
 - **WHEN** sending fails for some of the users
@@ -37,10 +37,10 @@ The response to a bulk invitation MUST report each listed user as exactly one of
 - **THEN** the Worker returns HTTP `200` with an empty sent list, and the admin UI shows an error instead of a success message
 
 ### Requirement: Bulk Invitation Confirmation
-Before sending, the admin UI MUST list every recipient by name and email address, MUST state that earlier links stop working, and MUST require the admin to confirm that they verified the identity of all listed users. (Governs `BR-07`, `US-A02`; Status: Planned)
+Before sending, the admin UI MUST list every recipient by name and email address, MUST state that earlier links stop working, and MUST require the admin to confirm that they verified the identity of all listed users. (Governs `BR-07`, `US-A02`; Status: Implemented)
 
 #### Scenario: Mixed selection
-- **WHEN** the admin selects pending users together with active or disabled users
+- **WHEN** the admin selects two or more pending users together with active or disabled users
 - **THEN** the dialog lists only the users who can be invited and states how many were left out
 
 #### Scenario: Too many users selected

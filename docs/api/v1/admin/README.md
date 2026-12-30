@@ -12,6 +12,7 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | GET | `/t/:slug/api/v1/admin/users` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List and filter tenant users |
 | POST | `/t/:slug/api/v1/admin/users` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Create a user |
 | POST | `/t/:slug/api/v1/admin/users/:id/invitation` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue or reissue an enrollment invitation |
+| POST | `/t/:slug/api/v1/admin/users/invitations` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue enrollment invitations to 1 to 50 users and email each link |
 | POST | `/t/:slug/api/v1/admin/users/:id/recovery` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue an assisted recovery and email the link |
 | GET | `/t/:slug/api/v1/admin/recoveries` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List assisted recoveries and their status |
 | POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | Session cookie and `admin` role | `requireSession`, `requireAdmin`, `authRateLimit` | Cancel an assisted recovery that has not finished |
@@ -220,6 +221,52 @@ The token is accepted by [`POST /enroll/start`](../enroll/README.md#post-enrolls
 | `503` | `Email links are unavailable for this origin` | `RP_ORIGIN` does not resolve to one origin. |
 
 `user_invited` is recorded when the invitation is stored, even if the email then fails.
+
+---
+
+## POST /t/:slug/api/v1/admin/users/invitations
+
+Emails each listed user their own enrollment link, valid for 24 hours. A new link replaces any earlier link for that user, so only the newest one works. Design: [ADR 0010](../../../adr/0010-enrollment-invitations.md).
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp`. The route needs an open [step-up](../dash/stepup.md) window.
+
+| Field | Type | Validation |
+| --- | --- | --- |
+| `userIds` | array of strings | 1 to 50 distinct user IDs. |
+
+- If any ID is not a user of this tenant, the response is `404` and nothing changes. No email is sent.
+- Users who are suspended, have no email or already have a passkey are skipped. They get no email, no invitation and no event.
+- Each other user gets a `user_invited` event, recorded when the invitation is stored, even if the email then fails.
+- All invitations are stored in one batch. Emails then go out 5 at a time. One failed email does not stop the others.
+- A user in `failed` keeps the new invitation. Sending again replaces it.
+- `sent`, `failed` and `skipped` list the IDs in the order of the request. Each ID appears in one list only.
+- A `200` with an empty `sent` list is possible when every email fails.
+- Links and tokens are never returned or logged.
+
+**Success `200`**
+
+```json
+{ "ok": true, "sent": ["<user-id-1>"], "failed": ["<user-id-2>"], "skipped": ["<user-id-3>"], "expiresAt": 1767312000000 }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Provide 1-50 distinct user IDs"}` | `userIds` is missing, not an array, empty, longer than 50, or has repeats. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `403` | `{"ok": false, "error": "Confirm with an existing passkey first"}` | [Step-up](../dash/stepup.md) window closed. |
+| `404` | `{"ok": false, "error": "Unknown user"}` | Any ID is not a user of this tenant. Nothing changes. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. No email is sent. |
+| `503` | `{"ok": false, "error": "Email links are unavailable for this origin"}` | `RP_ORIGIN` does not resolve to one origin. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/invitations \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' \
+  -d '{"userIds":["<user-id-1>","<user-id-2>"]}'
+```
 
 ---
 

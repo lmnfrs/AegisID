@@ -72,6 +72,7 @@ Completion sets `email_verified_at` only if the invitation's address still equal
 - Anyone who can read the invitation email within its lifetime can enroll as that user. The completion notice goes to the same mailbox, so it does not help if the mailbox itself is compromised.
 - Enrollment makes four or more rate-limited requests. At 10 per minute per tenant and IP, an office behind one address can enroll about two people per minute.
 - Bulk invitations meet the same limit, so the bulk action stays disabled at first.
+  - Note (2026-12-30): The bulk invitation route `POST /admin/users/invitations` now exists. It sends up to 50 invitations in one request. The enrollment steps are still limited, so an office behind one address can still enroll only about two people per minute.
 - An invitee without an authenticator app cannot finish.
 - The first admin of a tenant still has to be created outside these routes.
 - `safeNext` in `src/web/lib/stepup.ts` accepts only `/dash/` pages and must also accept `/admin/` pages of the same tenant.
