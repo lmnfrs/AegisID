@@ -6,14 +6,20 @@ import type { ManagedUser } from '../../lib/adminTypes';
 import { startAssistedRecovery } from '../../lib/adminUsers';
 import { ICONS } from '../../lib/icons';
 
-interface AssistedRecoveryDialogProps {
+// The caller must keep `user` in state (a stable object). It resets the dialog whenever its identity changes.
+interface AssistedRecoveryDialogProps<U extends Pick<ManagedUser, 'id' | 'name' | 'email'>> {
   tenantSlug: string;
-  user: ManagedUser | null;
+  user: U | null;
   onCancel: () => void;
-  onStarted: (user: ManagedUser) => void;
+  onStarted: (user: U) => void;
 }
 
-export default function AssistedRecoveryDialog({ tenantSlug, user, onCancel, onStarted }: AssistedRecoveryDialogProps) {
+export default function AssistedRecoveryDialog<U extends Pick<ManagedUser, 'id' | 'name' | 'email'>>({
+  tenantSlug,
+  user,
+  onCancel,
+  onStarted,
+}: AssistedRecoveryDialogProps<U>) {
   const [confirmedIdentity, setConfirmedIdentity] = useState(false);
   const { isBusy, needsConfirm, error, submit, reset } = useStepUpSubmit(tenantSlug);
 

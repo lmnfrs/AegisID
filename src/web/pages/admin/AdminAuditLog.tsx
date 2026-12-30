@@ -156,6 +156,7 @@ export default function AdminAuditLog() {
                 <option value="user_enrolled">User enrolled</option>
                 <option value="recovery_issued">Recovery issued</option>
                 <option value="recovery_cancelled">Recovery cancelled</option>
+                <option value="recovery_request_dismissed">Recovery request dismissed</option>
                 <option value="user_suspended">User disabled</option>
                 <option value="user_reactivated">User enabled</option>
                 <option value="admin_granted">Admin role granted</option>

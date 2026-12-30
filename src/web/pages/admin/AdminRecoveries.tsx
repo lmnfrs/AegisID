@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useSessionMe } from "../../context/sessionMe";
 import AdminPagination from "../../components/admin/AdminPagination";
+import RecoveryRequests from "../../components/admin/RecoveryRequests";
 import { cancelAdminRecovery, loadAdminRecoveries } from "../../lib/adminRecoveries";
 import type {
   AdminRecoveriesResult,
@@ -117,9 +118,15 @@ export default function AdminRecoveries() {
       <div className="portal-page-header" style={{ marginBottom: 0 }}>
         <h1>Assisted Recovery</h1>
         <p>
-          Recovery links issued by administrators in {tenantName}. Each link is single use and valid for 15 minutes.
+          Recovery requests and the links issued by administrators in {tenantName}. Each link is single use and valid for 15 minutes.
         </p>
       </div>
+
+      <RecoveryRequests onIssued={() => setAttempt((value) => value + 1)} />
+
+      <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>
+        Issued links
+      </h2>
 
       {notice && (
         <div

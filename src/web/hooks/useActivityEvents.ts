@@ -7,6 +7,7 @@ export interface ActivityEvent {
   kind: 'sign_in' | 'oidc_authorized' | 'oidc_client_registered' | 'oidc_client_updated'
     | 'oidc_client_disabled' | 'oidc_client_enabled' | 'passkey_recovered'
     | 'user_created' | 'user_invited' | 'user_enrolled' | 'recovery_issued' | 'recovery_cancelled'
+    | 'recovery_request_dismissed'
     | 'user_suspended' | 'user_reactivated' | 'admin_granted' | 'admin_revoked' | 'tenant_contact_updated';
   createdAt: number;
   country: string | null;
@@ -42,6 +43,7 @@ export const AUDIT_ACTION_LABELS: Record<ActivityEvent['kind'], string> = {
   user_enrolled: 'User enrolled',
   recovery_issued: 'Recovery issued',
   recovery_cancelled: 'Recovery cancelled',
+  recovery_request_dismissed: 'Recovery request dismissed',
   user_suspended: 'User disabled',
   user_reactivated: 'User enabled',
   admin_granted: 'Admin role granted',
