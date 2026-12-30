@@ -15,7 +15,7 @@
 
 - [x] 3.1 Add `AC-A02.3` to `openspec/traceability-matrix.md` and update the `BR-17` route list; verify each cited file exists
 - [x] 3.2 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`; verify all pass
-- [ ] 3.3 Hand the maintainer a browser checklist for the bulk bar, dialog and result message; verify they confirm it
+- [x] 3.3 Hand the maintainer a browser checklist for the bulk bar, dialog and result message; verify they confirm it
 
 ## Workflow follow-up
 
@@ -26,4 +26,4 @@
 
 A throwaway script ran the Worker source in Miniflare with an in-memory D1 database, all migrations, captured email with injected failures, and a stubbed Turnstile answer and rate limiter: 37 checks passed, 0 failed. It covers the Worker scenarios, the single invitation route, and opening old and new links at `/enroll/start`. Sessions were inserted directly.
 
-The UI scenarios are checked by type check, build and code review only, until the maintainer confirms task 3.3.
+The UI scenarios were checked by type check, build and code review. The maintainer confirmed the browser check of task 3.3 on 2026-12-30.
