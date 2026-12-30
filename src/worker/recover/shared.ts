@@ -4,6 +4,8 @@ import { decryptSecret, randomToken, sha256 } from "../lib/crypto";
 // (dash/index.ts). Not a router: nothing here is mounted.
 
 const LINK_TTL_MS = 15 * 60 * 1000;
+// An assisted recovery request (POST /recover/assisted/request) stays open this long.
+export const RECOVERY_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAIL_FROM = "AegisID <aegis@lmnfrs.org>";
 // Same character classes as the dev email route, with a 254 character cap applied below.
 const EMAIL_PATTERN = /^[^\s@,;<>()[\]\\":]+@[^\s@,;<>()[\]\\":]+\.[^\s@,;<>()[\]\\":]+$/;

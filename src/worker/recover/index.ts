@@ -24,6 +24,7 @@ import {
   toBytes,
 } from "../lib/webauthn-db";
 import {
+  RECOVERY_REQUEST_TTL_MS,
   createToken,
   decryptUserSecret,
   parseEmail,
@@ -32,8 +33,9 @@ import {
 
 // Email recovery. Mounted at /t/:slug/api/v1 by src/worker/index.ts.
 //
-// - Public: POST /recover/request, POST /recover, POST /recover/assisted (admin-issued link,
-//   ADR 0011) and POST /email/verify. They run behind
+// - Public: POST /recover/request, POST /recover/assisted/request (rate limit and Turnstile,
+//   always the same reply for a valid address, stores a request for admins), POST /recover,
+//   POST /recover/assisted (admin-issued link, ADR 0011) and POST /email/verify. They run behind
 //   authRateLimit and requireTurnstile (ADR 0007). Every failure looks the same, so the
 //   response never reveals whether an email or token exists.
 // - Session-guarded TOTP enrollment and email change (POST /totp/enroll, /totp/confirm and /email)
@@ -169,6 +171,45 @@ recover.post("/recover/request", authRateLimit, requireTurnstile("recover_reques
   }
   return c.json({ ok: true });
 });
+
+// Public: asks an admin to start an assisted recovery. The request grants no access. Replies are
+// identical for every valid address, so the response never reveals whether an account matched.
+// An open request is not extended: a newer one only replaces it after RECOVERY_REQUEST_TTL_MS.
+recover.post(
+  "/recover/assisted/request",
+  authRateLimit,
+  requireTurnstile("recover_assisted_request"),
+  async (c) => {
+    const slug = c.req.param("slug") ?? "";
+    if (!validSlug(slug)) return c.json({ ok: false, error: "Invalid tenant slug" }, 400);
+
+    const body = await readBody(c.req.raw);
+    const email = parseEmail(body.email);
+    if (!email) return c.json({ ok: false, error: "A valid email is required" }, 400);
+
+    try {
+      const tenantId = await findTenantId(c.env.DB, slug);
+      if (tenantId) {
+        const now = Date.now();
+        await c.env.DB
+          .prepare(
+            "INSERT INTO recovery_requests (id, tenant_id, user_id, created_at) " +
+              "SELECT ?, u.tenant_id, u.id, ? FROM users u " +
+              "WHERE u.tenant_id = ? AND u.email = ? AND u.status = 'active' AND u.email_verified_at IS NOT NULL " +
+              "AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) " +
+              "ON CONFLICT (tenant_id, user_id) DO UPDATE SET id = excluded.id, created_at = excluded.created_at " +
+              "WHERE recovery_requests.created_at <= ?",
+          )
+          .bind(crypto.randomUUID(), now, tenantId, email, now - RECOVERY_REQUEST_TTL_MS)
+          .run();
+      }
+    } catch (error) {
+      // Logged without the address. The response stays the same.
+      console.error(JSON.stringify({ msg: "assisted recovery request failed", error: errorMessage(error) }));
+    }
+    return c.json({ ok: true });
+  },
+);
 
 // Public: one generic 400 for every failure. Success returns a short-lived token that is
 // only valid for registering a passkey.
@@ -503,6 +544,10 @@ recover.post(
           c.env.DB
             .prepare(`DELETE FROM recovery_grants WHERE tenant_id = ? AND user_id = ? AND jti != ? AND ${assisted}`)
             .bind(tenantId, claims.sub, claims.jti, ...assistedKey),
+          // Any recovery replaces the passkey, so an open request for this user is retired too.
+          c.env.DB
+            .prepare(`DELETE FROM recovery_requests WHERE tenant_id = ? AND user_id = ? AND ${newExists}`)
+            .bind(tenantId, claims.sub, ...newKey),
           c.env.DB.prepare("DELETE FROM recovery_grants WHERE jti = ?").bind(claims.jti),
         ]);
       } catch (error) {

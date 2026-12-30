@@ -6,7 +6,7 @@ const DAY_MS = 86_400_000;
 const EVENT_KINDS = [
   "sign_in", "oidc_authorized", "oidc_client_registered", "passkey_recovered",
   "user_created", "user_invited", "user_enrolled",
-  "recovery_issued", "recovery_cancelled",
+  "recovery_issued", "recovery_cancelled", "recovery_request_dismissed",
   "user_suspended", "user_reactivated", "admin_granted", "admin_revoked",
   "oidc_client_updated", "oidc_client_disabled", "oidc_client_enabled",
   "tenant_contact_updated",
@@ -83,6 +83,7 @@ export async function listActivityEvents(c: Context<{ Bindings: Env }>, audience
         WHEN 'user_enrolled' THEN 'user enrolled'
         WHEN 'recovery_issued' THEN 'recovery issued'
         WHEN 'recovery_cancelled' THEN 'recovery cancelled'
+        WHEN 'recovery_request_dismissed' THEN 'recovery request dismissed'
         WHEN 'user_suspended' THEN 'user disabled'
         WHEN 'user_reactivated' THEN 'user enabled'
         WHEN 'admin_granted' THEN 'admin role granted'
