@@ -6,7 +6,7 @@ import Turnstile from '../Turnstile';
 import type { TurnstileHandle } from '../Turnstile';
 import { TURNSTILE_BOT_CHECK_FAILED, TURNSTILE_LOAD_ERROR } from '../../lib/turnstile';
 
-export default function RecoveryEmailForm({ slug }: { slug: string }) {
+export default function RecoveryEmailForm({ slug, onRequestAssisted }: { slug: string; onRequestAssisted: () => void }) {
   const [status, setStatus] = useState<'idle' | 'submitting' | 'submitted'>('idle');
   const [email, setEmail] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export default function RecoveryEmailForm({ slug }: { slug: string }) {
       </div>
 
       <Alert variant="warning" title="Please enter your email address.">
-        If the email address is valid and belongs to the organization, a recovery link, valid for 15 minutes, will be sent to you. Please check your inbox for instructions and to complete the recovery steps.
+        If the address belongs to an account in this organization that has an authenticator app set up, a recovery link, valid for 15 minutes, will be sent to it. Please check your inbox for instructions and to complete the recovery steps.
       </Alert>
 
       {status !== 'submitted' ? (
@@ -103,6 +103,12 @@ export default function RecoveryEmailForm({ slug }: { slug: string }) {
           </button>
         </div>
       )}
+
+      <div>
+        <button type="button" className="link-btn" onClick={onRequestAssisted}>
+          Lost your authenticator app too?
+        </button>
+      </div>
     </div>
   );
 }

@@ -6,11 +6,12 @@ import { authRateLimit } from "../lib/ratelimit";
 import { requestDetails } from "../lib/request-details";
 import { requireStepUp } from "../lib/stepup";
 import { errorMessage } from "../lib/webauthn-db";
-import { sendMail } from "../recover/shared";
+import { RECOVERY_REQUEST_TTL_MS, sendMail } from "../recover/shared";
 
-// Admin assisted recovery (ADR 0011). Mounted on the admin router, which applies requireSession
-// and requireAdmin. Issuing also needs step-up. The link token is only ever emailed to the user:
-// no response or log carries it.
+// Admin assisted recovery (ADR 0011) and the recovery requests users file for it. Mounted on the
+// admin router, which applies requireSession and requireAdmin. Issuing also needs step-up. Listing
+// and dismissing recovery requests need no step-up. The link token is only ever emailed to the
+// user: no response or log carries it.
 export const recoveries = new Hono<{ Bindings: Env }>();
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
@@ -39,6 +40,17 @@ type RecoveryPageRow = {
   completed_at: number | null;
   cancelled_at: number | null;
   status: string;
+};
+
+type RecoveryRequestPageRow = {
+  page: number;
+  total: number;
+  id: string | null;
+  user_id: string;
+  username: string;
+  full_name: string | null;
+  email: string | null;
+  created_at: number;
 };
 
 recoveries.post("/users/:id/recovery", authRateLimit, requireStepUp, async (c) => {
@@ -137,6 +149,14 @@ recoveries.post("/users/:id/recovery", authRateLimit, requireStepUp, async (c) =
       console.error(JSON.stringify({ msg: "assisted recovery cleanup failed", error: errorMessage(cancelError) }));
     }
     return c.json({ ok: false, error: "The recovery email could not be sent. Try again." }, 502, NO_STORE);
+  }
+  try {
+    await c.env.DB
+      .prepare("DELETE FROM recovery_requests WHERE tenant_id = ? AND user_id = ?")
+      .bind(tenantId, userId)
+      .run();
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "recovery request close failed", error: errorMessage(error) }));
   }
   return c.json({ ok: true, id, expiresAt }, 200, NO_STORE);
 });
@@ -239,6 +259,70 @@ recoveries.get("/recoveries", async (c) => {
   }
 });
 
+recoveries.get("/recovery-requests", async (c) => {
+  const { tenantId } = c.get("session");
+  const query = c.req.query();
+  const page = Number(query.page ?? 1);
+  const pageSize = Number(query.pageSize ?? 10);
+
+  if (
+    !Number.isSafeInteger(page) || page < 1 ||
+    !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100
+  ) {
+    return c.json({ ok: false, error: "Invalid recovery requests query" }, 400, NO_STORE);
+  }
+
+  const cutoff = Date.now() - RECOVERY_REQUEST_TTL_MS;
+  try {
+    const { results } = await c.env.DB
+      .prepare(`
+        WITH scoped AS (
+          SELECT r.id, r.user_id, u.username, u.full_name, u.email, r.created_at
+          FROM recovery_requests r JOIN users u ON u.tenant_id = r.tenant_id AND u.id = r.user_id
+          WHERE r.tenant_id = ? AND r.created_at > ?
+            AND u.status = 'active' AND u.email IS NOT NULL AND u.email_verified_at IS NOT NULL
+            AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id)
+        ),
+        totals AS (
+          SELECT COUNT(*) AS total FROM scoped
+        ),
+        pagination AS MATERIALIZED (
+          SELECT total, min(?, max(1, CAST((total + ? - 1) / ? AS INTEGER))) AS page FROM totals
+        ),
+        page_rows AS (
+          SELECT * FROM scoped ORDER BY created_at ASC, id ASC
+          LIMIT ? OFFSET (SELECT (page - 1) * ? FROM pagination)
+        )
+        SELECT p.total, p.page, r.* FROM pagination p LEFT JOIN page_rows r ON 1 = 1
+        ORDER BY r.created_at ASC, r.id ASC
+      `)
+      .bind(tenantId, cutoff, page, pageSize, pageSize, pageSize, pageSize)
+      .all<RecoveryRequestPageRow>();
+
+    return c.json(
+      {
+        ok: true,
+        requests: results.filter((row) => row.id !== null).map((row) => ({
+          id: row.id,
+          userId: row.user_id,
+          username: row.username,
+          fullName: row.full_name,
+          email: row.email,
+          createdAt: row.created_at,
+        })),
+        total: results[0].total,
+        page: results[0].page,
+        pageSize,
+      },
+      200,
+      NO_STORE,
+    );
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "admin recovery requests list failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+  }
+});
+
 // No step-up: cancelling only removes access.
 recoveries.post("/recoveries/:id/cancel", authRateLimit, async (c) => {
   const { tenantId, userId: adminId, username: adminName } = c.get("session");
@@ -274,6 +358,38 @@ recoveries.post("/recoveries/:id/cancel", authRateLimit, async (c) => {
     }
   } catch (error) {
     console.error(JSON.stringify({ msg: "assisted recovery cancel failed", error: errorMessage(error) }));
+    return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
+  }
+  return c.json({ ok: true }, 200, NO_STORE);
+});
+
+// No step-up: dismissing changes no account access.
+recoveries.post("/recovery-requests/:id/dismiss", authRateLimit, async (c) => {
+  const { tenantId, userId: adminId, username: adminName } = c.get("session");
+  const { ip, userAgent } = requestDetails(c);
+  const id = c.req.param("id");
+  const now = Date.now();
+  const cutoff = now - RECOVERY_REQUEST_TTL_MS;
+  const target = "FROM recovery_requests WHERE tenant_id = ? AND id = ? AND created_at > ?";
+  try {
+    // The event runs first, under the same condition as the delete, so only the request that
+    // removes the row records it.
+    const results = await c.env.DB.batch([
+      c.env.DB
+        .prepare(
+          "INSERT INTO activity_events (id, tenant_id, actor_user_id, actor_name, subject_user_id, kind, created_at, ip_address, user_agent) " +
+            `SELECT ?, tenant_id, ?, ?, user_id, 'recovery_request_dismissed', ?, ?, ? ${target}`,
+        )
+        .bind(crypto.randomUUID(), adminId, adminName, now, ip, userAgent, tenantId, id, cutoff),
+      c.env.DB
+        .prepare(`DELETE ${target}`)
+        .bind(tenantId, id, cutoff),
+    ]);
+    if (results[1].meta.changes !== 1) {
+      return c.json({ ok: false, error: "Unknown request" }, 404, NO_STORE);
+    }
+  } catch (error) {
+    console.error(JSON.stringify({ msg: "recovery request dismiss failed", error: errorMessage(error) }));
     return c.json({ ok: false, error: "Server error" }, 500, NO_STORE);
   }
   return c.json({ ok: true }, 200, NO_STORE);

@@ -11,7 +11,7 @@ Built and working today:
 
 - Passkey-only sign-in per tenant at `/t/{slug}/login`, and tenant-neutral sign-in at `/login`, where the passkey picks the tenant.
 - Admin invitations. Users enroll a passkey and a TOTP authenticator app.
-- Self-service recovery with an email link plus a TOTP code, and admin-assisted recovery.
+- Self-service recovery with an email link plus a TOTP code, and admin-assisted recovery. Locked-out users can request help, and an admin decides whether to issue a link.
 - Step-up: a 5-minute re-check before sensitive changes.
 - Signed-in users manage their passkeys, TOTP, recovery email and activity log.
 - Admin user management: create, invite, suspend and reactivate, roles, and bulk status.

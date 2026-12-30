@@ -12,16 +12,16 @@ interface TotpChallengeInputProps {
   slug: string;
   magicToken: string;
   onSuccess: (recoveryToken: string, expiresAt: number) => void;
+  onRequestAssisted: () => void;
 }
 
-export default function TotpChallengeInput({ slug, magicToken, onSuccess }: TotpChallengeInputProps) {
+export default function TotpChallengeInput({ slug, magicToken, onSuccess, onRequestAssisted }: TotpChallengeInputProps) {
   const [code, setCode] = useState('');
   const [remainingAttempts, setRemainingAttempts] = useState(MAX_TOTP_ATTEMPTS);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
-  const [showAdminHelp, setShowAdminHelp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileHandle>(null);
 
@@ -150,29 +150,10 @@ export default function TotpChallengeInput({ slug, magicToken, onSuccess }: Totp
       )}
 
       <div style={{ fontSize: '13px', color: 'var(--fg-muted)', marginTop: 'var(--space-2)' }}>
-        Lost your TOTP?{' '}
-        <button
-            type="button"
-            onClick={() => setShowAdminHelp((prev) => !prev)}
-            style={{
-            color: 'var(--info)',
-            background: 'transparent',
-            border: 'none',
-            padding: 0,
-            cursor: 'pointer',
-            font: 'inherit',
-            textDecoration: 'underline',
-            }}
-        >
-            Contact your administrator
+        <button type="button" className="link-btn" onClick={onRequestAssisted}>
+          Lost your authenticator app too?
         </button>
-        </div>
-
-        {showAdminHelp && (
-        <div className="alert alert--info" style={{ textAlign: 'left', fontSize: '13px' }}>
-            If you have lost access to your TOTP device, contact your administrator. After checking your identity, an administrator can start an assisted recovery and send you a new recovery link by email.
-        </div>
-        )}
+      </div>
     </div>
   );
 }

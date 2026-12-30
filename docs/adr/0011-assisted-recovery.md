@@ -44,7 +44,7 @@ Migration `0015` adds `assisted_recoveries` and a nullable `recovery_grants.assi
 
 ## Alternatives
 
-- **A public request form with an approval queue.** Rejected for now. It adds a public endpoint that needs spam limits and must not reveal accounts, and the offline identity check happens anyway.
+- **A public request form with an approval queue.** Rejected for now. It adds a public endpoint that needs spam limits and must not reveal accounts, and the offline identity check happens anyway. Later adopted in [ADR 0015](0015-assisted-recovery-requests.md).
 - **Show the link to the admin.** Helps users without a mailbox, but lets an admin take over any account.
 - **Keep the old TOTP.** The user has lost the authenticator. If someone else has it, it would still count as a recovery factor.
 - **Reuse `recovery_tokens`.** Its `kind` check does not allow a new value without rebuilding the table, and its rows are deleted on use, so there would be no history to list.

@@ -15,6 +15,8 @@ The cookie session is set by `POST /t/:slug/api/v1/login/verify`. See [login.md]
 | POST | `/t/:slug/api/v1/admin/users/:id/recovery` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Issue an assisted recovery and email the link |
 | GET | `/t/:slug/api/v1/admin/recoveries` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List assisted recoveries and their status |
 | POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | Session cookie and `admin` role | `requireSession`, `requireAdmin`, `authRateLimit` | Cancel an assisted recovery that has not finished |
+| GET | `/t/:slug/api/v1/admin/recovery-requests` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List open assisted recovery requests, oldest first |
+| POST | `/t/:slug/api/v1/admin/recovery-requests/:id/dismiss` | Session cookie and `admin` role | `requireSession`, `requireAdmin`, `authRateLimit` | Close an open assisted recovery request without issuing a link |
 | POST | `/t/:slug/api/v1/admin/users/status` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Suspend or reactivate 1 to 50 users |
 | POST | `/t/:slug/api/v1/admin/users/:id/role` | Session cookie, `admin` role and step-up | `requireSession`, `requireAdmin`, `authRateLimit`, `requireStepUp` | Grant or revoke the admin role |
 | GET | `/t/:slug/api/v1/admin/audit` | Session cookie and `admin` role | `requireSession`, `requireAdmin` | List tenant audit events |
@@ -229,6 +231,8 @@ Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`, `re
 
 Only an active user in this tenant, with a verified email and at least one passkey, can be recovered. An admin cannot recover their own account. A user without a passkey gets an [invitation](#post-tslugapiv1adminusersidinvitation) instead.
 
+If the user has an open [assisted recovery request](#get-tslugapiv1adminrecovery-requests), it is closed once the email has been sent. If the email fails, the request stays open. If the request cannot be closed after the email was sent, the call still returns `200`, the error is logged, and the request stays listed. An admin can then [dismiss](#post-tslugapiv1adminrecovery-requestsiddismiss) it.
+
 Issuing again cancels the user's earlier recovery if it is still `pending` or `opened`, and deletes its grant. No event is recorded for that cancellation.
 
 **Success `200`**
@@ -250,7 +254,7 @@ Issuing again cancels the user's earlier recovery if it is still `pending` or `o
 | `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
 | `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
 | `500` | `{"ok": false, "error": "Server error"}` | Database error. No email is sent. |
-| `502` | `{"ok": false, "error": "The recovery email could not be sent. Try again."}` | Mail failed. The new recovery is cancelled and its grant deleted. An earlier recovery that this request cancelled stays cancelled. The `recovery_issued` event is kept. |
+| `502` | `{"ok": false, "error": "The recovery email could not be sent. Try again."}` | Mail failed. The new recovery is cancelled and its grant deleted. An earlier recovery that this request cancelled stays cancelled. The `recovery_issued` event is kept. The user's recovery request, if any, stays open. |
 | `503` | `{"ok": false, "error": "Email links are unavailable for this origin"}` | `RP_ORIGIN` does not resolve to one origin. Nothing is stored. |
 
 ```sh
@@ -373,6 +377,100 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/recoveries/<recovery-
 
 ---
 
+## GET /t/:slug/api/v1/admin/recovery-requests
+
+Lists the tenant's open assisted recovery requests, oldest first. A request is made by a signed-out user at [`POST /recover/assisted/request`](../recover/README.md#post-tslugapiv1recoverassistedrequest). Listing it does not prove who made it. Check the person's identity before issuing a link from it with [`POST /admin/users/:id/recovery`](#post-tslugapiv1adminusersidrecovery).
+
+Only requests made in the last 7 days are listed. A request is listed only for a user who can still be recovered: active, with a verified email and at least one passkey. Requests that fail these rules are not listed. This route has no step-up and no rate limit. Query parameters are optional:
+
+| Parameter | Default | Accepted values and behavior |
+| --- | --- | --- |
+| `page` | `1` | Positive safe integer. Clamped to the last page, or `1` when there are no matches. |
+| `pageSize` | `10` | Integer from `1` through `100`. |
+
+Invalid values return `400` with `{"ok": false, "error": "Invalid recovery requests query"}`.
+
+**Success `200`**
+
+```json
+{
+  "ok": true,
+  "total": 1,
+  "page": 1,
+  "pageSize": 10,
+  "requests": [
+    {
+      "id": "request-uuid",
+      "userId": "user-uuid",
+      "username": "alice",
+      "fullName": null,
+      "email": "alice@example.com",
+      "createdAt": 1796659200000
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ok` | `true` | Successful response. |
+| `total` | integer | Number of open requests across all pages. |
+| `page` | integer | Effective page after clamping. |
+| `pageSize` | integer | Requested page size. |
+| `requests` | array | Requests on the effective page, possibly empty. |
+| `requests[].id` | string | Request UUID. Used by the dismiss route. |
+| `requests[].userId`, `username`, `fullName`, `email` | string or `null` | The user who made the request. |
+| `requests[].createdAt` | integer | Unix milliseconds when the request was made. |
+
+The response never contains a link token.
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `400` | `{"ok": false, "error": "Invalid recovery requests query"}` | A query parameter is out of range or not a number. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS 'http://localhost:5173/t/acme/api/v1/admin/recovery-requests?page=1&pageSize=10' \
+  -H 'Cookie: aegis_session=<value>'
+```
+
+---
+
+## POST /t/:slug/api/v1/admin/recovery-requests/:id/dismiss
+
+Closes one open assisted recovery request, so it is no longer listed. Use it for a request you will not act on. Dismissing changes nothing else: the user's account, passkeys, and any recovery link already issued are left alone. The user may make a new request afterwards. Send `{}` as the body.
+
+Each dismissal records `recovery_request_dismissed`, which names the admin and the affected user. The event and the delete run in one batch, so only the request that is removed records the event. If two admins dismiss the same request at once, one succeeds and the other gets `404`.
+
+Guards run in this order: `requireSession`, `requireAdmin`, `authRateLimit`. It needs no step-up.
+
+**Success `200`**
+
+```json
+{ "ok": true }
+```
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| `400` | `{"ok": false, "error": "Invalid tenant slug"}` | Slug fails the pattern. |
+| `401` | `{"ok": false, "error": "Unauthorized"}` | No valid session. |
+| `403` | `{"ok": false, "error": "Forbidden"}` | Session user is not an admin. |
+| `404` | `{"ok": false, "error": "Unknown request"}` | No open request with this ID in the tenant. It may be unknown, expired, already closed, or belong to another tenant. Nothing is recorded. |
+| `415` | `{"ok": false, "error": "Content-Type must be application/json"}` | Non-GET request without a JSON `Content-Type`. |
+| `429` | `{"ok": false, "error": "Too many requests"}` | Rate limit. |
+| `500` | `{"ok": false, "error": "Server error"}` | Database error. |
+
+```sh
+curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/recovery-requests/<request-id>/dismiss \
+  -H 'Cookie: aegis_session=<value>' \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+---
+
 ## POST /t/:slug/api/v1/admin/users/status
 
 Suspends or reactivates 1 to 50 users of this tenant. This service refuses a suspended user from their next request. Tokens already issued to apps cannot be revoked: an ID token stays valid for up to 60 minutes. Design: [ADR 0012](../../../adr/0012-suspension-and-roles.md).
@@ -461,7 +559,7 @@ curl -sS -X POST http://localhost:5173/t/acme/api/v1/admin/users/<user-id>/role 
 
 ## Audit Log
 
-`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, user creations, invitations, enrollments and contact detail changes. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way. A contact details change records `tenant_contact_updated`, which you can filter by `kind` too. The `status` parameter accepts `success` or `failed`, but only successful events are recorded, so `status=failed` returns no events. The web UI has no status filter.
+`GET /t/:slug/api/v1/admin/audit` returns the tenant's durable sign-ins, OIDC authorizations, OIDC app registrations and changes, passkey recoveries, assisted recovery issues and cancellations, dismissed assisted recovery requests, user creations, invitations, enrollments and contact detail changes. It shares pagination and filters with the [Activity Log](../dash/README.md#activity-log) and also accepts `q` for literal substring search across event ID, actor, action, and service. Use `kind=oidc_client_registered` to find app registrations, `kind=oidc_client_updated`, `kind=oidc_client_disabled` or `kind=oidc_client_enabled` to find app changes, and `kind=recovery_issued` or `kind=recovery_cancelled` to find assisted recoveries. Use `kind=recovery_request_dismissed` to find dismissed requests. Making a request records no event, because the requester is not signed in. A completed assisted recovery is recorded as `passkey_recovered`, as self-service recovery is. Status and role changes record `user_suspended`, `user_reactivated`, `admin_granted` and `admin_revoked`, which you can filter by `kind` in the same way. A contact details change records `tenant_contact_updated`, which you can filter by `kind` too. The `status` parameter accepts `success` or `failed`, but only successful events are recorded, so `status=failed` returns no events. The web UI has no status filter.
 
 The event response adds `actorUserId`, `actorName` (username at the time of the event), and nullable `subjectUserId`. App registration and its audit entry commit together. A rejected duplicate registration creates no audit entry.
 

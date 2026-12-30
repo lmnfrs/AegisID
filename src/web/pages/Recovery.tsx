@@ -4,9 +4,10 @@ import RecoveryRestrictedShell from '../components/RecoveryRestrictedShell';
 import RecoveryEmailForm from '../components/recovery/RecoveryEmailForm';
 import TotpChallengeInput from '../components/recovery/TotpChallengeInput';
 import AssistedRecoveryStart from '../components/recovery/AssistedRecoveryStart';
+import AssistedRequestForm from '../components/recovery/AssistedRequestForm';
 import RecoveryPasskeyManager from '../components/recovery/RecoveryPasskeyManager';
 
-type RecoveryStep = 'EMAIL' | 'TOTP' | 'ASSISTED_START' | 'PASSKEY' | 'ASSISTED_EXPIRED';
+type RecoveryStep = 'EMAIL' | 'TOTP' | 'ASSISTED_START' | 'ASSISTED_REQUEST' | 'PASSKEY' | 'ASSISTED_EXPIRED';
 
 interface RecoveryEntry {
   // 'self' is the emailed self-service link (#token=). 'assisted' is the administrator's link (#assist=).
@@ -99,7 +100,13 @@ export default function Recovery() {
       )}
 
       {currentStep === 'EMAIL' && (
-        <RecoveryEmailForm slug={slug} />
+        <RecoveryEmailForm
+          slug={slug}
+          onRequestAssisted={() => {
+            setExpiredNotice(false);
+            setCurrentStep('ASSISTED_REQUEST');
+          }}
+        />
       )}
 
       {currentStep === 'TOTP' && magicToken && (
@@ -112,7 +119,15 @@ export default function Recovery() {
             setExpiredNotice(false);
             setCurrentStep('PASSKEY');
           }}
+          onRequestAssisted={() => {
+            setExpiredNotice(false);
+            setCurrentStep('ASSISTED_REQUEST');
+          }}
         />
+      )}
+
+      {currentStep === 'ASSISTED_REQUEST' && (
+        <AssistedRequestForm slug={slug} onBack={() => setCurrentStep('EMAIL')} />
       )}
 
       {currentStep === 'ASSISTED_START' && magicToken && (
