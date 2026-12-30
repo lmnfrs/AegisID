@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Assisted Recovery Request
-`POST /t/:slug/api/v1/recover/assisted/request` MUST let a signed-out user ask for an assisted recovery by email address. It MUST enforce `authRateLimit` and `requireTurnstile("recover_assisted_request")`, and MUST return the same HTTP `200` `{ "ok": true }` for every valid email address. A request MUST NOT grant access, send email, or change the account. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Planned)
+`POST /t/:slug/api/v1/recover/assisted/request` MUST let a signed-out user ask for an assisted recovery by email address. It MUST enforce `authRateLimit` and `requireTurnstile("recover_assisted_request")`, and MUST return the same HTTP `200` `{ "ok": true }` for every valid email address. A request MUST NOT grant access, send email, or change the account. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Implemented)
 
 #### Scenario: AC-U06.3 — Enumeration-safe assisted recovery request
 - **WHEN** a signed-out user submits a valid email address, whether or not it belongs to an account
@@ -26,7 +26,7 @@
 - **THEN** the Worker returns HTTP `429` or `403` and stores nothing
 
 ### Requirement: Assisted Recovery Request Lifetime
-A user MUST have at most one open assisted recovery request. A request MUST expire 7 days after it was made, and repeating it while it is open MUST NOT create another or extend it. Completing any recovery MUST remove the user's request. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Planned)
+A user MUST have at most one open assisted recovery request. A request MUST expire 7 days after it was made, and repeating it while it is open MUST NOT create another or extend it. Completing any recovery MUST remove the user's request. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Implemented)
 
 #### Scenario: Repeated request
 - **WHEN** the same user's address is submitted again while a request is open
@@ -41,7 +41,7 @@ A user MUST have at most one open assisted recovery request. A request MUST expi
 - **THEN** the user's request is removed
 
 ### Requirement: Assisted Recovery Request Entry Point
-The public recovery page MUST offer the assisted recovery request without first requiring an emailed link. After sending, it MUST NOT say whether an account was found, and MUST tell the user to contact an administrator so that their identity can be checked. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Planned)
+The public recovery page MUST offer the assisted recovery request without first requiring an emailed link. After sending, it MUST NOT say whether an account was found, and MUST tell the user to contact an administrator so that their identity can be checked. (Governs `BR-10`, `BR-14`, `US-U06`; Status: Implemented)
 
 #### Scenario: User without passkeys or authenticator
 - **WHEN** a user opens `/t/:slug/recovery` and chooses the lost authenticator option

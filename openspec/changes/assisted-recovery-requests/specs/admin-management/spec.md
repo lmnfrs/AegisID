@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Assisted Recovery Request Review
-`GET /admin/recovery-requests` MUST list the tenant's open assisted recovery requests, oldest first and paginated, with the user and the request time. Expired requests and requests from users who can no longer be recovered MUST NOT be listed. The admin UI MUST state that a request does not prove identity. (Governs `BR-02`, `BR-04`, `BR-10`, `US-A03`; Status: Planned)
+`GET /admin/recovery-requests` MUST list the tenant's open assisted recovery requests, oldest first and paginated, with the user and the request time. Expired requests and requests from users who can no longer be recovered MUST NOT be listed. The admin UI MUST state that a request does not prove identity. (Governs `BR-02`, `BR-04`, `BR-10`, `US-A03`; Status: Implemented)
 
 #### Scenario: AC-A03.3 — Tenant-scoped request review
 - **WHEN** a tenant admin calls `GET /admin/recovery-requests` with optional `page` and `pageSize` (1–100)
@@ -14,7 +14,7 @@
 - **THEN** the Worker returns HTTP `403`
 
 ### Requirement: Issuing From a Recovery Request
-An admin MUST act on a request through the existing `POST /admin/users/:id/recovery`, with the same identity confirmation, step-up and eligibility rules. The user's request MUST be closed once the link has been sent, and MUST stay open when issuing fails. (Governs `BR-10`, `BR-17`, `US-A03`; Status: Planned)
+An admin MUST act on a request through the existing `POST /admin/users/:id/recovery`, with the same identity confirmation, step-up and eligibility rules. The user's request MUST be closed once the link has been sent, and MUST stay open when issuing fails. (Governs `BR-10`, `BR-17`, `US-A03`; Status: Implemented)
 
 #### Scenario: Link sent
 - **WHEN** an admin issues an assisted recovery for a user with an open request
@@ -29,7 +29,7 @@ An admin MUST act on a request through the existing `POST /admin/users/:id/recov
 - **THEN** the admin cannot issue the recovery and another admin must act on it
 
 ### Requirement: Dismissing a Recovery Request
-`POST /admin/recovery-requests/:id/dismiss` MUST close one open request in the admin's tenant without changing the user's account or any issued recovery. It MUST enforce `authRateLimit` and does not need step-up. (Governs `BR-02`, `BR-16`, `US-A03`; Status: Planned)
+`POST /admin/recovery-requests/:id/dismiss` MUST close one open request in the admin's tenant without changing the user's account or any issued recovery. It MUST enforce `authRateLimit` and does not need step-up. (Governs `BR-02`, `BR-16`, `US-A03`; Status: Implemented)
 
 #### Scenario: Dismiss an open request
 - **WHEN** a tenant admin dismisses an open request

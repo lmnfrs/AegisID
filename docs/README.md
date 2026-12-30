@@ -22,6 +22,7 @@ This directory holds the project's design records: Architecture Decision Records
 | 0012 | Account suspension and role changes | Accepted | [adr/0012-suspension-and-roles.md](adr/0012-suspension-and-roles.md) |
 | 0013 | IP address and user agent in the audit log | Accepted | [adr/0013-audit-request-details.md](adr/0013-audit-request-details.md) |
 | 0014 | Tenant-neutral sign-in | Accepted | [adr/0014-tenant-neutral-sign-in.md](adr/0014-tenant-neutral-sign-in.md) |
+| 0015 | Assisted recovery requests | Accepted | [adr/0015-assisted-recovery-requests.md](adr/0015-assisted-recovery-requests.md) |
 
 ## API reference
 
@@ -45,6 +46,7 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/recover/request` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover` | [Recovery](api/v1/recover/README.md) |
 | POST | `/t/:slug/api/v1/recover/assisted` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverassisted) |
+| POST | `/t/:slug/api/v1/recover/assisted/request` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverassistedrequest) |
 | POST | `/t/:slug/api/v1/recover/passkey/options` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverpasskeyoptions) |
 | POST | `/t/:slug/api/v1/recover/passkey/verify` | [Recovery](api/v1/recover/README.md#post-tslugapiv1recoverpasskeyverify) |
 | POST | `/t/:slug/api/v1/email/verify` | [Recovery](api/v1/recover/README.md) |
@@ -71,6 +73,8 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | POST | `/t/:slug/api/v1/admin/users/:id/recovery` | [Assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) |
 | GET | `/t/:slug/api/v1/admin/recoveries` | [Assisted recovery list](api/v1/admin/README.md#get-tslugapiv1adminrecoveries) |
 | POST | `/t/:slug/api/v1/admin/recoveries/:id/cancel` | [Cancel assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminrecoveriesidcancel) |
+| GET | `/t/:slug/api/v1/admin/recovery-requests` | [Assisted recovery requests](api/v1/admin/README.md#get-tslugapiv1adminrecovery-requests) |
+| POST | `/t/:slug/api/v1/admin/recovery-requests/:id/dismiss` | [Dismiss recovery request](api/v1/admin/README.md#post-tslugapiv1adminrecovery-requestsiddismiss) |
 | GET | `/t/:slug/api/v1/admin/audit` | [Tenant audit log](api/v1/admin/README.md#audit-log) |
 | GET, POST | `/t/:slug/api/v1/admin/services` | [Admin OIDC apps](api/v1/admin/README.md#oidc-apps) |
 | PATCH | `/t/:slug/api/v1/admin/services/:clientUuid` | [Edit OIDC app](api/v1/admin/README.md#patch-tslugapiv1adminservicesclientuuid) |
