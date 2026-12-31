@@ -62,7 +62,7 @@ export interface NewAdminUser {
 }
 
 // Errors carry the server's message. These routes return safe, specific text for 502 and 503 too.
-async function post(slug: string, path: string, body: unknown): Promise<void> {
+async function send(slug: string, path: string, body: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
     res = await fetch(tenantPathFor(slug, `/api/v1/admin${path}`), {
@@ -74,10 +74,15 @@ async function post(slug: string, path: string, body: unknown): Promise<void> {
   } catch {
     throw new Error('Network error. Check your connection and try again.');
   }
-  const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+  const data = (await res.json().catch(() => null)) as ({ ok?: boolean; error?: string } & Record<string, unknown>) | null;
   if (!res.ok || data?.ok !== true) {
     throw new Error(res.status !== 500 && data?.error ? data.error : 'Something went wrong. Please try again.');
   }
+  return data;
+}
+
+async function post(slug: string, path: string, body: unknown): Promise<void> {
+  await send(slug, path, body);
 }
 
 export function createAdminUser(slug: string, user: NewAdminUser): Promise<void> {
@@ -87,6 +92,19 @@ export function createAdminUser(slug: string, user: NewAdminUser): Promise<void>
 // Emails a new enrollment link. Any earlier link for this user stops working.
 export function inviteAdminUser(slug: string, userId: string): Promise<void> {
   return post(slug, `/users/${encodeURIComponent(userId)}/invitation`, {});
+}
+
+export type BulkInviteResult = { sent: string[]; failed: string[]; skipped: string[] };
+
+// Emails one enrollment link per listed user. Any earlier link for each user stops working.
+// A successful response can still list users in failed; the caller decides how to show them.
+export async function inviteAdminUsers(slug: string, userIds: string[]): Promise<BulkInviteResult> {
+  const data = await send(slug, '/users/invitations', { userIds });
+  const { sent, failed, skipped } = data;
+  if (!Array.isArray(sent) || !Array.isArray(failed) || !Array.isArray(skipped)) {
+    throw new Error('Something went wrong. Please try again.');
+  }
+  return { sent: sent as string[], failed: failed as string[], skipped: skipped as string[] };
 }
 
 // Emails a single-use recovery link (15 minutes). Finishing it replaces passkeys, signs the user out

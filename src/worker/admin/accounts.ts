@@ -10,7 +10,7 @@ import { UNFINISHED } from "./recoveries";
 export const accounts = new Hono<{ Bindings: Env }>();
 
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
-const BULK_MAX = 50;
+export const BULK_MAX = 50;
 const USER_ID_MAX = 64;
 // Same layout as the client ID in migration 0010.
 export const EVENT_ID =
@@ -26,7 +26,8 @@ const ALL_IN_TENANT =
 // Binds: tenantId, adminId, tenantId, idsJson, count.
 const OK_TO_RUN = `${ACTOR_IS_ADMIN} AND ${ALL_IN_TENANT}`;
 
-function parseUserIds(value: unknown): string[] | null {
+// A list of 1 to BULK_MAX distinct user IDs, or null. Also used by enrollment.ts.
+export function parseUserIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > BULK_MAX) return null;
   const ids = value.filter(
     (id): id is string => typeof id === "string" && id.length >= 1 && id.length <= USER_ID_MAX,

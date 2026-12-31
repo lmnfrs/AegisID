@@ -8,6 +8,8 @@ import { DataTable } from "../../components/DataTable";
 import type { DataTableColumns, DataTableOptions } from "../../components/DataTable";
 import CreateUserModal from "../../components/admin/CreateUserModal";
 import ApproveEnrollmentDialog from "../../components/admin/ApproveEnrollmentDialog";
+import BulkInviteDialog from "../../components/admin/BulkInviteDialog";
+import type { BulkInviteResult } from "../../lib/adminUsers";
 import AssistedRecoveryDialog from "../../components/admin/AssistedRecoveryDialog";
 import UserActionDrawer from "../../components/admin/UserActionDrawer";
 import { ICONS } from "../../lib/icons";
@@ -128,6 +130,41 @@ const emptySuspendPreview: BulkSuspendPreview = {
   self: null,
   skippedNonActive: [],
 };
+const emptyInviteBatch: { users: ManagedUser[]; excludedCount: number } = {
+  users: emptyUsers,
+  excludedCount: 0,
+};
+
+function invitationNotice(sent: number, failed: number, skipped: number): { kind: "success" | "error"; text: string } {
+  const skippedText =
+    skipped === 0
+      ? ""
+      : skipped === 1
+        ? " 1 user was skipped and can no longer be invited, for example because they finished enrollment."
+        : ` ${skipped} users were skipped and can no longer be invited, for example because they finished enrollment.`;
+
+  if (failed > 0) {
+    const lead =
+      sent === 0
+        ? "No enrollment links were sent."
+        : sent === 1
+          ? "Enrollment link sent to 1 user."
+          : `Enrollment links sent to ${sent} users.`;
+    const failedText =
+      failed === 1
+        ? " Sending failed for 1 user, who is still selected. Their earlier link no longer works, so send again."
+        : ` Sending failed for ${failed} users, who are still selected. Their earlier links no longer work, so send again.`;
+    return { kind: "error", text: `${lead}${failedText}${skippedText}` };
+  }
+  if (sent === 0) {
+    return { kind: "error", text: `Nobody could be invited.${skippedText}` };
+  }
+  const sentText =
+    sent === 1
+      ? "Enrollment link sent to 1 user. The link is valid for 24 hours."
+      : `Enrollment links sent to ${sent} users. Each link is valid for 24 hours.`;
+  return { kind: "success", text: `${sentText}${skippedText}` };
+}
 
 export default function AdminUsers() {
   const me = useSessionMe();
@@ -153,6 +190,7 @@ export default function AdminUsers() {
   const [accountChange, setAccountChange] = useState<{ user: ManagedUser; change: AccountChange } | null>(null);
 
   const [suspendDialog, setSuspendDialog] = useState<BulkSuspendPreview>(emptySuspendPreview);
+  const [inviteBatch, setInviteBatch] = useState<{ users: ManagedUser[]; excludedCount: number }>(emptyInviteBatch);
 
   const fetchUsers: DataTableOptions["ajax"] = (input, drawPage, settings) => {
     const token = Symbol();
@@ -244,6 +282,15 @@ export default function AdminUsers() {
     setActiveDrawerUserId(null);
     setSelectedUsers([]);
     setNotice({ kind: "success", text: `Enrollment link sent to ${user.email}. It is valid for 24 hours.` });
+  };
+
+  const handleBulkInvited = (recipients: ManagedUser[], result: BulkInviteResult) => {
+    setInviteBatch(emptyInviteBatch);
+    setActiveDrawerUserId(null);
+    // Keep the users whose send failed selected so they can be sent again.
+    setSelectedUsers(recipients.filter((u) => result.failed.includes(u.id)));
+    setNotice(invitationNotice(result.sent.length, result.failed.length, result.skipped.length));
+    table.current?.dt()?.ajax.reload();
   };
 
   const handleRecoveryStarted = (user: ManagedUser) => {
@@ -413,15 +460,24 @@ export default function AdminUsers() {
               type="button"
               className="btn btn--primary"
               style={{ minHeight: "34px", fontSize: "13px" }}
-              disabled={eligiblePendingSelected.length !== 1}
+              disabled={eligiblePendingSelected.length === 0}
               title={
                 eligiblePendingSelected.length === 0
                   ? "Only users in Pending enrollment status can receive an enrollment link."
-                  : eligiblePendingSelected.length > 1
-                    ? "Enrollment links are sent one user at a time. Select a single pending user."
-                    : "Approve and send an enrollment link to the selected pending user"
+                  : eligiblePendingSelected.length === 1
+                    ? "Approve and send an enrollment link to the selected pending user"
+                    : "Approve and send enrollment links to the selected pending users"
               }
-              onClick={() => setInviteTarget(eligiblePendingSelected[0] ?? null)}
+              onClick={() => {
+                if (eligiblePendingSelected.length === 1) {
+                  setInviteTarget(eligiblePendingSelected[0]);
+                } else {
+                  setInviteBatch({
+                    users: eligiblePendingSelected,
+                    excludedCount: selectedUsers.length - eligiblePendingSelected.length,
+                  });
+                }
+              }}
             >
               <FontAwesomeIcon icon={ICONS.contact} />
               <span>Approve &amp; Send ({eligiblePendingSelected.length})</span>
@@ -526,6 +582,14 @@ export default function AdminUsers() {
         user={inviteTarget}
         onCancel={() => setInviteTarget(null)}
         onSent={handleInvitationSent}
+      />
+
+      <BulkInviteDialog
+        tenantSlug={me.tenantSlug}
+        users={inviteBatch.users}
+        excludedCount={inviteBatch.excludedCount}
+        onCancel={() => setInviteBatch(emptyInviteBatch)}
+        onSent={handleBulkInvited}
       />
 
       <AssistedRecoveryDialog

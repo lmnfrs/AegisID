@@ -68,6 +68,7 @@ The reference follows the Worker modules. Replace `:slug` with the tenant slug. 
 | GET | `/t/:slug/api/v1/admin/users` | [Admin user list](api/v1/admin/README.md#get-tslugapiv1adminusers) |
 | POST | `/t/:slug/api/v1/admin/users` | [Create user](api/v1/admin/README.md#post-tslugapiv1adminusers) |
 | POST | `/t/:slug/api/v1/admin/users/:id/invitation` | [Enrollment invitation](api/v1/admin/README.md#post-tslugapiv1adminusersidinvitation) |
+| POST | `/t/:slug/api/v1/admin/users/invitations` | [Bulk enrollment invitations](api/v1/admin/README.md#post-tslugapiv1adminusersinvitations) |
 | POST | `/t/:slug/api/v1/admin/users/status` | [Suspend or reactivate users](api/v1/admin/README.md#post-tslugapiv1adminusersstatus) |
 | POST | `/t/:slug/api/v1/admin/users/:id/role` | [Change user role](api/v1/admin/README.md#post-tslugapiv1adminusersidrole) |
 | POST | `/t/:slug/api/v1/admin/users/:id/recovery` | [Assisted recovery](api/v1/admin/README.md#post-tslugapiv1adminusersidrecovery) |
