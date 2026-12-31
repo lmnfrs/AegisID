@@ -24,7 +24,7 @@
 ## 4. Integration checks
 
 - [x] 4.1 Run the full flow in a throwaway environment (request, review, issue, open link, new passkey) and record the result for each spec scenario
-- [ ] 4.2 Hand the maintainer a browser checklist for the recovery page, the admin page and the audit log; verify they confirm it
+- [x] 4.2 Hand the maintainer a browser checklist for the recovery page, the admin page and the audit log; verify they confirm it
 - [x] 4.3 Add `AC-U06.3` and `AC-A03.3` and update `BR-01`, `BR-10`, `BR-14`, `BR-16`, `BR-17` and `AC-A05.1` in `openspec/traceability-matrix.md`; verify each cited file exists
 - [x] 4.4 Run `pnpm build`, `pnpm lint` and `openspec validate --all --strict`; verify all pass
 
@@ -38,4 +38,4 @@
 
 A throwaway script ran the Worker source in Miniflare with an in-memory D1 database, all migrations, captured email, a stubbed Turnstile answer, a stubbed rate limiter and a software passkey: 50 checks passed, 0 failed. It covers the Worker scenarios in the spec deltas. Sessions were inserted directly, and the self-service completion check used an inserted grant.
 
-The two entry point scenarios and the admin screens are checked by type check, build and code review only, until the maintainer confirms task 4.2.
+The two entry point scenarios and the admin screens were checked by type check, build and code review. The maintainer confirmed the browser check of task 4.2 on 2026-12-30.
